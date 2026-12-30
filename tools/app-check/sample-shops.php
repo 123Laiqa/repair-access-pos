@@ -8,6 +8,9 @@ $mk=function($slug,$name,$people){ $id=(int)RaShop::create(['name'=>$name,'slug'
   DB::table('ra_branch_user')->insert(['ra_shop_id'=>$id,'user_id'=>$u->id,'ra_branch_id'=>$b]); } return [$id,$b]; };
 [$a]=$mk('parts-x','Sample Parts',[['owner@parts.example.test','owner'],['cashier@parts.example.test','cashier']]);
 [$f,$b]=$mk('fix-x','Sample Fix',[['owner@fix.example.test','owner'],['cashier@fix.example.test','cashier'],['technician@fix.example.test','technician']]);
+// An owner with no authenticator yet, who may skip it at three sign-ins.
+$n=User::forceCreate(['name'=>'Sample New','email'=>'new@fix.example.test','password'=>bcrypt('test-password-123456'),'ra_shop_id'=>$f,'ra_role'=>'owner','ra_status'=>'active']);
+DB::table('ra_branch_user')->insert(['ra_shop_id'=>$f,'user_id'=>$n->id,'ra_branch_id'=>$b]);
 User::forceCreate(['name'=>'Sample Super','email'=>'super@example.test','password'=>bcrypt('test-password-123456'),'ra_role'=>'super_admin','ra_status'=>'active','mfa_secret'=>'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP','mfa_enabled_at'=>now()]);
 $p=DB::table('ra_products')->insertGetId(['ra_shop_id'=>$f,'name'=>'Sample Phone X','sku'=>'SPX','price_pence'=>1000,'serialized'=>1,'is_active'=>1,'created_at'=>now(),'updated_at'=>now()]);
 DB::table('ra_stocks')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'quantity'=>1,'created_at'=>now(),'updated_at'=>now()]);

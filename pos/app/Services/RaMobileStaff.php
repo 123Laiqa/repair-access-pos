@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
  * 0110 staff mobile apps: server foundation.
  *
  * Sign-in is two steps: email + password gives a short-lived challenge; the authenticator
- * code (or a recovery code) turns it into a personal phone session. The session token is
+ * code (or a recovery code) turns it into a personal phone session. A shop admin with no
+ * authenticator yet may use one of three skips instead (RaMfaSkips). The session token is
  * stored only as a hash. Every request re-checks the person, the shop, Privacy Lock and a
  * credential stamp, so a password change, two-step reset, role change, archive or move to
  * another shop ends every phone session at once, without any extra hook.
@@ -70,13 +71,48 @@ class RaMobileStaff
             return [401, ['error' => 'invalid_credentials', 'message' => 'Email or password is not right, or this account cannot use the app.']];
         }
         if (!$u->hasMfa()) {
-            return [403, ['error' => 'mfa_setup_required', 'message' => 'Set up two-step sign-in in the POS on the web first, then sign in here.']];
+            $refused = $this->setupRequired($u);
+            // A shop admin with skips left may carry on with the token at /auth/skip. An app from before the skips shows its own message.
+            if (($refused[1]['skips_left'] ?? 0) > 0) $refused[1]['skip_token'] = $this->challenge($u, $device, $platform);
+            return $refused;
         }
+        $token = $this->challenge($u, $device, $platform);
+        return [200, ['mfa_required' => true, 'challenge_token' => $token, 'expires_in' => 60 * (int) config('ra_mobile_staff.challenge_minutes', 5)]];
+    }
+
+    private function challenge(User $u, string $device, string $platform): string
+    {
         $token = 'ramfa_'.Str::random(48);
         DB::table('ra_mobile_challenges')->insert(['user_id' => $u->id, 'token_hash' => hash('sha256', $token),
             'device_name' => mb_substr(trim($device), 0, 80), 'platform' => $platform,
             'expires_at' => now()->addMinutes((int) config('ra_mobile_staff.challenge_minutes', 5)), 'created_at' => now(), 'updated_at' => now()]);
-        return [200, ['mfa_required' => true, 'challenge_token' => $token, 'expires_in' => 60 * (int) config('ra_mobile_staff.challenge_minutes', 5)]];
+        return $token;
+    }
+
+    /** No authenticator yet. Says how many skips are left when the three-skip rule covers this login. */
+    private function setupRequired(User $u): array
+    {
+        $skips = app(RaMfaSkips::class); $body = ['error' => 'mfa_setup_required', 'message' => 'Set up two-step sign-in in the POS on the web first, then sign in here.'];
+        if (!$skips->covers($u)) return [403, $body];
+        $left = $skips->left($u);
+        if ($left === 0) $body['message'] = 'You have used all three skips. '.$body['message'];
+        return [403, $body + ['skips_left' => $left]];
+    }
+
+    /** Step 2 for a shop admin with no authenticator: use one of the three skips, counted together with the web (RaMfaSkips). */
+    public function skip(string $challenge): array
+    {
+        return DB::transaction(function () use ($challenge) {
+            $expired = [401, ['error' => 'challenge_expired', 'message' => 'Start signing in again.']];
+            $c = DB::table('ra_mobile_challenges')->where('token_hash', hash('sha256', $challenge))->lockForUpdate()->first();
+            if (!$c || $c->used_at || now()->greaterThan($c->expires_at)) return $expired;
+            $u = User::lockForUpdate()->find($c->user_id);
+            if (!$u || !$this->eligible($u) || $u->hasMfa()) return $expired;
+            $skips = app(RaMfaSkips::class);
+            if ($skips->left($u) < 1) return $this->setupRequired($u);
+            [$id, $token] = $this->open($u, $c, ['authenticator_skipped' => true]);
+            return [200, ['token' => $token, 'session_id' => $id, 'skips_left' => $skips->take($u, RaMfaSkips::phoneSignIn($id), 'app')]];
+        });
     }
 
     /** Step 2. */
@@ -113,17 +149,24 @@ class RaMobileStaff
                 $this->audit($u, 'mobile.mfa_failed', []);
                 return [422, ['error' => 'invalid_code', 'message' => 'That code is not right.']];
             }
-            DB::table('ra_mobile_challenges')->where('id', $c->id)->update(['used_at' => now(), 'updated_at' => now()]);
-            $token = 'ramob_'.rtrim(strtr(base64_encode(random_bytes(36)), '+/', '-_'), '=');
-            $branches = $this->branches($u);
-            $id = DB::table('ra_mobile_sessions')->insertGetId(['user_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id,
-                'active_branch_id' => count($branches) === 1 ? $branches[0]['id'] : null,
-                'device_name' => $c->device_name, 'platform' => $c->platform, 'token_hash' => hash('sha256', $token),
-                'credential_stamp' => self::stamp($u), 'last_used_at' => now(),
-                'expires_at' => now()->addDays((int) config('ra_mobile_staff.absolute_days', 60)), 'created_at' => now(), 'updated_at' => now()]);
-            $this->audit($u, 'mobile.signed_in', ['session_id' => $id, 'device' => $c->device_name, 'platform' => $c->platform] + ($recovery ? ['recovery_code' => true] : []));
+            [$id, $token] = $this->open($u, $c, $recovery ? ['recovery_code' => true] : []);
             return [200, ['token' => $token, 'session_id' => $id]];
         });
+    }
+
+    /** The phone's own sign-in, from a challenge that is now used. @return array{0: int, 1: string} */
+    private function open(User $u, object $c, array $how): array
+    {
+        DB::table('ra_mobile_challenges')->where('id', $c->id)->update(['used_at' => now(), 'updated_at' => now()]);
+        $token = 'ramob_'.rtrim(strtr(base64_encode(random_bytes(36)), '+/', '-_'), '=');
+        $branches = $this->branches($u);
+        $id = DB::table('ra_mobile_sessions')->insertGetId(['user_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id,
+            'active_branch_id' => count($branches) === 1 ? $branches[0]['id'] : null,
+            'device_name' => $c->device_name, 'platform' => $c->platform, 'token_hash' => hash('sha256', $token),
+            'credential_stamp' => self::stamp($u), 'last_used_at' => now(),
+            'expires_at' => now()->addDays((int) config('ra_mobile_staff.absolute_days', 60)), 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit($u, 'mobile.signed_in', ['session_id' => $id, 'device' => $c->device_name, 'platform' => $c->platform] + $how);
+        return [$id, $token];
     }
 
     /** Resolves a bearer token to [user, session], or [null, [status, body]]. */

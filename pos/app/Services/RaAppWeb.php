@@ -146,9 +146,21 @@ final class RaAppWeb
             $s->put(self::SESSION, (int) $phone->id);
             // The phone signed in with a code. As on a remembered computer, the most sensitive pages still ask for a new one.
             if ($u->hasMfa()) $s->put(['ra_mfa_passed' => $u->id, RaSignInMemory::SESSION_TRUSTED => $u->id]);
+            // Or with one of the three skips: the same sign-in, so its pages don't ask for another.
+            else $s->put(RaMfaSkips::SESSION, RaMfaSkips::phoneSignIn((int) $phone->id));
         }
         if ($phone->active_branch_id) $s->put('ra_active_branch_id', (int) $phone->active_branch_id);
         return $p['to'];
+    }
+
+    /**
+     * The authenticator was just set up, with the password, on a page inside the app. That changes the login, which would sign this phone
+     * out before the recovery codes are shown. This phone stays signed in; the person's other phones are signed out as usual.
+     */
+    public static function keepPhone(Request $r, User $u): void
+    {
+        if ($id = (int) $r->session()->get(self::SESSION)) DB::table('ra_mobile_sessions')->where('id', $id)->where('user_id', $u->id)->whereNull('revoked_at')
+            ->update(['credential_stamp' => RaMobileStaff::stamp($u), 'updated_at' => now()]);
     }
 
     /** @return array{0: ?User, 1: ?object} the person and the phone sign-in, while both are still good */

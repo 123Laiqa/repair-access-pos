@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::post('/auth/login', [Api::class, 'login'])->middleware('throttle:10,1,staff-login')->name('login');
     Route::post('/auth/mfa', [Api::class, 'mfa'])->middleware('throttle:20,1,staff-mfa')->name('mfa');
+    Route::post('/auth/skip', [Api::class, 'skip'])->middleware('throttle:20,1,staff-mfa')->name('skip');
     Route::post('/auth/logout', [Api::class, 'logout'])->middleware('throttle:60,1')->name('logout');
     Route::get('/context', [Api::class, 'context'])->middleware('throttle:120,1')->name('context');
     Route::post('/context/branch', [Api::class, 'switchBranch'])->middleware('throttle:60,1')->name('branch');

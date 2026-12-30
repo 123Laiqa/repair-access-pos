@@ -49,11 +49,10 @@ async function call(method, path, body) {
 export async function login(email, password, deviceName) {
   return call('POST', '/auth/login', { email, password, device_name: deviceName, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
 }
-export async function verify(challenge, code) {
-  const r = await call('POST', '/auth/mfa', { challenge_token: challenge, code });
-  token = r.token; await store.set('token', token); await store.del('view');
-  return r;
-}
+const signedIn = async r => { token = r.token; await store.set('token', token); await store.del('view'); return r; };
+export const verify = async (challenge, code) => signedIn(await call('POST', '/auth/mfa', { challenge_token: challenge, code }));
+// A shop admin with no authenticator yet: uses one of their three skips (RA_MFA_SKIPS_ENABLED on the server).
+export const skipSetup = async challenge => signedIn(await call('POST', '/auth/skip', { challenge_token: challenge }));
 export async function logout() { try { await call('POST', '/auth/logout'); } finally { token = null; await store.del('token'); } }
 export const context = () => call('GET', '/context');
 export const chooseBranch = id => call('POST', '/context/branch', { branch_id: id });

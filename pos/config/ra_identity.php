@@ -5,6 +5,9 @@ return [
     'mfa_enforce' => (bool) env('RA_MFA_ENFORCE', true),
     'mfa_roles' => ['super_admin', 'owner', 'manager'],
     'recovery_codes' => 8,
+    // Owner, 30 Dec 2026: a shop owner or manager may skip the authenticator setup at three sign-ins, counted on the server for the web and the
+    // staff phone app together (RaMfaSkips). At the fourth they must set it up. Off by default; switched off again, setup is required at once.
+    'mfa_skips_enabled' => (bool) env('RA_MFA_SKIPS_ENABLED', false),
     // Shop-approved support access (CRM case → POS approval), never longer than 7 calendar days.
     'support_max_days' => 7,
     'support_handoff_ttl' => 120,

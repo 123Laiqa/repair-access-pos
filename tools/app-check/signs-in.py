@@ -12,9 +12,10 @@ def open_address():
         time.sleep(2); tap('different POS address', wait=5)
         if find('https://pos', 6) is not None or len([n for n in nodes() if n.get('class') == 'android.widget.EditText']) == 3: return ok(f'other POS address opens (tap {i + 1})', True)
     ok('other POS address opens', False)
-def sign_in(email):
+def sign_in(email, skips=False):
     adb('shell', 'pm', 'clear', PKG); adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity')
     ok('sign-in screen', find('Welcome back', 60) is not None); open_address(); fill(0, POS); fill(1, email); fill(2, 'test-password-123456'); tap('^ ?Continue|Continue$')
+    if skips: return
     ok('password accepted for ' + email, find('Enter your code') is not None)
     fill(0, fresh_code()); tap('^ ?Sign in *(Sign in)?$', last=True)
 
@@ -57,6 +58,13 @@ ok('the money sheet', tap('Confirm amount', wait=10) and find('Take the money', 
 ok('the sale saves', tap('^ ?Create sale', wait=10) and find('Sale saved', 30) is not None); picture('trade-saved')
 ok('the invoice page opens inside the app', tap('^ ?Receipt', wait=10) and find('350000010000020', 60) is not None); picture('trade-receipt')
 adb('shell', 'input', 'keyevent', '4'); ok('and goes back', find('Start another sale', 20) is not None)
+# An owner with no authenticator: three skips, one for each sign-in, then refused.
+for left in ['3 skips', '2 skips', '1 skip']:
+    sign_in('new@fix.example.test', skips=True)
+    ok(f'the skip screen says {left} left', find(f'You have {left} left') is not None); picture('skip-' + left[0])
+    ok('skipping signs in', tap('^ ?Skip for now', wait=10) and find('Ready to collect', 40) is not None)
+    if left == '3 skips': ok('a POS page opens after a skip', tap('^ ?Customers', wait=10) and find('Add customer', 60) is not None); picture('skip-page')
+sign_in('new@fix.example.test', skips=True); ok('the fourth sign-in needs the authenticator', find('used all three skips') is not None and find('Skip for now', 3) is None); picture('skip-none')
 for role in ['cashier', 'technician']:
     sign_in(role + '@fix.example.test'); ok(role + ': their own app opens', find('^ ?Repairs', 30) is not None); time.sleep(2); picture(role + '-home')
     for tab in ['Repairs', 'Stock', 'Account']:
