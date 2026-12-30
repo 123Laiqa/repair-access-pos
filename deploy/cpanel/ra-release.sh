@@ -750,7 +750,7 @@ growcheck|growcheckall)
 
 phoneviewcheck)
   # Read-only: which app each login gets on the phone, and that a look-only shop is refused changes. Counts only.
-  timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 2>&1 | tail -40
+  timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 19 25 46 47 48 2>&1 | tail -40
   ;;
 
 phoneevacheck)

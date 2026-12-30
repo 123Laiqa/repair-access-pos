@@ -88,6 +88,13 @@ class RaMobileTradeTest extends TestCase
             $this->phone($p)->getJson('/api/v1/staff/setup')->assertOk()->assertJsonPath('trade', null);
             $this->look('home', $p)->assertNotFound();
         }
+        // The test shop also has the practice dashboard: the view still shows. A shop's own real dashboard always comes first.
+        $id = (int) $this->owner->ra_shop_id;
+        config(['ra_spt.sample_shop_ids' => [$id], 'ra_spt.base_url' => 'https://desk.example.test/api', 'ra_spt.token' => 'synthetic', 'ra_spt.enabled' => true, 'ra_mobile_staff.full_app_practice_only' => false]);
+        $this->phone($this->owner)->getJson('/api/v1/staff/setup')->assertOk()->assertJsonPath('desk.practice', true)->assertJsonPath('trade.may.accounts', true);
+        config(['ra_spt.shop_ids' => [$id], 'ra_spt.sample_shop_ids' => []]);
+        $this->phone($this->owner)->getJson('/api/v1/staff/setup')->assertOk()->assertJsonPath('desk.practice', false)->assertJsonPath('trade', null);
+        config(['ra_spt.shop_ids' => []]);
         $this->flushHeaders()->getJson(self::API.'home')->assertUnauthorized();
         foreach (['ra_mobile_staff.trade_shops' => '0', 'ra_phone_trade.shops' => '0', 'ra_mobile_staff.app_pages_shops' => '0', 'ra_mobile_staff.full_app' => false] as $k => $v) {
             $was = config($k); config([$k => $v]);
