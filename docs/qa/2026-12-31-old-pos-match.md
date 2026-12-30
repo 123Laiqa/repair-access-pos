@@ -139,7 +139,7 @@ list of single phones, which the old POS reaches by "View IMEI List" (its column
   handed over, an expense, a supplier payment, a return, a discount); another shop and another branch never show.
 - Browser, made-up phones, 1440 and 390 px: the menu, the lists, the price grid, the sale page with its pop-ups, the reports. No page errors,
   no sideways scroll of the page.
-- Full suite: see the QA tracker's entry for this batch.
+- Full suite on the final code, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`).
 - Not tried: MariaDB, the Spanish pages with the switch on, a finished sale in the browser (tests cover it), a real printer.
 
 ## Undo
