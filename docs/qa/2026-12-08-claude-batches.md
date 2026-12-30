@@ -2547,9 +2547,10 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - **Changed**: deleting a delivery now takes its accessories out of stock too.
 - Reach: only shops in `RA_PHONE_TRADE_SHOPS` and test copies. No new `.env` switch. Help guides need the existing `RA_HELP_GUIDES`.
 - Migration `2026_12_31_170000` is additive: columns for a sale's own bank details and terms and for the new return fields, and table `ra_phone_return_items`. Older pages work before it has run (tested).
-- Tests: `RaPhoneRestTest`. Browser at 1440 and 390 px with made-up records: add, quick add, sale, return, swap, favourites, labels and renaming. Full suite in four parts: 3,679 tests, 1 skipped, 3 failures.
+- Tests: `RaPhoneReviewTest` (17). Browser at 1440 and 390 px with made-up records: add, quick add, sale, return, swap, favourites, labels and renaming. Full suite in four parts: 3,679 tests, 1 skipped, 3 failures.
   Two were `RaSellerIdsTest`, from parts sharing one picture folder: alone it passes. One was `RaMobileTradeTest`, which still expected a return without a reason to be refused. The reason is now optional for the staff app too, so the test was changed; it passes.
   After merging `main` the full suite ran again: 3,695 tests, 1 skipped, no failures.
+  Those runs lacked 21 older tests in `RaPhoneRestTest`, which this batch had written over by mistake. They are back, and pass in a separate run with every other phone trader and staff app test. One needed a new label's words. No program code changed after the full run.
   Email, WhatsApp, printers, a phone camera and MariaDB were not tried.
 - Left out: merging two kinds of phone by renaming (refused with a message). Till prices and the price grid belong to another piece of work.
 - Rollback: revert the merge. The columns and table can stay; `down()` takes them away.
