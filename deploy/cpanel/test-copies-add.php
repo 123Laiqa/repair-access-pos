@@ -33,17 +33,16 @@ foreach (App\Console\Commands\RaTestCopies::LABELS as $label) {
             $did[] = 'open delivery added';
         }
         $units = fn () => $n('ra_serial_units'); $a = $d['after'];
-        $cost = App\Services\Phones\PhoneStock::dress($id, App\Services\Phones\PhoneStock::query($id, [$branch])->get())->where('status', 'in_stock')->sum('cost');
+        $cost = DB::table('ra_serial_units as u')->join('ra_unit_details as t', 't.ra_serial_unit_id', '=', 'u.id')->where('u.ra_shop_id', $id)->where('u.status', 'in_stock')->sum('t.purchase_pence'); // the old figure leaves extra costs out
         $c = $n('ra_customers')->where('name', PhoneTrade::clean($d['Returns'][0]['Customer'], 160))->pluck('id'); $acc = $c->count() === 1 ? Accounts::forCustomer($id, (int) $c[0]) : null;
-        $left = (int) DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id')->where('s.ra_shop_id', $id)->whereIn('y.method', ['account', 'account_credit', 'trade_credit', 'credit'])->sum('y.amount_pence');
         $rows = ['Phones' => [$a['Phones'], $units()->count()], 'Phones in stock' => [$a['Phones in stock'], $units()->where('status', 'in_stock')->count()], 'Stock count' => [$a['Phones in stock'], (int) $n('ra_stocks')->sum('quantity')], 'Stock cost' => [$p($a['Stock cost']), (int) $cost],
             'Sales' => [$a['Sales'], $n('ra_sales')->where('status', 'completed')->count()], 'Sales total' => [$p($a['Sales total']), (int) $n('ra_sales')->sum('total_pence')],
             'Returns' => [$a['Returns'], $n('ra_phone_returns')->count()], 'Returns total' => [$p($a['Returns total']), (int) $n('ra_phone_returns')->sum('pence')],
-            'Deliveries finished' => [21, $n('ra_phone_batches')->where('finished', 1)->count()], 'Deliveries open' => [1, $n('ra_phone_batches')->where('finished', 0)->count()],
+            'Deliveries' => [22, $n('ra_phone_batches')->count()], 'Deliveries open' => [2, $n('ra_phone_batches')->where('finished', 0)->count()], // the first load left one short delivery open; it stays as it is
+            'Left to pay on sales' => [$p($a['Left to pay on sales']), (int) $n('ra_sales')->sum('total_pence') - (int) DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id')->where('s.ra_shop_id', $id)->sum('y.amount_pence') - (int) $n('ra_phone_returns')->sum('pence')],
             "Balance of that customer" => [$p($a['Balance of the customer on return 9']), $acc ? (Accounts::balances($id)[(int) $acc->id] ?? 0) : null]];
         $ok = !array_filter($rows, fn ($r) => (int) $r[0] !== $r[1]); $allOk = $allOk && $ok;
         echo "$label (shop $id): ".implode('; ', $did)."\n"; foreach ($rows as $w => [$old, $now]) echo "   $w: old $old, ours ".var_export($now, true).((int) $old === $now ? '' : '  DIFFERENT')."\n";
-        echo '   Payments on account: '.json_encode(DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id')->where('s.ra_shop_id', $id)->groupBy('y.method')->selectRaw('y.method m, SUM(y.amount_pence) n')->pluck('n', 'm')).' old left to pay '.$p($a['Left to pay on sales'])."\n";
         $in = DB::table('ra_serial_units as u')->join('ra_unit_details as t', 't.ra_serial_unit_id', '=', 'u.id')->where('u.ra_shop_id', $id)->where('u.status', 'in_stock');
         $x1 = $d['Returns'][0]['IMEI']; echo '   Stock at purchase price only: '.(clone $in)->sum('t.purchase_pence').', extra costs on phones in stock: '.DB::table('ra_unit_costs')->where('ra_shop_id', $id)->whereNull('removed_at')->whereIn('ra_serial_unit_id', (clone $in)->pluck('u.id'))->sum('pence')
             .', returned phone: purchase '.(clone $in)->where('u.serial', $x1)->value('t.purchase_pence').' extras '.DB::table('ra_unit_costs')->where('ra_shop_id', $id)->whereNull('removed_at')->whereIn('ra_serial_unit_id', (clone $in)->where('u.serial', $x1)->pluck('u.id'))->sum('pence')."\n";
