@@ -4,13 +4,14 @@
 @section('content')
 <div class="ws pay-page">
 <div class="pagehead"><div><div class="eyebrow">Website management</div><h1>Payments</h1><p class="sub">Mode: <strong>{{ ucfirst($mode) }}</strong>. Stripe keys are managed on <a href="{{ \Illuminate\Support\Facades\Route::has('ra.stripe.settings') ? route('ra.stripe.settings') : '#' }}">Stripe settings</a>.
-@if($cards['state'] === 'ready' && !$stripeReady) <span class="pill">Stripe connected, card payments off</span>@elseif(!$stripeReady) <span class="pill off">Stripe not ready — card, wallets and Klarna stay hidden</span>@else <span class="pill">Stripe ready</span>@endif</p></div></div>
+@if($cards['state'] === 'review') <span class="pill off">Merchant confirmation required</span>@elseif($cards['state'] === 'ready' && !$stripeReady) <span class="pill">Stripe connected, card payments off</span>@elseif(!$stripeReady) <span class="pill off">Stripe not ready — card, wallets and Klarna stay hidden</span>@else <span class="pill">Stripe ready</span>@endif</p></div></div>
 @include('ra.website_settings._style')
 @if($mode === 'live' && \App\Services\RaQuickModels::checkoutShop((int)auth()->user()->ra_shop_id) && \App\Services\RaTestwebPaymentReview::candidate((int)auth()->user()->ra_shop_id))
 <div class="card">
     <h2>Test website checkout</h2>
+    <p>Repair services and Pay at Store are independent of Stripe. Save the service switches and the Pay at Store shop and workflow options separately.</p>
     <p>Apple Pay and Google Pay require Card to be enabled for the same workflow, a registered wallet domain and a compatible device. Wallet-only checkout is unavailable. Klarna can be enabled independently on the verified Stripe account.</p>
-    @if((int)auth()->user()->ra_shop_id === 26)
+    @if((int)auth()->user()->ra_shop_id === 26 && !\App\Services\RaTestwebPaymentReview::topReplacementReviewReady())
         <p>Merchant identity needs separate verification before test website payments can be approved.</p>
     @elseif(auth()->user()->ra_role === 'owner')
         <p>Confirm your live merchant in <a href="{{ route('ra.stripe.settings') }}">Stripe Settings</a> after saving or changing keys. The switches below do not verify ownership.</p>
@@ -29,7 +30,9 @@
 @foreach(['card_payments','understood'] as $k)@error($k)<div class="alert error" role="alert">{{ $message }}</div>@enderror @endforeach
 @if($cards['state'] === 'on')
 <h2>Card payments are on</h2>
-<p>Customers can pay by card when they order on your website. @if($live)The money goes to your own Stripe account.@else This is test mode, so no real money is taken.@endif</p>
+<p>@if($live && \App\Services\RaQuickModels::checkoutShop((int)auth()->user()->ra_shop_id) && \App\Services\RaTestwebPaymentReview::candidate((int)auth()->user()->ra_shop_id))
+Card is configured on for Buy. The test website checks the confirmed merchant and live provider eligibility before accepting payment.
+@else Customers can pay by card when they order on your website. @if($live)The money goes to your own Stripe account.@else This is test mode, so no real money is taken.@endif @endif</p>
 <form method="post" action="{{ route('ra.website.settings.cards.switch') }}">@csrf<input type="hidden" name="on" value="0"><button class="btn soft" type="submit">Switch off card payments</button></form>
 <p class="muted">Switching off stops new card payments on your website. Payments already taken don't change.</p>
 @elseif($cards['state'] === 'ready')
@@ -39,6 +42,10 @@
 <div class="row"><label><input type="checkbox" name="understood" value="1" required> @if($live)I understand customers will pay real money into my Stripe account.@else I understand this is test mode and takes no real money.@endif</label></div>
 <button class="btn" type="submit">Switch on card payments</button></form>
 <p class="muted">Stripe charges its own fees. This also lets your team send card payment links from the POS.</p>
+@elseif($cards['state'] === 'review')
+<h2>Confirm the live merchant for your test website</h2>
+<p>Online payment is held until the correct exclusive Stripe account is confirmed. Your service settings and Pay at Store can be saved separately.</p>
+<a class="btn" href="{{ route('ra.stripe.settings') }}">Review Stripe settings</a>
 @elseif($cards['state'] === 'keys')
 <h2>Take card payments on your website</h2>
 @if($cards['problems'])<p>Your Stripe settings need attention first:</p><ul>@foreach($cards['problems'] as $p)<li>{{ $p }}</li>@endforeach</ul>
@@ -71,7 +78,7 @@
 <tr><td>{{ $l }}</td>@foreach(\App\Services\RaPaymentMethods::WORKFLOWS as $w=>$wl)<td>@if($w==='sell')<span class="muted">Never charged</span>@else<input type="checkbox" aria-label="{{ $l }} for {{ $wl }}" name="workflow[{{ $w }}][{{ $m }}]" value="1" @checked($matrix[$w][$m])>@endif</td>@endforeach</tr>
 @endforeach
 </tbody></table></div>
-<p class="muted">Customers currently see — Buy: {{ collect($eligible['buy'])->map(fn($m)=>\App\Services\RaPaymentMethods::METHODS[$m])->join(', ') ?: 'nothing' }}; Repair: {{ collect($eligible['repair'])->map(fn($m)=>\App\Services\RaPaymentMethods::METHODS[$m])->join(', ') ?: 'nothing' }}.</p>
+<p class="muted">@if($mode === 'live' && \App\Services\RaQuickModels::checkoutShop((int)auth()->user()->ra_shop_id) && \App\Services\RaTestwebPaymentReview::candidate((int)auth()->user()->ra_shop_id)) Local payment readiness (the test website independently verifies merchant approval and provider eligibility) — Buy: @else Customers currently see — Buy: @endif {{ collect($eligible['buy'])->map(fn($m)=>\App\Services\RaPaymentMethods::METHODS[$m])->join(', ') ?: 'nothing' }}; Repair: {{ collect($eligible['repair'])->map(fn($m)=>\App\Services\RaPaymentMethods::METHODS[$m])->join(', ') ?: 'nothing' }}.</p>
 <h2>Klarna key</h2>
 <p>Using: <strong>{{ ['override'=>'Separate Klarna key','inherited'=>'Stripe secret key (inherited)','none'=>'No Stripe keys saved for this mode'][$klarna] }}</strong></p>
 <label for="klarna_secret_key">Replace Klarna secret key (optional)</label>

@@ -59,6 +59,9 @@ class RaWebsiteWallets
     public function save(int $shop, bool $apple, bool $google, ?int $actor = null): void
     {
         if (!self::enabled()) abort(404);
+        if (RaTestwebPaymentReview::ownerConfigScope($shop,$this->mode()) && !RaTestwebPaymentReview::savedPin($shop)) {
+            throw ValidationException::withMessages(['wallets'=>'Confirm the correct live Stripe merchant before changing wallet settings.']);
+        }
         if (!app(RaStorefrontOnlinePay::class)->available($shop)) {
             throw ValidationException::withMessages(['wallets' => 'Switch on card payments for your website first.']);
         }
@@ -77,6 +80,7 @@ class RaWebsiteWallets
     public function refresh(int $shop): bool
     {
         if (!$row = $this->row($shop)) return false;
+        if (RaTestwebPaymentReview::ownerConfigScope($shop,$this->mode()) && !RaTestwebPaymentReview::savedPin($shop)) return false;
         if ($this->configFor($shop) === null) return false; // another Stripe account now: the shop has to choose again
         $this->push($shop, (bool) $row->apple_pay, (bool) $row->google_pay);
         return true;
@@ -85,8 +89,16 @@ class RaWebsiteWallets
     private function push(int $shop, bool $apple, bool $google): void
     {
         $want = ['apple_pay' => $apple, 'google_pay' => $google];
+        $review=RaTestwebPaymentReview::ownerConfigScope($shop,$this->mode());
+        $pin=$review?RaTestwebPaymentReview::savedPin($shop):null;
+        $before=$review?$this->print($shop):null;
+        if ($review && (!$pin||!$before)) throw ValidationException::withMessages(['wallets'=>'Confirm the correct live Stripe merchant before changing wallet settings.']);
         try {
             $client = $this->stripe->clientForShop($shop, $this->mode());
+            if ($review && (!RaTestwebPaymentReview::matchesReviewedCardAccount($pin,$client->accounts->retrieve())
+                || $pin!==RaTestwebPaymentReview::savedPin($shop) || $before!==$this->print($shop))) {
+                throw ValidationException::withMessages(['wallets'=>'The saved Stripe account does not match the confirmed merchant. Review the keys before changing wallets.']);
+            }
             $params = $this->copyOfUsual($client);
             foreach ($want as $m => $on) $params[$m] = ['display_preference' => ['preference' => $on ? 'on' : 'off']];
             $id = $this->configFor($shop);

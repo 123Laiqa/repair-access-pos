@@ -30,7 +30,8 @@ final class RaTestwebPaymentReview
 
     public static function scoped(int $shop): bool
     {
-        return self::signed($shop) && RaLocalPostcodeLookup::enabledFor($shop)
+        return self::signed($shop) && ($shop!==26 || self::topReplacementReviewReady())
+            && RaLocalPostcodeLookup::enabledFor($shop)
             && (isset(config('ra_postcode.reviewed_merchants', [])[$shop]) || RaOwnerMerchant::pin($shop) !== null);
     }
 
@@ -45,11 +46,64 @@ final class RaTestwebPaymentReview
             && (RaQuickModels::VERIFIED[$p['host'] ?? ''] ?? null) === [$shop,(int)$row->ra_branch_id];
     }
 
+    /** The previously mismatched merchant cannot be reused, even with rotated keys. */
+    public static function topReplacementReviewReady(): bool
+    {
+        $rejected=config('ra_postcode.top_mobile_rejected_merchant',[]);
+        foreach(['account_sha256','pk_sha256','business_sha256'] as $field)
+            if(!is_string($rejected[$field]??null)||!preg_match('/^[a-f0-9]{64}$/D',$rejected[$field])) return false;
+        return true;
+    }
+
+    public static function blockedTopMerchant(int $shop, array $pin): bool
+    {
+        if ($shop !== 26) return false;
+        if (!self::topReplacementReviewReady()) return true;
+        $blocked=config('ra_postcode.top_mobile_rejected_merchant');
+        return (is_string($pin['account']??null) && hash_equals($blocked['account_sha256'],hash('sha256',$pin['account'])))
+            || (is_string($pin['pk_sha256']??null) && hash_equals($blocked['pk_sha256'],$pin['pk_sha256']))
+            || (is_string($pin['business_sha256']??null) && hash_equals($blocked['business_sha256'],$pin['business_sha256']));
+    }
+
+    /** Admin-side payment configuration must respect the same merchant review.
+     * A previously reviewed merchant remains protected even after enrollment rollback.
+     */
+    public static function ownerConfigScope(int $shop,string $mode):bool
+    {
+        return $mode==='live' && self::candidate($shop)
+            && (RaQuickModels::checkoutShop($shop) || isset(config('ra_postcode.reviewed_merchants',[])[$shop])
+                || (\Illuminate\Support\Facades\Schema::hasTable(RaOwnerMerchant::TABLE)
+                    && DB::table(RaOwnerMerchant::TABLE)->where('ra_shop_id',$shop)->exists()));
+    }
+
+    /** Confirmed exclusive pin matching the saved public key; no provider read or mutation. */
+    public static function savedPin(int $shop):?array
+    {
+        $pin=config('ra_postcode.reviewed_merchants',[])[$shop]??RaOwnerMerchant::pin($shop);
+        if (!is_array($pin)||!self::uniquePin($shop,$pin)) return null;
+        $pk=DB::table('ra_stripe_settings')->where('ra_shop_id',$shop)->where('mode','live')->value('publishable_key');
+        if (!is_string($pk)||!hash_equals($pin['pk_sha256'],hash('sha256',$pk))
+            || DB::table('ra_stripe_settings')->where('mode','live')->where('ra_shop_id','<>',$shop)->where('publishable_key',$pk)->exists()) return null;
+        return $pin;
+    }
+
+    public static function matchesReviewedAccount(array $pin,object $account):bool
+    {
+        return ($account->id??null)===$pin['account'] && ($account->country??null)==='GB'
+            && ($account->charges_enabled??null)===true
+            && hash_equals($pin['business_sha256'],hash('sha256',trim((string)($account->business_profile->name??''))));
+    }
+
+    public static function matchesReviewedCardAccount(array $pin,object $account):bool
+    {
+        return self::matchesReviewedAccount($pin,$account) && ($account->capabilities->card_payments??null)==='active';
+    }
+
     /** Validate this shop alone. Only collisions with this specific identity can block it. */
     public static function uniquePin(int $shop, array $pin): bool
     {
         $reserved = config('ra_postcode.phonelabs_live_elements_account');
-        if (!self::candidate($shop) || !is_string($reserved) || !preg_match('/^acct_[A-Za-z0-9]+$/D',$reserved)
+        if (!self::candidate($shop) || self::blockedTopMerchant($shop,$pin) || !is_string($reserved) || !preg_match('/^acct_[A-Za-z0-9]+$/D',$reserved)
             || !is_string($pin['account'] ?? null) || !preg_match('/^acct_[A-Za-z0-9]+$/D',$pin['account'])
             || $pin['account'] === $reserved
             || !is_string($pin['pk_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$pin['pk_sha256'])

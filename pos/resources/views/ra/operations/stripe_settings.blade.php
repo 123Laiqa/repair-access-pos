@@ -48,6 +48,9 @@
     </form>
 </div>
 
+@if((int)auth()->user()->ra_shop_id===26 && \App\Services\RaQuickModels::checkoutShop(26) && !\App\Services\RaTestwebPaymentReview::topReplacementReviewReady())
+<section class="card" style="margin-top:18px"><h2>Live merchant for your test website</h2><p role="alert">The previously mismatched merchant is held for independent verification. You may save the correct live Stripe keys; website payment remains unavailable until support has recorded the exclusion. Pay at Store is separate.</p></section>
+@endif
 @if($ownerReview ?? false)
 <section class="card" style="margin-top:18px">
     <h2>Live merchant for your test website</h2>

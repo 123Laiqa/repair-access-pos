@@ -134,7 +134,9 @@ class RaWebsiteSettingsController extends Controller
             'mode' => $mode, 'switches' => $this->pay->shopSwitches($shopId, $mode), 'matrix' => $this->pay->workflowMatrix($shopId),
             'klarna' => $this->pay->klarnaSource($shopId, $mode), 'stripeReady' => $this->pay->stripeReady($shopId, $mode),
             'wallets' => \App\Services\RaWebsiteWallets::enabled() ? ['row' => app(\App\Services\RaWebsiteWallets::class)->row($shopId),
-                'current' => app(\App\Services\RaWebsiteWallets::class)->configFor($shopId) !== null, 'ready' => app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)] : null,
+                'current' => app(\App\Services\RaWebsiteWallets::class)->configFor($shopId) !== null,
+                'ready' => (!\App\Services\RaTestwebPaymentReview::ownerConfigScope($shopId,$mode) || \App\Services\RaTestwebPaymentReview::savedPin($shopId))
+                    && app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)] : null,
             'eligible' => collect(['buy', 'repair'])->mapWithKeys(fn ($w) => [$w => $this->pay->eligible($shopId, $w)])->all(),
         ]);
     }
@@ -145,7 +147,9 @@ class RaWebsiteSettingsController extends Controller
         $this->pay->save($shopId, $request->only(['methods', 'workflow', 'klarna_secret_key', 'klarna_inherit']) + ['mode' => $this->pay->mode($shopId)], $request->user()->id);
         // The Apple Pay and Google Pay ticks in this form reach the website payment page too.
         $wallets = app(\App\Services\RaWebsiteWallets::class);
-        if ($wallets->row($shopId) && app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)) {
+        $review=\App\Services\RaTestwebPaymentReview::ownerConfigScope($shopId,$this->pay->mode($shopId));
+        if ($wallets->row($shopId) && (!$review || \App\Services\RaTestwebPaymentReview::savedPin($shopId))
+            && app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)) {
             $buy = $this->pay->eligible($shopId, 'buy');
             try { $wallets->save($shopId, in_array('apple_pay', $buy, true), in_array('google_pay', $buy, true), $request->user()->id); }
             catch (\Illuminate\Validation\ValidationException $e) { return redirect()->route('ra.website.settings.payments')->withErrors($e->errors())->with('message', 'Payment settings saved, except Apple Pay and Google Pay.'); }
