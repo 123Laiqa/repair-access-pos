@@ -1052,6 +1052,12 @@ testsiteslook)
   "$PHP" "$ROOT/deploy/cpanel/test-sites-look.php" "$L" 2>&1 | tail -90
   ;;
 
+onlinepaypausecheck|onlinepaypause)
+  # Owner, 30 Dec 2026: no online payment for the two shops without their own Stripe keys. Pay at Store stays on.
+  M=look; [ "$ACTION" = onlinepaypause ] && M=pause
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
+  ;;
+
 publicsitelook)
   # Read-only: is our own domain ready for the public website, and what is there now.
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
