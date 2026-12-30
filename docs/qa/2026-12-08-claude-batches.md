@@ -2356,5 +2356,5 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 ## 30 Dec 2026: CRM staff page LIVE
 
 - Owner's yes typed in this chat. `RA_STAFF_MAILBOXES=true`; `crmstaffpage` 10:56 UTC, all page checks pass on live; owner's second sign-in address added.
-- `crmstaffmailcheck` asks the real mail server about a mailbox that doesn't exist: proves the connection, changes nothing. No mailbox or login was made.
+- First check on live: the POS answered 419 (missing exemption for signed server calls). Fixed in PR 495, live. `crmstaffmailcheck` then asks the real mail server
 - Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.
