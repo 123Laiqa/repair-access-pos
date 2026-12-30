@@ -255,6 +255,42 @@ class RaAgentTypedTest extends TestCase
         $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
     }
 
+    public function test_it_never_says_sold_saved_or_booked_unless_the_pos_did_it(): void
+    {
+        $claims = new \ReflectionMethod(RaAgentTyped::class, 'claims'); $claims->setAccessible(true);
+        foreach (["I've completed the sale with £10 cash.", 'I have completed the sale, anything else?', 'The sale is completed.', 'Sold.', 'Sale complete!', 'All booked in.', "That's sold for £7.99.", 'OK, booked.', 'The booking has been completed.', 'You have sold one cable.', 'Payment taken.', "It's all done."] as $x) $this->assertNotNull($claims->invoke(null, $x), $x);
+        foreach (["I've saved that.", 'The price has been updated.', 'Saved.', "I've added the customer.", 'I have set the price to £50.', 'That’s now saved.', 'Stock updated.', "I've changed it to £60."] as $x) $this->assertSame('save', $claims->invoke(null, $x), $x);
+        foreach (['Shall I complete the sale?', 'Is it booked in?', "I've added the cable to the basket.", "I've filled in £10.", 'Nothing is saved yet.', "It isn't booked yet.", 'Tap Yes and the sale is completed.', 'Once it is saved, I can book it.', 'Your completed sales are on the screen.', "I've opened Reports.", 'You can see repairs due today.', "I've set up the booking.", 'The screen repair is £81.', 'Which repairs are done?', 'Press Save when it is ready.'] as $x) $this->assertNull($claims->invoke(null, $x), $x);
+        $end = fn ($r) => collect($r->json('messages'))->last()['text'];
+
+        // What went wrong on 30 December: the cash typed while the card waits, a look, and then "completed".
+        $chat = $this->say($this->owner, 'sell a usb c cable cash', null, [], [['press', ['button' => 'Complete sale']]]);
+        $r = $this->step($this->owner, ['turn' => $chat->json('do.turn'), 'results' => [['waiting' => 'Nothing is saved yet.']]], 'Please tap Yes on the card.');
+        $wait = ['page' => '/pos/checkout', 'waiting' => true];
+        $r = $this->say($this->owner, 'they gave a tenner', $chat->json('chat'), $wait, [['look']]);
+        $this->assertStringContainsString('call fill with just that box', $this->told());
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Checkout']]], "I've completed the sale with £10 cash.");
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', $end($r));
+        $turn = $r->json('do.turn'); $this->assertNotNull($turn); // kept, so the tap is heard
+        // The tap, refused by the POS and then accepted.
+        $r = $this->step($this->owner, ['turn' => $turn, 'told' => 'The person tapped yes, but the POS did not accept it, so it is not saved.'], 'The sale is completed.');
+        $this->assertStringStartsWith("That isn't saved yet.", $end($r));
+        $r = $this->say($this->owner, 'try again', $chat->json('chat'), $wait, 'Tap Yes on the card.');
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'told' => 'The person tapped yes and the POS has carried it out.'], 'The sale is completed.');
+        $this->assertSame('The sale is completed.', $end($r));
+        // Later it may say so again when asked, but a new sale needs its own.
+        $this->assertSame("Yes, it's sold.", $end($this->say($this->owner, 'did it go through', $chat->json('chat'), [], "Yes, it's sold.")));
+        $this->assertStringNotContainsString('sold', $end($this->say($this->owner, 'now sell a charger 14.99', $chat->json('chat'), [], "I've sold the charger.")));
+        // An earlier save in the same job doesn't make a later step done, however many looks come between.
+        $r = $this->say($this->owner, 'do both', $chat->json('chat'), [], [['press', ['button' => 'Save']]]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['saved' => 'The POS has carried it out.']]], [['press', ['button' => 'Next']]]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['pressed' => true]]], [['look']]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Book Repair']]], "I've saved the price. The repair is booked.");
+        $this->assertStringNotContainsString('booked', $end($r));
+        // With no step at all, nothing was done.
+        $this->assertStringNotContainsString('completed', $end($this->say($this->manager, 'sell a cable', null, [], "I've completed the sale.")));
+    }
+
     public function test_roles_are_kept(): void
     {
         $this->model('Apple', 'iPhone 13', ['Screen replacement' => '90.00']);
