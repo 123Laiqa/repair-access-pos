@@ -7,6 +7,18 @@ function repairUnavailableNotice(){
 }
 const raServiceMethodPage=methodPage;
 methodPage=function(){return (S.flow==='repair'?repairUnavailableNotice():'')+raServiceMethodPage()};
+// With every method switched off, keep the honest repair estimate; there is no
+// service to price, branch/appointment to select or booking to promise.
+const raServiceFlowSummary=flowSummary;
+flowSummary=function(){
+ if(S.flow!=='repair'||S.step<3||repairMethodList().length||!find(S.model)||!repairServicesForModel(S.model).length)return raServiceFlowSummary();
+ const p=find(S.model),offers=selectedRepairOffers(),total=Math.max(0,S.repairPrice+offers.reduce((sum,o)=>sum+o.price,0)-S.discount);
+ return `<aside class="summary stack" data-ra-unavailable-summary><div class="card stack"><div class="eyebrow">Your repair summary</div>
+ <div class="row">${img(p.art,p.hex,'thumb')}<div><h3>${esc(p.name)}</h3><small class="details">${esc(S.service+' · '+S.quality)}</small></div></div><div class="divider"></div>
+ <div class="listline"><span>Repair service</span><b>${money(S.repairPrice)}</b></div>${offers.map(o=>`<div class="listline"><small>${esc(o.name)}</small><b>${money(o.price)}</b></div>`).join('')}
+ ${S.discount?`<div class="listline"><span>Demo voucher</span><b>−${money(S.discount)}</b></div>`:''}<div class="divider"></div>
+ <div class="listline"><b>Estimated total</b><div class="price">${money(total)}</div></div><small>Online booking is not available. Contact the shop about this estimate.</small></div></aside>`;
+};
 const raRemoteAddressOld={addressFields,pickAddress,lookupPostcode,validAddress};
 const raRemoteAddressActive=()=>S.flow==='repair'&&['postal','home'].includes(S.method);
 function raSignedListedRepairAddress(){
