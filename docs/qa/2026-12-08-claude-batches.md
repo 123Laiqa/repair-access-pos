@@ -2774,3 +2774,15 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
 - Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
 - Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.
+
+## 31 Dec 2026: sample stock on the test websites (branch `claude/zealous-wright-k11p86`)
+
+- Owner: "just for the test websites … these test stocks are not going live."
+- **Off for every shop.** `RA_TEST_SAMPLE_STOCK_SHOPS` (blank or `0`: nobody; `43`; the eight shops with no stock; `all`). What it does, release steps, undo and limits: `docs/test-website-samples-20261231.md`.
+- Made-up devices and accessories on a signed `testweb.` address only, labelled, in a section where the shop has nothing of its own. They exist only in the code, never in stock, price or order tables.
+- Pay at Store only, also with online payment live. Orders are marked TEST in POS > Website requests, move no stock, send no email and are deleted after 30 days.
+- Migration `2026_12_31_210000_create_ra_sample_orders`: one new table, nothing existing changed. Up and down on SQLite only; not tried on MariaDB.
+- Tests: `RaTestSamplesTest` (14): main domain, going live, a shop with real stock, payments, every other table unchanged by a sample order, branch access, retry, 30 days. Taking out any one of five safeguards makes it fail. Full suite with main at 431a37d6 merged: 3,821 tests, no failures, 1 skipped (run in three parts; the sales site built first with `website/posweb/build.py`).
+- Browser: buy, accessories and sell to the receipt at 1280 and 390 px, on the standard page against a local server and on saved copies of eight shops' test pages (Phone Labs included), replayed offline. 5G Connect has its own stock everywhere and stays as it is.
+- Not tried: the live server, and the test addresses whose pages were not saved.
+- Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
