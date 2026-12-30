@@ -121,23 +121,48 @@ class RaEvaPriceCheckTest extends TestCase
         DB::table('ra_repair_services')->whereIn('device_id', [$this->m['Galaxy S20']])->delete(); Check::look($this->shop); $this->assertSame([], $this->names());
     }
 
-    public function test_the_chat_reminds_the_owner_once_and_only_people_who_may_change_prices(): void
+    public function test_the_chat_reminds_the_owner_once_when_prices_come_up_and_only_people_who_may_change_them(): void
     {
         $this->odd(); Check::run(); $was = $this->allPrices();
         $this->actingAs($this->owner)->get('/pos/agent')->assertOk()->assertSee('Prices to check'); $this->actingAs($this->till)->get('/pos/agent')->assertOk()->assertDontSee('Prices to check');
-        $r = $this->say($this->owner, 'How do I add a customer?'); $card = $this->cards($r); $this->assertCount(1, $card);
-        $this->assertSame('2 of your prices don\'t look right. I haven\'t changed them. Please check them.', $card[0]['text']);
+        $this->assertSame([], $this->cards($r = $this->say($this->owner, 'How do I add a customer?'))); // never first thing
+        $r = $this->say($this->owner, 'How do I change the price of my stock?', $r->json('chat')); $card = $this->cards($r); $this->assertCount(1, $card);
+        $this->assertSame('I found 2 prices that don\'t look right. I haven\'t changed them. Please check them.', $card[0]['text']);
         $this->assertSame(['Galaxy S24, Battery', '£600', 'Looks too high', 'Galaxy J3, Battery', '£12', 'Looks too low', "/pos/prices/repairs?model={$this->m['Galaxy J3']}"],
             [$card[0]['data']['prices'][0]['name'], $card[0]['data']['prices'][0]['price'], $card[0]['data']['prices'][0]['looks'], $card[0]['data']['prices'][1]['name'], $card[0]['data']['prices'][1]['price'], $card[0]['data']['prices'][1]['looks'], $card[0]['data']['prices'][1]['url']]);
         $this->assertSame('prices', end($r->json()['messages'])['data']['type']); // after the answer to what was asked
-        $this->assertCount(1, $this->cards($this->say($this->owner, 'Thank you', $r->json('chat')))); // still the one card, not a second
-        $this->assertSame([[], []], [$this->cards($this->say($this->till, 'Hello there')), $this->cards($this->say($this->other, 'Hello there'))]);
-        // Asked for by name it comes every time. A new day, or signing in again, reminds once more.
+        $this->assertCount(1, $this->cards($this->say($this->owner, 'What does a battery cost?', $r->json('chat')))); // still the one card, not a second
+        foreach ([$this->till, $this->other] as $u) $this->assertSame([], $this->cards($this->say($u, 'What is the price of a battery?')));
+        // Asked for by name it comes every time. Signing in again reminds once more.
         $this->assertCount(1, $this->cards($this->say($this->owner, 'Prices to check')));
-        $this->travel(1)->days(); $this->assertCount(1, $this->cards($this->say($this->owner, 'Good morning')));
-        $this->assertCount(0, $this->cards($this->say($this->owner, 'Good morning again'))); $this->flushSession(); $this->assertCount(1, $this->cards($this->say($this->owner, 'Good morning once more')));
-        $this->assertCount(1, $this->cards($this->say($this->manager, 'Good morning')));
+        $this->flushSession(); $this->assertCount(1, $this->cards($this->say($this->owner, 'How much is a Galaxy S20 screen?')));
+        $this->assertCount(1, $this->cards($this->say($this->manager, 'Our battery is £12')));
         $this->assertSame($was, $this->allPrices()); Http::assertNothingSent();
+    }
+
+    public function test_when_prices_do_not_come_up_the_chat_says_it_after_a_few_messages(): void
+    {
+        $this->odd(); Check::run();
+        foreach (['Good morning', 'How do I add a customer?'] as $x) $this->assertSame([], $this->cards($this->say($this->owner, $x)));
+        $this->assertCount(1, $this->cards($this->say($this->owner, 'Thank you'))); $this->assertSame([], $this->cards($this->say($this->owner, 'Thank you again')));
+        // A new day counts from the start.
+        $this->travel(1)->days(); $this->assertSame([], $this->cards($this->say($this->owner, 'Good morning'))); $this->assertCount(1, $this->cards($this->say($this->owner, 'What should I charge for a screen?')));
+    }
+
+    public function test_a_new_admins_prices_are_looked_at_as_soon_as_they_come_in(): void
+    {
+        $this->odd(); $was = $this->allPrices(); $notes = fn () => DB::table('ra_eva_price_notes')->count();
+        $this->actingAs($this->till)->get('/pos/agent')->assertOk(); $this->assertSame(0, $notes());
+        $this->actingAs($this->owner)->get('/pos/agent')->assertOk(); $this->assertSame(2, $notes()); $this->assertDatabaseMissing('ra_eva_waiting', ['ra_shop_id' => $this->far]);
+        $this->assertCount(1, $this->cards($this->say($this->owner, 'What are my prices?')));
+        // While they are new and still putting prices in: once each day they come in. Later the weekly look is enough.
+        $this->price('Galaxy S23', 'Battery', 900); $this->get('/pos/agent')->assertOk(); $this->assertSame(2, $notes());
+        $this->travel(25)->hours(); $this->get('/pos/agent')->assertOk(); $this->assertSame(3, $notes());
+        $this->travel(20)->days(); Check::look($this->shop); $this->price('Galaxy S23', 'Screen', 100); $this->market('Galaxy S23', 'screen', 9000, 10000, 12000);
+        $this->travel(2)->days(); $this->get('/pos/agent')->assertOk(); $this->assertSame(3, $notes());
+        $this->travel(6)->days(); $this->get('/pos/agent')->assertOk(); $this->assertSame(4, $notes());
+        config(['ra_eva_price_check.shops' => '0']); $this->flushSession(); DB::table('ra_eva_waiting')->delete(); $this->actingAs($this->owner)->get('/pos/agent')->assertOk(); $this->assertSame(0, DB::table('ra_eva_waiting')->count());
+        $this->assertSame(json_decode($was, true)[4], json_decode($this->allPrices(), true)[4]);
     }
 
     public function test_it_stays_until_the_price_is_fixed_or_the_shop_says_it_is_right(): void
@@ -169,25 +194,27 @@ class RaEvaPriceCheckTest extends TestCase
         $this->price('Galaxy J3', 'Battery', 3400); $this->assertSame([], $this->names()); $this->travel(7)->days(); Check::run(); $this->assertSame(0, DB::table('ra_eva_price_notes')->count());
     }
 
-    public function test_in_a_call_she_says_it_near_the_start_and_never_changes_it(): void
+    public function test_in_a_call_she_does_not_open_with_it_and_never_changes_it(): void
     {
         $this->odd(); Check::run(); RaPlatformAccounts::save('gemini', ['api_key' => 'sample-key'], $this->owner->id); Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['name' => 'auth_tokens/sample'])]);
         $said = json_encode(EvaVoice::setup($this->owner, 'x', 'live'), JSON_UNESCAPED_UNICODE);
-        foreach (['"name":"odd_prices"', 'Repair price of \"Galaxy J3, Battery\" is £12. Looks too low. Suggested prices are £30 to £45.', 'You never change one of these by yourself', 'Say it once, near the start', '2 in all'] as $t) $this->assertStringContainsString($t, $said);
-        $this->assertStringContainsString("don't look right", $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertOk()->json('hello'));
-        $this->assertNull($this->postJson('/pos/eva/start', ['mode' => 'live'])->assertOk()->json('hello')); // said once; she still knows the list
-        $this->assertSame([], $this->cards($this->say($this->owner, 'Hello there'))); // and the chat does not say it again
+        foreach (['"name":"odd_prices"', 'Repair price of \"Galaxy J3, Battery\" is £12. Looks too low. Suggested prices are £30 to £45.', 'You never change one of these by yourself', "Don't open with it. Say it once: as soon as they talk about prices, stock prices too", '2 in all'] as $t) $this->assertStringContainsString($t, $said);
+        // Her first words are not about prices. It counts as said only when she fetches the list to say it, so a short call doesn't use it up.
+        $this->assertNull($this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertOk()->json('hello'));
+        $this->postJson('/pos/agent/prices', ['do' => 'list'])->assertOk()->assertJson(['count' => 2]);
+        $this->assertStringContainsString('They have heard this already', json_encode(EvaVoice::setup($this->owner, 'x', 'live')));
+        $this->assertSame([], $this->cards($this->say($this->owner, 'What are my prices?'))); // and the chat does not say it again
         // Her own tool only lists and marks. Nobody else's calls know of these prices.
         $tool = collect(EvaVoice::setup($this->owner, 'x', 'live')['tools'])->pluck('functionDeclarations')->flatten(1)->firstWhere('name', 'odd_prices'); $this->assertSame(['action', 'id'], array_keys($tool['parameters']['properties']));
         foreach ([$this->till, $this->other] as $u) $this->assertStringNotContainsString('odd_prices', json_encode(EvaVoice::setup($u, 'x', 'live')));
         foreach (['/pos/agent/prices'] as $p) $this->assertTrue((bool) array_filter(config('ra_eva_hands.person_only'), fn ($x) => preg_match('#^'.$x.'$#', $p)));
     }
 
-    public function test_a_failed_call_does_not_use_up_the_reminder(): void
+    public function test_a_call_where_she_did_not_get_to_it_leaves_it_for_the_chat(): void
     {
         $this->odd(); Check::run(); RaPlatformAccounts::save('gemini', ['api_key' => 'sample-key'], $this->owner->id); Http::fake(['generativelanguage.googleapis.com/*' => Http::response('no', 500)]);
         $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertStatus(502);
-        $this->assertCount(1, $this->cards($this->say($this->owner, 'Hello there')));
+        $this->assertCount(1, $this->cards($this->say($this->owner, 'Hello, what does a battery cost?')));
     }
 
     public function test_her_reminders_page_lists_them_and_each_person_can_switch_them_off(): void
@@ -196,7 +223,7 @@ class RaEvaPriceCheckTest extends TestCase
         $this->actingAs($this->owner)->get('/pos/eva/alerts')->assertOk()->assertSee('Prices to check')->assertSee('Galaxy J3, Battery: £12')->assertSee('Prices that don&#039;t look right', false);
         $this->actingAs($this->till)->get('/pos/eva/alerts')->assertOk()->assertDontSee('Prices to check')->assertDontSee('Galaxy J3');
         $this->actingAs($this->owner)->postJson('/pos/eva/alerts', ['topics' => ['price' => false]])->assertOk();
-        $this->assertSame([], $this->cards($this->say($this->owner, 'Hello there'))); $this->assertCount(1, $this->cards($this->say($this->manager, 'Hello there')));
+        $this->assertSame([], $this->cards($this->say($this->owner, 'What are my prices?'))); $this->assertCount(1, $this->cards($this->say($this->manager, 'What are my prices?')));
         $id = (int) DB::table('ra_eva_price_notes')->where('name', 'Galaxy J3, Battery')->value('id');
         $this->actingAs($this->owner)->post('/pos/agent/prices', ['do' => 'right', 'id' => $id])->assertRedirect(); $this->get('/pos/eva/alerts')->assertDontSee('Galaxy J3, Battery: £12');
     }

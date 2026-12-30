@@ -97,6 +97,7 @@ class RaAgentChatController extends Controller
         abort_unless(EvaPriceCheck::on($u), 404);
         $d = $r->validate(['do' => 'required|in:list,right', 'id' => 'required_if:do,right|nullable|integer|min:1']);
         $ok = $d['do'] === 'list' || EvaPriceCheck::right($u, (int) $d['id']);
+        EvaPriceCheck::told($u); // they have the list in front of them, or Eva is about to say it
         $said = $d['do'] === 'list' ? 'Here they are.' : ($ok ? "OK. I won't bring that price up again unless it changes." : 'That price is not on the list any more.');
         if (!$r->expectsJson()) return back()->with($ok ? 'message' : 'error', $said);
         return $this->json(['ok' => $ok, 'message' => $said] + EvaPriceCheck::show($u));

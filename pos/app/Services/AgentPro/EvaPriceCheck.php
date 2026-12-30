@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Cache, DB, Schema};
 /**
  * Eva's weekly price check (owner, 30 Dec 2026). It compares a shop's live prices with the suggested prices the shop already sees, and
  * where there is none, with the shop's own prices for similar models. No AI is asked and nothing leaves the POS. What looks far out is
- * noted, and Eva reminds the owner or a manager when they start talking to her. A price is only ever read here, never written.
+ * noted, and Eva reminds the owner or a manager while they talk to her: when prices come up, or after a few steps. A price is only ever read here, never written.
  */
 final class EvaPriceCheck
 {
@@ -52,6 +52,20 @@ final class EvaPriceCheck
             try { self::look($shop); $n++; } catch (\Throwable $e) { report($e); } // one shop's trouble never stops the others
         }
         return $n;
+    }
+
+    /**
+     * Someone who may change prices has just come in. A shop never looked at is looked at now, so the notes are ready when they talk to her.
+     * For a new person that is once a day at most in their first two weeks, while the prices are being put in; after that the weekly look is enough.
+     */
+    public static function begin(object $u): void
+    {
+        if (!self::on($u) || session('ra_eva_prices_begun') === self::today($u)) return;
+        session(['ra_eva_prices_begun' => self::today($u)]);
+        $shop = (int) $u->ra_shop_id; $new = $u->created_at && $u->created_at > now()->subDays((int) config('ra_eva_price_check.new_days'));
+        $last = DB::table('ra_eva_waiting')->where('ra_shop_id', $shop)->where('kind', self::KIND)->value('updated_at');
+        if ($last > now()->subDays($new ? 1 : max(1, (int) config('ra_eva_price_check.every_days')))->toDateTimeString() || !Cache::add("eva-prices-look:$shop", 1, 600)) return;
+        \Illuminate\Support\defer(function () use ($shop) { try { self::look($shop); } catch (\Throwable $e) { report($e); } }); // after the page is sent, so nobody waits for it
     }
 
     /** Looks at one shop now and keeps the notes. @return int how many wait for the shop */
@@ -230,10 +244,24 @@ final class EvaPriceCheck
         return EvaReminders::on($u) && !(EvaReminders::choices((int) $u->id)['topics'][self::KIND] ?? true);
     }
 
-    /** Is it time to remind them? Once after signing in, and once a day for someone who stays signed in. */
-    public static function due(object $u): bool
+    /** Have they not heard it yet? She says it once after signing in, and once a day for someone who stays signed in. */
+    private static function due(object $u): bool
     {
-        return self::on($u) && session('ra_eva_prices_told') !== self::today($u) && !self::quiet($u) && self::open((int) $u->ra_shop_id);
+        return self::on($u) && session('ra_eva_prices_told') !== self::today($u) && !self::quiet($u);
+    }
+
+    /** One message in the chat. Is this the moment to remind them? Never first thing: when they talk about prices, or after a few messages. */
+    public static function moment(object $u, string $body): bool
+    {
+        if (!self::due($u)) return false;
+        [$day, $n] = session('ra_eva_prices_steps', ['', 0]); $n = $day === self::today($u) ? $n + 1 : 1;
+        session(['ra_eva_prices_steps' => [self::today($u), $n]]);
+        return ($n >= (int) config('ra_eva_price_check.after') || self::aboutPrices($body)) && self::open((int) $u->ra_shop_id);
+    }
+
+    private static function aboutPrices(string $body): bool
+    {
+        return (bool) preg_match('/£\s?\d|\b(pric(e|es|ed|ing)|costs?|charg(e|es|ing)|quotes?|cheap(er|est)?|expensive|how much (is|are|for|do|does|should|to))\b/iu', $body);
     }
 
     public static function told(object $u): void
@@ -248,7 +276,7 @@ final class EvaPriceCheck
 
     public static function words(int $n): string
     {
-        return $n === 1 ? "One of your prices doesn't look right. I haven't changed it. Please check it." : "$n of your prices don't look right. I haven't changed them. Please check them.";
+        return $n === 1 ? "I found a price that doesn't look right. I haven't changed it. Please check it." : "I found $n prices that don't look right. I haven't changed them. Please check them.";
     }
 
     /** What she is told for a call, or nothing when every price looks right. */
@@ -258,15 +286,7 @@ final class EvaPriceCheck
         if (!$x['count']) return '';
         $clean = fn (string $s) => trim((string) preg_replace('/\s+/', ' ', str_replace('"', "'", $s)));
         return "\n\n".trim((string) file_get_contents(resource_path('eva/prices.md')))
-            ."\n- ".(self::due($u) ? 'They have not heard this today. Say it once, near the start. If they ask for something first, do that first.' : 'They have heard this already. Bring it up only if they ask.')
+            ."\n- ".(self::due($u) ? "They have not heard this today. Don't open with it. Say it once: as soon as they talk about prices, stock prices too, or after you have helped with two or three things. Help with what they asked first." : 'They have heard this already, or asked not to. Bring it up only if they ask.')
             ."\n- {$x['count']} in all. ".($x['count'] > count($x['prices']) ? 'The furthest out' : 'They are').":\n".implode("\n", array_map(fn ($p) => '  - id '.$p['id'].': '.$p['kind'].' of "'.$clean($p['name']).'" is '.$p['price'].'. '.$p['looks'].'. '.$clean($p['why']), $x['prices']));
-    }
-
-    /** Her first words in a call, added to what else is waiting. */
-    public static function hello(object $u, ?string $before): ?string
-    {
-        if (!self::due($u)) return $before;
-        self::told($u);
-        return ($before ?? 'Say hello in a few words.')." Then say in one or two short sentences which of their prices don't look right, from your notes, and that you have changed nothing. Ask if they would like to look at them now.";
     }
 }

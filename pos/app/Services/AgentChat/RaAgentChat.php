@@ -188,14 +188,14 @@ final class RaAgentChat
             $q = DB::table('ra_support_chat_messages')->where('thread_id', $t->id);
             if (!(clone $q)->where('sender', 'support')->exists()) self::answer($t, RaSupportAnswers::reply($u, $body, (clone $q)->where('sender', 'system')->where('body', 'like', '%support team%')->exists()));
         } else self::answer($t, $text, $data);
-        if (!$go && !str_starts_with(trim($body), self::REPORT)) self::oddPrices($u, $t);
+        if (!$go && !str_starts_with(trim($body), self::REPORT)) self::oddPrices($u, $t, $body);
         return [$t, $go];
     }
 
-    /** Prices that don't look right: said once, after the first answer. Not while a person from support is in the chat. */
-    private static function oddPrices(User $u, object $t): void
+    /** Prices that don't look right: said once, after an answer, when prices come up or after a few messages. Not while a person from support is in the chat. */
+    private static function oddPrices(User $u, object $t, string $body): void
     {
-        if (!EvaPriceCheck::due($u) || DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('sender', 'support')->exists()) return;
+        if (!EvaPriceCheck::moment($u, $body) || DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('sender', 'support')->exists()) return;
         self::answer($t, EvaPriceCheck::words(EvaPriceCheck::show($u, 0)['count']), ['type' => 'prices']);
         EvaPriceCheck::told($u);
     }
@@ -343,6 +343,7 @@ final class RaAgentChat
     /** Everything the page and the corner window need to start. */
     public static function boot(User $u, bool $full = true): array
     {
+        EvaPriceCheck::begin($u);
         return ['csrf' => csrf_token(), 'url' => route('ra.agent', [], false), 'home' => route('ra.pos', [], false), 'find' => route('ra.find_pages', [], false),
             'eva' => ['start' => route('ra.eva.start', [], false), 'end' => route('ra.eva.end', [], false), 'press' => (int) config('ra_agent_pro.ptt_press_seconds')],
             'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
