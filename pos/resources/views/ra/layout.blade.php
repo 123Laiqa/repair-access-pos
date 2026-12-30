@@ -345,6 +345,7 @@
                 @if(!request()->routeIs('ra.marketing.screens*', 'ra.marketing.listing', 'ra.marketing.reminders', 'ra.marketing.waiting') && \App\Services\RaStarterMenus::active(auth()->user()))@include('ra.partials.section_tabs')@endif
                 @include('ra.phones._sign')
                 @yield('content')
+                @include('ra.phones._grid_stock')
             </main>
         </div>
     </div>

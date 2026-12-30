@@ -1,0 +1,197 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{RaBranch, RaShop, User};
+use App\Services\Phones\{GridPhones, OldWords, PhoneStock};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB, Http};
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * A phone trader's old POS, word by word and in its order (switch RA_PHONE_MATCH_SHOPS), and the trader's phones on the price pages.
+ * Made-up people, phones and numbers.
+ */
+class RaPhoneMatchTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner; private User $manager; private User $other; private RaBranch $branch; private RaBranch $second; private int $shop;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+        [$this->owner, $this->branch] = $this->shop('one');
+        [$this->other] = $this->shop('two');
+        $this->shop = (int) $this->owner->ra_shop_id;
+        $this->second = RaBranch::create(['ra_shop_id' => $this->shop, 'name' => 'Second one', 'address' => '2 Test Road', 'city' => 'Testtown', 'postcode' => 'TE1 2ST']);
+        $this->manager = $this->person('mia', 'manager', $this->shop);
+        DB::table('ra_branch_user')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'user_id' => $this->manager->id, 'created_at' => now(), 'updated_at' => now()]);
+        // Both shops have the phone trader screens. Only the first is matched to its old POS.
+        config(['ra_phone_trade.shops' => $this->shop.','.$this->other->ra_shop_id, 'ra_phone_layout.match' => (string) $this->shop, 'ra_financial.actions_enabled' => true]);
+    }
+
+    private function shop(string $n): array
+    {
+        $s = RaShop::create(['name' => "Trade $n", 'slug' => "match-$n", 'contact_email' => "shop-$n@example.test", 'status' => 'approved']);
+        return [$this->person($n, 'owner', (int) $s->id), RaBranch::create(['ra_shop_id' => $s->id, 'name' => "Main $n", 'address' => '1 Test Road', 'city' => 'Testtown', 'postcode' => 'TE1 1ST'])];
+    }
+
+    private function person(string $n, string $role, int $shop): User
+    {
+        return User::forceCreate(['name' => "Person $n", 'email' => "match-$n@example.test", 'password' => bcrypt('x'), 'ra_shop_id' => $shop, 'ra_role' => $role, 'ra_status' => 'active']);
+    }
+
+    private function imei(int $n): string
+    {
+        $b = '35000000'.str_pad((string) $n, 6, '0', STR_PAD_LEFT); $t = 0;
+        foreach (str_split($b) as $i => $c) { $x = (int) $c * ($i % 2 ? 2 : 1); $t += $x > 9 ? $x - 9 : $x; }
+        return $b.((10 - $t % 10) % 10);
+    }
+
+    private function stock(User $by, int $branch, int $from, int $n, string $model, string $grade, string $sale): void
+    {
+        PhoneStock::save((int) $by->ra_shop_id, $branch, (int) $by->id, array_map(fn ($i) => ['type' => 'Phone', 'make' => 'Apple', 'model' => $model, 'capacity' => '128', 'grade' => $grade, 'colour' => 'Black', 'imei' => $this->imei($i), 'purchase' => '100', 'sale' => $sale], range($from, $from + $n - 1)),
+            ['new_supplier' => 'North Supply', 'reference' => 'D'.$from, 'received_on' => now()->toDateString(), 'request_key' => (string) Str::uuid()]);
+    }
+
+    /** The headings of the first table on a page, in order. */
+    private function heads(string $html): array
+    {
+        preg_match('/<thead>(.*?)<\/thead>/s', $html, $m);
+        preg_match_all('/<th\b[^>]*>(.*?)<\/th>/s', $m[1] ?? '', $all);
+        return array_values(array_filter(array_map(fn ($h) => trim(html_entity_decode(strip_tags($h))), $all[1]), 'strlen'));
+    }
+
+    public function test_with_the_switch_off_every_word_and_order_is_as_before(): void
+    {
+        config(['ra_phone_layout.match' => '0']);
+        $this->stock($this->owner, (int) $this->branch->id, 1, 2, 'iPhone 13', 'A', '150');
+        $page = $this->actingAs($this->owner)->get('/pos/phones')->assertOk()->assertSee('Prices and costs')->assertSee('Move phones')->assertDontSee('Rate &amp; Costs', false)->assertDontSee('Item Movement');
+        $this->assertSame(['Date', 'Place', 'Days here', 'IMEI', 'Type', 'Make', 'Model', 'Grade', 'Capacity', 'Colour', 'Extra info', 'Purchase', 'Extra costs', 'Sale price', 'Supplier', 'Branch'], $this->heads($page->getContent()));
+        $this->assertSame(['at' => ['Added', 'time'], 'pence' => ['Cost', 'money']], OldWords::columns($this->owner, 'extra-costs', ['at' => ['Added', 'time'], 'pence' => ['Cost', 'money']]));
+        $this->assertFalse(OldWords::for($this->owner));
+    }
+
+    public function test_the_menu_uses_the_old_names_in_the_old_order_for_the_matched_shop_only(): void
+    {
+        $this->stock($this->owner, (int) $this->branch->id, 1, 1, 'iPhone 13', 'A', '150');
+        $this->actingAs($this->owner)->get('/pos/phones')->assertOk()
+            ->assertSeeInOrder(['Stock', 'Rate &amp; Costs', 'Rate List B2B', 'Stock Alert', 'Accounts', 'Locations', 'Items', 'Purchases', 'Sales', 'Shop Repairs', 'Item Movement', 'Users', 'All other pages'], false)
+            ->assertSeeInOrder(['Rate &amp; Costs', 'IMEI', 'Items with Extra Costs', 'Stock Alert'], false)
+            ->assertSeeInOrder(['IMEI Items', 'Manufacturers', 'Item Models', 'Item Gradings', 'Purchases', 'View Inprocess', 'View Processed', 'View Returns', 'Sales', 'View Unprocessed', 'View Processed', 'View Returns', 'View Trade-ins', 'Shop Repairs', 'View Repairs Pending', 'All Shop Repairs', 'Customer View', 'Item Movement', 'Item Move Logs', 'Movement Summary Table', 'Users', 'View Activity'], false)
+            ->assertDontSee('Prices and costs')->assertDontSee('Move phones');
+        // Locations opens the places a phone can be in, as the old POS has it. Branches stay under All other pages.
+        $this->get('/pos/phones')->assertSee(route('ra.phones.names', ['of' => 'place']), false);
+
+        // The other trader, and a manager of the matched shop: one keeps our words, the other gets the old ones.
+        $this->actingAs($this->other)->get('/pos/phones')->assertOk()->assertSee('Prices and costs')->assertDontSee('Rate &amp; Costs', false);
+        $this->actingAs($this->manager)->get('/pos/phones')->assertOk()->assertSee('Rate &amp; Costs', false);
+        $this->assertTrue(OldWords::for($this->manager));
+        $this->assertFalse(OldWords::for($this->other));
+        $this->assertFalse(OldWords::for($this->person('cas', 'cashier', $this->shop)));
+        // A shop that is named in the switch but has no phone trader screens gets nothing.
+        config(['ra_phone_trade.shops' => '0']);
+        $this->assertFalse(OldWords::for($this->owner));
+    }
+
+    public function test_lists_use_the_old_headings_in_the_old_order_and_keep_their_values(): void
+    {
+        $this->stock($this->owner, (int) $this->branch->id, 1, 2, 'iPhone 13', 'A', '150');
+        $unit = (int) DB::table('ra_serial_units')->where('ra_shop_id', $this->shop)->min('id');
+        PhoneStock::cost($this->shop, $unit, (int) $this->owner->id, 1250, 'New screen');
+        $this->actingAs($this->owner);
+
+        // Stock > IMEI STOCK: the old headings first, in the old order. Ours that the old POS doesn't have come after.
+        $this->assertSame(['Date', 'At Location Days', 'IMEI', 'Category', 'Manufacturer', 'Model', 'Grade', 'Capacity', 'Colour', 'Extra Info', 'Purchase', 'sale price', 'Supplier', 'Place', 'Extra costs', 'Branch'], $this->heads($this->get('/pos/phones')->assertOk()->getContent()));
+        // Items > IMEI Items
+        $this->assertSame(['Created At', 'Imei', 'Manufacturer', 'Model', 'Capacity', 'Grade', 'Supplier', 'Current Location', 'Purchase Price', 'Extra Cost / Info'], array_slice($this->heads($this->get('/pos/phones/items')->assertOk()->getContent()), 0, 10));
+        // Rate & Costs > IMEI
+        $this->assertSame(['Set-Rate', 'Type', 'Manufacturer', 'Model', 'Grade', 'Capacity', 'Total'], array_slice($this->heads($this->get('/pos/phones/prices')->assertOk()->getContent()), 0, 7));
+        // Rate & Costs > Items with Extra Costs: all eight, and the file has the same headings and the same line.
+        $this->assertSame(['Added', 'IMEI', 'Item', 'Grade', 'Location', 'Description', 'Amount', 'Added By'], array_slice($this->heads($this->get('/pos/phones/costs?list=1')->assertOk()->getContent()), 0, 8));
+        $csv = $this->get('/pos/phones/costs?list=1&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Added,IMEI,Item,Grade,Location,Description,Amount,"Added By"', $csv);
+        $this->assertStringContainsString($this->imei(1), $csv);
+        $this->assertStringContainsString('New screen', $csv);
+        $this->assertStringContainsString('12.5', $csv);
+        // Accounts > View
+        $this->assertSame(['Cur.', 'Created At', 'Company', 'Contact Name', 'Company Number', 'Visit Again Days', 'Last Ledger Entry', 'Vat Number'], array_slice($this->heads($this->get('/pos/accounts')->assertOk()->getContent()), 0, 8));
+        $this->get('/pos/accounts')->assertSee('Account-Balance');
+        // With dates the balance says which day it is for, and that stays.
+        $this->get('/pos/accounts?from='.now()->subDay()->toDateString().'&to='.now()->toDateString())->assertOk()->assertSee('Balance on')->assertDontSee('Account-Balance');
+        // Purchases > View Inprocess and View Processed
+        $this->assertSame(['Id', 'Created At', 'Company', 'Contact', 'Expected Qty', 'Entered Qty', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/deliveries?state=finished')->assertOk()->getContent()), 0, 8));
+        // Purchases > View Returns and Sales > View Returns are one list with two sets of words.
+        $this->assertSame(['id', 'Created At', 'Company', 'Qty', 'Grand Total', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=supplier')->assertOk()->getContent()), 0, 6));
+        $this->assertSame(['id', 'Created At', 'Account', 'Qty', 'Grand Total', 'Returned To', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=customer')->assertOk()->getContent()), 0, 7));
+        // Sales: the old words, each in the place it had, because the capture doesn't give this list's order.
+        $this->assertSame(['id', 'Created At', 'Company', 'Contact', 'Qty', 'Amount Total', 'Discount', 'Grand Total', 'Left to pay', 'Note', 'Type', 'User.name', 'Payment Type'], array_slice($this->heads($this->get('/pos/accounts/sales')->assertOk()->getContent()), 0, 13));
+        // Shop Repairs
+        $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'ETA', 'Status'], array_slice($this->heads($this->get('/pos/phones/repairs?show=pending')->assertOk()->getContent()), 0, 8));
+        $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'Cost', 'Repaired', 'Status', 'Repairer', 'Handed Over'], array_slice($this->heads($this->get('/pos/phones/repairs?show=all')->assertOk()->getContent()), 0, 11));
+        // Item Movement: the log keeps its own order, the summary takes the old one.
+        $this->assertSame(['Created At', 'IMEI', 'Item', 'From', 'To Location', 'Note', 'By'], array_slice($this->heads($this->get('/pos/phones/moves')->assertOk()->getContent()), 0, 7));
+        $this->assertSame(['Date', 'Moved In Location', 'Item Name', 'Total'], array_slice($this->heads($this->get('/pos/phones/moves?view=model')->assertOk()->getContent()), 0, 4));
+
+        // Searching under a heading and sorting by it still work, since only the words changed.
+        $this->get('/pos/phones/costs?list=1&f[what]=screen')->assertOk()->assertSee('New screen');
+        $this->get('/pos/phones/costs?list=1&f[what]=battery')->assertOk()->assertDontSee('New screen');
+        $this->get('/pos/phones?f[make]=apple')->assertOk()->assertSee($this->imei(1));
+        $this->get('/pos/phones?f[make]=nokia')->assertOk()->assertDontSee($this->imei(1));
+
+        // The other trader's lists keep our words.
+        $this->stock($this->other, (int) DB::table('ra_branches')->where('ra_shop_id', $this->other->ra_shop_id)->value('id'), 50, 1, 'iPhone 12', 'B', '90');
+        $this->assertSame(['Date', 'Place', 'Days here', 'IMEI', 'Type', 'Make'], array_slice($this->heads($this->actingAs($this->other)->get('/pos/phones')->assertOk()->assertDontSee($this->imei(1))->getContent()), 0, 6));
+    }
+
+    public function test_every_old_word_stands_for_a_column_or_page_that_exists_and_nothing_else_changes(): void
+    {
+        $all = OldWords::all();
+        foreach ($all['lists'] as $list => $map) {
+            $cols = array_fill_keys(array_keys($map), ['Ours', 'text']) + ['own' => ['Kept', 'num']];
+            if ($list === 'accounts') $cols['balance'] = ['Balance', 'text'];
+            $out = OldWords::columns($this->owner, strtok($list, ':'), $cols, str_contains($list, ':') ? substr($list, strpos($list, ':') + 1) : null);
+            $this->assertSame(array_values($map), array_slice(array_column($out, 0), 0, count($map)), $list);
+            $this->assertSame(['Kept', 'num'], $out['own'], 'a column the old POS does not have stays');
+            $this->assertEqualsCanonicalizing(array_keys($cols), array_keys($out), 'no column is lost or added');
+            foreach ($out as $c) $this->assertSame($c[1], $c[1] === 'num' ? 'num' : 'text', 'only the heading changes');
+        }
+        foreach ($all['menu'] as $pages) foreach (array_keys($pages) as $page) $this->assertTrue(\Illuminate\Support\Facades\Route::has(strtok($page, '?')), $page);
+        $this->assertSame(['x' => ['Ours']], OldWords::columns($this->owner, 'a-list-with-no-old-page', ['x' => ['Ours']]));
+        $this->assertSame(['at' => ['Added']], OldWords::columns(null, 'extra-costs', ['at' => ['Added']]));
+    }
+
+    public function test_the_price_pages_show_a_traders_own_phones_and_prices(): void
+    {
+        config(['ra_phone_layout.match' => '0']); // this part doesn't hang on the words
+        $this->stock($this->owner, (int) $this->branch->id, 1, 3, 'iPhone 13', 'A', '150');
+        $this->stock($this->owner, (int) $this->second->id, 10, 2, 'iPhone 13', 'B', '120');
+        $this->stock($this->other, (int) DB::table('ra_branches')->where('ra_shop_id', $this->other->ra_shop_id)->value('id'), 50, 1, 'iPhone 12', 'C', '77');
+
+        // The owner sees every branch: a row for the model, a column for each grade, the phones' own price and how many.
+        $this->actingAs($this->owner)->get('/pos/grids/devices')->assertOk()
+            ->assertSeeInOrder(['Your phones in stock', '5 phones', 'Apple iPhone 13 128GB', '£150.00', '3 in stock', '£120.00', '2 in stock'])
+            ->assertDontSee('iPhone 12')->assertDontSee('£77.00')->assertDontSee('£100.00'); // not the other shop's, and never a cost
+        $shown = GridPhones::shown($this->owner, 'ra.grid.devices');
+        $this->assertSame(['A', 'B'], $shown['grades']);
+        $this->assertSame(5, $shown['n']);
+        // A manager sees the branches they work at.
+        $this->actingAs($this->manager)->get('/pos/grids/devices')->assertOk()->assertSee('3 phones')->assertSee('£150.00')->assertDontSee('£120.00');
+        // The other trader sees its own phone only.
+        $this->actingAs($this->other)->get('/pos/grids/devices')->assertOk()->assertSee('iPhone 12')->assertSee('£77.00')->assertDontSee('iPhone 13');
+
+        // Only on the price pages, and not on the tab for what the shop pays.
+        $this->assertNull(GridPhones::shown($this->owner, 'ra.phones'));
+        $this->assertNull(GridPhones::shown($this->owner, 'ra.prices', 'sell'));
+        $this->assertNotNull(GridPhones::shown($this->owner, 'ra.prices', 'buy'));
+        $this->assertNotNull(GridPhones::shown($this->owner, 'ra.price-grid'));
+        $this->actingAs($this->owner)->get('/pos/phones')->assertOk()->assertDontSee('Your phones in stock');
+        // A shop without the phone trader screens, and a cashier, get the page as it was.
+        $this->assertNull(GridPhones::shown($this->person('cas', 'cashier', $this->shop), 'ra.grid.devices'));
+        config(['ra_phone_trade.shops' => '0']);
+        $this->actingAs($this->owner)->get('/pos/grids/devices')->assertOk()->assertDontSee('Your phones in stock');
+    }
+}

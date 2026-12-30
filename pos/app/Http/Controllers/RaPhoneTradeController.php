@@ -55,7 +55,7 @@ class RaPhoneTradeController extends RaOperationsController
         $d = $r->validate(['f' => 'nullable|array', 'f.*' => 'nullable|string|max:80', 'rows' => 'nullable|integer|in:25,50,100,200,500,1000', 'branch' => 'nullable|integer', 'place' => 'nullable|in:'.implode(',', PhoneMoves::owned()), 'format' => 'nullable|in:xlsx,csv']);
         $ids = $branches->pluck('id')->all();
         if (!empty($d['branch'])) { abort_unless(in_array((int) $d['branch'], $ids, true), 403); $ids = [(int) $d['branch']]; }
-        $columns = array_diff_key(self::COLUMNS, $branches->count() > 1 ? [] : ['branch' => 1]);
+        $columns = \App\Services\Phones\OldWords::columns($r->user(), $all ? 'imei-items' : 'imei-stock', array_diff_key(self::COLUMNS, $branches->count() > 1 ? [] : ['branch' => 1]));
         $q = PhoneStock::query($shop, $ids)->when(!$all, fn ($w) => $w->whereIn('u.status', PhoneMoves::owned()))->when($d['place'] ?? null, fn ($w, $v) => $w->where('u.status', $v));
         foreach ($d['f'] ?? [] as $k => $v) if (($v = trim((string) $v)) !== '' && isset($columns[$k]) && $columns[$k][1])
             if ($k === 'place') $q->where(fn ($p) => $p->whereIn('u.status', array_keys(array_filter(PhoneMoves::PLACES + ['sold' => 'Sold', 'returned_to_supplier' => 'Returned to supplier', 'refurbishing' => 'Refurbishing', 'in_transit' => 'In transit'], fn ($n) => stripos($n, $v) !== false)) ?: ['?'])->when(PhoneNames::on(), fn ($p) => $p->orWhere(fn ($s) => $s->whereIn('u.status', PhoneMoves::SPOTS)->where('i.spot', 'like', '%'.addcslashes($v, '%_\\').'%'))));
