@@ -1174,6 +1174,10 @@ crmnameslook|crmnames)
   "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
   ;;
 
+crmcompanylook)
+  # Read-only: what each client already holds.
+  "$PHP" "$ROOT/crm/contacts/company-look.php" "$H/soft-access-crm" 2>&1 | tail -80
+  ;;
 crmcontactslook|crmcontactsload)
   # The shops' own phone, email and website, and each person's role, from two private files.
   C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"
