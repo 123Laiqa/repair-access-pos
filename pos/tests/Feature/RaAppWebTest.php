@@ -253,6 +253,64 @@ class RaAppWebTest extends TestCase
         foreach (['/pos/eva/start', '/pos/eva/end', '/pos/agent/messages', '/pos/agent/view'] as $p) $this->postJson($p)->assertForbidden()->assertJsonPath('error', 'not_in_app');
     }
 
+    public function test_eva_is_in_an_android_version_built_with_her_and_never_in_the_public_one_without_her(): void
+    {
+        $this->assertSame('0', (require config_path('ra_mobile_staff.php'))['android_eva_shops']); // off until switched on
+        $this->everyEvaSwitch();
+        $tokens = [];
+        $look = function (User $u, ?string $says, string $platform = 'android') use (&$tokens): array {
+            if (!isset($tokens["$u->id-$platform"])) {
+                $tokens["$u->id-$platform"] = $t = 'ramob_'.Str::random(48);
+                DB::table('ra_mobile_sessions')->insert(['ra_shop_id' => $u->ra_shop_id, 'user_id' => $u->id, 'token_hash' => hash('sha256', $t), 'credential_stamp' => \App\Services\RaMobileStaff::stamp($u->fresh()),
+                    'device_name' => 'Test phone', 'platform' => $platform, 'expires_at' => now()->addDay(), 'last_used_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            }
+            // The very same sign-in every time, as when the app is updated on the phone.
+            $as = ['Authorization' => 'Bearer '.$tokens["$u->id-$platform"], 'X-RA-App' => (string) $says]; $say = [];
+            foreach (['/setup', '/pages'] as $p) { $this->app['auth']->forgetGuards(); $say[$p] = $this->getJson(self::API.$p, $as)->assertOk()->json(); }
+            $this->app['auth']->forgetGuards();
+            $this->assertSame([], array_diff(array_column($this->getJson(self::API.'/sessions', $as)->assertOk()->json('sessions'), 'platform'), ['ios', 'android']));
+            $this->app['auth']->forgetGuards();
+            $pass = $this->postJson(self::API.'/web-pass', ['to' => '/pos'], $as)->assertOk()->json('pass');
+            $this->app['auth']->forgetGuards(); $this->flushHeaders();
+            $this->get('/pos/app-open', [RaAppWeb::HEADER => $pass])->assertRedirect();
+            foreach (['/pos/agent', '/pos/eva', '/pos/settings/plan', '/pos/videos'] as $p) $say[$p] = $this->get($p)->getStatusCode();
+            $say['css'] = RaAppWeb::css();
+            return $say;
+        };
+        $public = $look($this->a, null);
+        $this->assertFalse($public['/setup']['app']['eva']); $this->assertSame(403, $public['/pos/agent']);
+        $this->assertSame($public, $look($this->a, 'eva')); // switch off: the new version is like the public one
+
+        config(['ra_mobile_staff.android_eva_shops' => (string) $this->a->ra_shop_id]);
+        $this->assertSame($public, $look($this->a, null)); // the public version: the same answers, word for word
+        $on = $look($this->a, 'eva');
+        $this->assertTrue($on['/setup']['app']['eva']); $this->assertSame(200, $on['/pos/agent']);
+        $more = array_diff(array_column($on['/pages']['pages'], 'path'), array_column($public['/pages']['pages'], 'path'));
+        $this->assertNotEmpty($more);
+        foreach ($more as $p) $this->assertMatchesRegularExpression('~^/pos/(eva|agent|ai-usage|my-emails|this-computer|marketing/)~', $p);
+        $this->assertSame([403, 403], [$on['/pos/settings/plan'], $on['/pos/videos']]); // these stay on the web
+        $this->assertSame($public, $look($this->a, null)); // an older version on the same sign-in loses her at once
+        $this->assertSame($public, $look($this->a, 'other'));
+        $this->assertFalse($look($this->b, 'eva')['/setup']['app']['eva']); // a shop that is not named
+        $this->assertFalse($look($this->a, 'eva', 'ios')['/setup']['app']['eva']); // Android only
+        $this->assertSame(0, DB::table('ra_mobile_sessions')->where('platform', 'like', 'ios%')->where('platform', '!=', 'ios')->count());
+
+        config(['ra_mobile_staff.android_eva_shops' => 'all', 'ra_mobile_staff.read_only_shops' => (string) $this->b->ra_shop_id]);
+        $app = $look($this->b, 'eva')['/setup']['app'];
+        $this->assertSame([true, true], [$app['eva'], $app['look']]); // a look-only shop has her, look only
+        $this->postJson('/pos/customers', ['name' => 'Someone'])->assertForbidden()->assertJsonPath('error', 'look_only');
+        $this->phone($this->person($this->a->ra_shop_id ? 'counter-eva' : 'x', 'cashier'))->getJson(self::API.'/setup', ['X-RA-App' => 'eva'])->assertJsonPath('app.eva', false);
+    }
+
+    public function test_the_privacy_page_says_what_the_app_does(): void
+    {
+        config(['ra_mobile_staff.privacy_section' => true, 'ra_mobile_staff.app_eva' => false, 'ra_mobile_staff.android_eva_shops' => '0']);
+        $this->get('/privacy')->assertOk()->assertSee('the app does not use it')->assertSee('and not in the phone app')->assertDontSee('in our Android app');
+        config(['ra_mobile_staff.android_eva_shops' => 'all']);
+        $this->get('/privacy')->assertOk()->assertDontSee('the app does not use it')->assertDontSee('and not in the phone app')->assertDontSee('on the POS website, so')->assertDontSee('@if')
+            ->assertSee('Versions before 1.2.0 do not have Eva')->assertSee('is on the POS website and in our Android app. They use your microphone only while you talk to her, in a call you start')->assertSee('Google, when you talk to Eva, so that');
+    }
+
     public function test_the_ai_chat_video_maker_and_growth_centre_are_on_the_web_and_not_in_the_app(): void
     {
         $this->everyEvaSwitch(); $id = (int) $this->a->ra_shop_id;

@@ -2542,3 +2542,11 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - Accessory count on a copy of the real data, of 962 suggestions: today 2 for shops 3, 19, 20, 21, 22; with the switch on 11; after "Sort them" 649, 649, 649, 586, 546, with 44 to 59 items to ask about. Names, prices and stock stayed the same. Shops without categories show 36 to 549 once they start the usual ones.
 - `googlekeyproject` (read-only): Google does not name the project for the newer kind of key, so it can't be told from the server.
 - Undo: revert either merge; columns and tables can stay.
+
+## Eva in the Android app, version 1.2.0 (30 Dec 2026)
+
+- Owner's words, 30 Dec: go live with Eva on Android phones. `RA_MOBILE_ANDROID_EVA_SHOPS` (`0`, `24` or `all`, off by default) shows her only in a version that says it has her
+  (header `X-RA-App: eva`). Asked on every request, so updating the app needs no new sign-in, and the public 1.1.0 (build 60) gets the same answers as before, word for word.
+- App: microphone back for Android, version 1.2.0. Still no Bluetooth, location, NFC or phone state. The privacy page's phone-app part follows the switch.
+- Tests: `RaAppWebTest` (same sign-in from both versions, a shop not named, iPhone, look only, cashier; the privacy page). The emulated phone check calls her, answers the microphone question and looks for the report button.
+- Undo: `RA_MOBILE_ANDROID_EVA_SHOPS=0` takes her out of every Android phone at once. No migration.
