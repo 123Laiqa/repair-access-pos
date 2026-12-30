@@ -49,7 +49,19 @@
 @if($raMore && $raMore->discount_pence > 0)<p>Includes a discount: <b>£{{ number_format($raMore->discount_pence/100,2) }} off{{ $raMore->discount_bps ? ' ('.rtrim(rtrim(number_format($raMore->discount_bps/100,2),'0'),'.').'%)' : '' }}</b></p>@endif
 @if($raFx = \App\Services\Phones\Currency::words($raMore))<p>Agreed as <b>{{ $raFx }}</b></p>@endif
 @if($raMore && $raMore->reverse_vat_pence > 0)<p>Reverse charge: VAT Act 1994 section 55A applies. Customer to account to HMRC for VAT of <b>£{{ number_format($raMore->reverse_vat_pence/100,2) }}</b>@if($raMore->customer_vat_number)<br>Customer VAT number: {{ $raMore->customer_vat_number }}@endif<br><span class="tiny">For: {{ implode(', ', json_decode((string) $raMore->reverse_serials, true) ?: []) }}</span></p>@endif
-@if(($document['payment']['version'] ?? null)===2)
+@if(isset($document['payment']['exchange']))
+@php $ex = $document['payment']['exchange']; @endphp
+<p>Exchange · {{ $ex['reference'] }}</p>
+<p>Trade-in value · £{{ number_format($ex['trade']/100,2) }}</p>
+<p>Applied to this sale · £{{ number_format($ex['applied']/100,2) }}</p>
+@if($ex['net'])
+<p>Balance received · {{ str_replace('_',' ',$ex['method']) }} · £{{ number_format($ex['net']/100,2) }}</p>
+@elseif($ex['payout'])
+<p>Customer received · {{ $ex['payout_method'] }} · £{{ number_format($ex['payout']/100,2) }}</p>
+@else
+<p>Even exchange · no payment</p>
+@endif
+@elseif(($document['payment']['version'] ?? null)===2)
 <p>Paid at issue: <b>£{{ number_format($document['payment']['paid_pence']/100,2) }}</b></p>
 <p>Balance due at issue: <b>£{{ number_format($document['payment']['balance_due_pence']/100,2) }}</b></p>
 @foreach($document['payment']['tenders'] as $tender)

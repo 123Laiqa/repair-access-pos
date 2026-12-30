@@ -461,6 +461,13 @@ class RaOperationsController extends Controller
         return $this->recordSale($request, $quotedPrices, null, $postageId);
     }
 
+    /** Called only by the inspected exchange posting transaction with a server-derived tender. */
+    public function completeExchangeSale(Request $request, array $prices, array $exchange): int
+    {
+        abort_unless(DB::transactionLevel() > 0 && $exchange['applied'] > 0 && $exchange['net'] >= 0,409);
+        return $this->recordSale($request, $prices, null, null, null, $exchange);
+    }
+
     /** A bulk phone sale. The prices, VAT choice and extra charge in $own come from PhoneSale, never straight from the browser. */
     public function completePhoneSale(Request $request, array $own)
     {
@@ -568,16 +575,16 @@ class RaOperationsController extends Controller
         return $this->recordSale($internal, null, $attempt);
     }
 
-    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null, ?int $postageId = null, ?array $own = null)
+    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null, ?int $postageId = null, ?array $own = null, ?array $exchange = null)
     {
         $shopId=$this->member($request,['owner','manager','cashier']);
         $data=$request->validate([
             'branch_id'=>'required|integer','customer_id'=>'nullable|integer',
             'original_return_id'=>'nullable|integer|min:1',
             'checkout_token'=>'required|uuid',
-            'payment_method'=>['required',Rule::in($stripeAttempt === null
+            'payment_method'=>['required',Rule::in($exchange !== null ? ['trade_in'] : ($stripeAttempt === null
                 ? ($quotedPrices === null ? ['cash','card_recorded','bank_transfer_recorded','split_recorded','gift_card','loyalty_points','on_account',...array_keys(\App\Services\Customers\RaPayMethods::options($shopId)),...(\App\Services\Customers\RaStoreCredit::enabled($shopId) ? ['store_credit'] : [])] : ['cash','card_recorded','bank_transfer_recorded'])
-                : ['stripe'])],
+                : ['stripe']))],
             'gift_card_code'=>'nullable|required_if:payment_method,gift_card|string|max:40',
             'gift_card_rest_method'=>'nullable|in:cash,card_recorded,bank_transfer_recorded',
             'redeem_points'=>'nullable|required_if:payment_method,loyalty_points|integer|min:1|max:100000000',
@@ -732,8 +739,9 @@ class RaOperationsController extends Controller
             $checkoutPayload['discount']=$discountInput;
         }
         if ($own!==null) $checkoutPayload['own']=$own;
+        if ($exchange !== null) $checkoutPayload['exchange']=$exchange;
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$ownMethod,$storeCredit,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit,$extraIds,$stockItems,$own){
+        $saleResult=DB::transaction(function()use($request,$ownMethod,$storeCredit,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit,$extraIds,$stockItems,$own,$exchange){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -945,6 +953,12 @@ class RaOperationsController extends Controller
                     'amount_pence'=>$cardTake,'created_at'=>now(),'updated_at'=>now()]);
                 if ($rest > 0) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>$restMethod,
                     'amount_pence'=>$rest,'created_at'=>now(),'updated_at'=>now()]);
+            } elseif ($exchange !== null) {
+                abort_unless($total === $exchange['applied'] + $exchange['net'],409,'Exchange sale price changed.');
+                DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>'trade_in',
+                    'amount_pence'=>$exchange['applied'],'created_at'=>$soldAt,'updated_at'=>now()]);
+                if ($exchange['net'] > 0) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,
+                    'method'=>$exchange['method'],'amount_pence'=>$exchange['net'],'created_at'=>$soldAt,'updated_at'=>now()]);
             } elseif (!$split) {
                 $paymentId=DB::table('ra_payments')->insertGetId(['ra_sale_id'=>$saleId,'method'=>$data['payment_method'],
                     'amount_pence'=>$total,'created_at'=>$soldAt,'updated_at'=>now()]);
@@ -1003,9 +1017,13 @@ class RaOperationsController extends Controller
             if ($onAccount) $tradeCredit->recordInvoice($shopId, (int)$creditAccount->ra_customer_id, $saleId, $total, (int)$request->user()->id, $creditAccount);
             \App\Support\RaRetailCashLedger::recordSale($shopId, $saleId, $request->user()->id);
             if (($giftCard || $loyaltyPay) && $restMethod === 'cash') \App\Support\RaRetailCashLedger::recordSaleRemainderCash($shopId, $saleId, $rest, $request->user()->id);
+            if (($exchange['method'] ?? null) === 'cash') {
+                \App\Support\RaRetailCashLedger::accountCash($shopId,(int)$branch->id,$exchange['net'],
+                    (int)$request->user()->id,'Exchange balance on sale #'.$saleId,$exchange['reference']);
+            }
             $loyalty->earnForSale($shopId, $saleId, (int)$request->user()->id);
             app(\App\Services\RaStaffCommissions::class)->recordSale($shopId, $saleId, $soldBy);
-            app(\App\Services\RaRetailDocuments::class)->recordSale($shopId, $saleId);
+            app(\App\Services\RaRetailDocuments::class)->recordSale($shopId, $saleId, $exchange);
             if ($exchangeContext !== null) {
                 app(\App\Services\RaRetailExchangeService::class)->recordReplacement($request,$exchangeContext,$saleId);
             }
@@ -1015,7 +1033,7 @@ class RaOperationsController extends Controller
         if (!$saleResult['replayed'] && $request->boolean('marketing_opt_in')) {
             $this->marketingOptIn($request, $shopId, DB::table('ra_sales')->where('id', $saleResult['id'])->value('ra_customer_id'), 'till', 'sale #'.$saleResult['id']);
         }
-        if ($stripeAttempt !== null) return (int) $saleResult['id'];
+        if ($exchange !== null || $stripeAttempt !== null) return (int) $saleResult['id'];
         return redirect()->route('ra.sales.show',$saleResult['id'])->with('message',
             $saleResult['replayed'] ? 'This sale was already recorded; showing the original receipt.'
                 : 'Sale completed and inventory updated.');
