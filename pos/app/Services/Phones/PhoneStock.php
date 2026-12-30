@@ -452,6 +452,7 @@ final class PhoneStock
             if ($what === 'purchase' && DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->where('serial', $u->serial)->whereNull('ra_sale_line_id')->where('eligibility_status', '!=', 'rejected')->exists())
                 PhoneTrade::no('This phone has a margin VAT record with its purchase price. Change that record first.', 'value');
             self::set($shop, $id, $user, $what, $what === 'info' ? (PhoneTrade::clean($value, 300) ?: null) : PhoneTrade::pence($value, 'the price', 'value'));
+            if ($what === 'sale') GridPhones::lead($shop, $user, [(int) $u->ra_product_id]);
         }, 3);
     }
 

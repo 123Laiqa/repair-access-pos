@@ -82,6 +82,7 @@ class RaPhoneDeskController extends RaPhoneTradeController
             DB::table('ra_serial_units')->whereIn('id', $g->pluck('id'))->orderBy('id')->lockForUpdate()->get('id');
             foreach ($g as $u) PhoneStock::set($shop, (int) $u->id, (int) $r->user()->id, 'sale', $p);
             T::audit($shop, (int) $r->user()->id, 'phones.price_set', ['kind' => $g[0]->group, 'pence' => $p, 'phones' => $g->count()]);
+            \App\Services\Phones\GridPhones::lead($shop, (int) $r->user()->id, $g->pluck('ra_product_id')->unique()->map(fn ($v) => (int) $v)->values()->all(), true);
             return $g->count();
         }, 3);
         return response()->json(['price' => number_format($p / 100, 2, '.', ''), 'message' => T::money($p).' on '.$n.($n === 1 ? ' phone.' : ' phones.')]);

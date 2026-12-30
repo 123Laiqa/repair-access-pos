@@ -258,7 +258,7 @@
              const title=document.createElement('strong');title.textContent=item.name+' ('+item.sku+')';button.appendChild(title);
              const detail=document.createElement('span');detail.style.cssText='display:block;font-weight:normal';
              const reason=item.unavailable_reason==='reserved'?'Reserved for another sale':item.unavailable_reason==='serial_unavailable'?'This device is not available to sell':item.unavailable_reason==='no_stock'?'Out of stock':null;
-             detail.textContent=money(item.price_pence)+' · '+item.available_quantity+' available'+(item.serial?' · IMEI / device serial: '+item.serial:'')+(reason?' · '+reason:'');button.appendChild(detail);
+             detail.textContent=money(item.unit_pence??item.price_pence)+' · '+item.available_quantity+' available'+(item.serial?' · IMEI / device serial: '+item.serial:'')+(reason?' · '+reason:'');button.appendChild(detail);
              button.addEventListener('click',()=>addLookupItem(item,generation,branchId));searchResults.appendChild(button);
          });
      }catch(error){
@@ -335,7 +335,7 @@
          const price=(sel.value && listPrices && listPrices.has(sel.value))?listPrices.get(sel.value):Number(option?.dataset.price||0);
          if(sel.value && listPrices && listPrices.active && !listPrices.has(sel.value))document.dispatchEvent(new CustomEvent('ra-price-missing'));
          const qty=Number(row.querySelector('.ra-qty').value||0);
-         if(sel.value && qty>0)total+=price*qty;
+         if(sel.value && qty>0)total+=(window.raUnitPrice?window.raUnitPrice(row,price):price)*qty;
      });
      cartPence=total;
      window.raRecalculate=calculate;
@@ -354,7 +354,7 @@
      const line=document.getElementById('ra-offer-line'),totalEl=document.getElementById('ra-cart-total');
      if(!amountDueOn||!line)return;
      const items=[];
-     target.querySelectorAll('.panel').forEach(row=>{const s=row.querySelector('.ra-product'),q=Number(row.querySelector('.ra-qty').value||0);if(s.value&&q>0)items.push({product_id:Number(s.value),quantity:q});});
+     target.querySelectorAll('.panel').forEach(row=>{const s=row.querySelector('.ra-product'),q=Number(row.querySelector('.ra-qty').value||0);if(s.value&&q>0)items.push({product_id:Number(s.value),quantity:q,...(window.raUnitPrice?{serial:row.querySelector('input[name$="[serial]"]').value.trim()}:{})});});
      const g=++dueGen;clearTimeout(dueTimer);
      if(!items.length){line.hidden=true;line.textContent='';delete totalEl.dataset.checking;return;}
      totalEl.dataset.checking='1';
@@ -546,7 +546,7 @@
          if(keyNow()!==checkedKey){reset();st.textContent='The branch, customer or price list changed. Check the list again.';return;}
          let added=0;
          for(const row of ready){
-             lookupProducts.set(String(row.product_id),{price_pence:row.unit_pence,serialized:row.serialized,name:row.name,sku:row.sku});
+             lookupProducts.set(String(row.product_id),{price_pence:row.product_pence??row.unit_pence,serialized:row.serialized,name:row.name,sku:row.sku});
              let entry=null;
              if(!row.serialized){
                  entry=Array.from(target.querySelectorAll('.panel')).find(panel=>panel.querySelector('.ra-product').value===String(row.product_id));
@@ -642,3 +642,4 @@
 })();
 </script>
 @endif
+@if(\App\Services\Phones\GridPhones::on((int) auth()->user()->ra_shop_id))<script src="{{ asset('js/ra-phone-till.js') }}?v={{ @filemtime(public_path('js/ra-phone-till.js')) }}" data-url="{{ route('ra.checkout.phone_prices') }}"></script>@endif

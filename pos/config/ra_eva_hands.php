@@ -9,6 +9,7 @@ return [
     'routine' => [
         '/pos/eva/(alerts|reminders|remembers)', // the person's own reminders and alert switches, and what she remembers for the shop
         '/pos/checkout/(amount-due|imei-check|drafts)',
+        '/pos/checkout/phone-prices', '/pos/phones/grid-prices/check', // these only look prices up
         '/pos/.*/(preview|columns)', '/pos/prices/search/[a-z]+/ask', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
         '/pos/repair-calculator', '/pos/repair-tools/[0-9]+/(timer|comments)',
         // One price at a time in the price sheets: she says it back and it saves (owner, 25 Dec 2026). Filling many at once still needs the tap.

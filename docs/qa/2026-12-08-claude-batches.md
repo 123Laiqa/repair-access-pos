@@ -2571,3 +2571,44 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
   The migration passed the MySQL migrations check on GitHub. A practice POS and a web build of the patched app: web, app, web, then refused on both.
 - **Rollback:** `RA_MFA_SKIPS_ENABLED=false`, or revert the merge.
 - **Released** on the owner's yes, 30 Dec 2026, together with the app part in version 1.2.0. The emulated phone check skips three times and is refused at the fourth. The app build now fetches Android's native tools again when a download is cut short.
+- **Live, PR 503, 612651d.** 3,716 tests, no failures, 1 skipped. Rehearsal passed, database backed up, `RA_MFA_SKIPS_ENABLED=true` set 17:12 UTC. `skipscheck` on the live POS: a made-up owner and manager get 2, 1, 0, then refused (pressing twice in one sign-in uses one); a cashier gets none; nothing left behind. Undo: `RA_MFA_SKIPS_ENABLED=false`.
+
+
+## 30 Dec 2026: the price grid and the phones, page signs, and Eva on the phone trader menu (released 30 Dec, on for shop 24 only)
+
+Branch `claude/happy-lamport-jph0qx`, with `main` up to PR 503. No migration. Four switches in `config/ra_phone_layout.php`, all `0`; each takes shop numbers or `all`, and only
+reaches a shop with the phone trader menu. A test copy is not switched on by itself. `ra-release.sh` has to be told about them before it can set them.
+
+- `RA_PHONE_GRID_SHOPS`. A phone's own price (beside its IMEI) and the product's price were not joined, and the till charged the product's.
+  - The till, its search, pasted lists, amount due, Stripe amount and the sale itself now charge the phone's own price, as a bulk sale does. Multibuy and discounts count from it.
+    The phone app refuses a phone whose own price differs, before any payment, and says to use the till. The offline desktop till still records what the customer paid.
+  - A grid price that goes live asks about phones in stock with their own price: update the ticked ones or keep them. Nothing changes until somebody chooses, and an answer to an old question saves nothing.
+    The page Phones and the price grid shows them at any time, with phones the grid has no place for.
+  - A new price on the phones reaches the product's price when every phone of that product, at every branch, has that one price. One phone priced by itself changes only itself.
+  - A bulk sale uses the trade price instead when the shop chose that in Phone settings. That is the shop's own setting and stays.
+- `RA_PHONE_SIGNS_SHOPS`: one line on the stock and price pages, with a link to the other kind. No page removed.
+- `RA_EVA_PHONE_LAYOUT_SHOPS`: Eva's guide to this menu (`resources/eva/shops/phone-trader*.md`), page names that say which is which, and searches on those pages.
+  With no models on the price grid she is told Phone prices is the one place.
+- `RA_EVA_PHONE_CHANGES_SHOPS`: her saves of stock and prices on this menu. **While it is `0` they are blocked in every shop on the phone trader menu, also with the other switches off.**
+  This is the one change that shows as soon as the branch is released. With it on, the earlier tap rules apply; new addresses need the tap.
+- Eva fixes for every shop: a price box that was held back or waits for a Yes is no longer told as "it already had that price"; a save the POS refused after a Yes is told as refused.
+- Her test: 45 requests in `resources/eva/exams/phone-trader.json`. `php artisan ra:eva-exam {user}` asks the real voice model (typed words, no saves, switches untouched); add `--changes` to mark her as if she may save.
+  **Not run on the real model yet: no Gemini key in the sandbox.** An AI stand-in with her exact instructions got 44 of 45, and the one miss was the marker not knowing the words "did a customer pay you, or did you pay a supplier";
+  the marker was widened. That shows the guide is clear, not that she passes.
+- Browser, made-up phones: the question (also at 390 px), the page, the till with a phone's own price, the signs, and Eva's hands with the changes switch off and on.
+- Tests: `RaPhoneGridTest` (13), `RaEvaPhoneTraderTest` (6). Full suite with `main` at PR 503, in eight parts: 3,735 tests, no failures, 1 skipped.
+  `RaSalesSiteTest` needs `website/posweb/build.py` run first. Parts run side by side need their own `TEST_TOKEN`, or they share one fake picture folder.
+- Pages that do a job twice, for the owner to decide (none hidden): Inventory and Products beside Phones by IMEI; Other prices, Products and Price Lists beside Phone prices; Sell To Us beside Trade-in;
+  Repairs beside Shop repairs; Customers beside Accounts; the general low stock page beside the one for phones. Parts and accessories still need Inventory, Products and Other prices.
+- Not done: the new words are in English only on the Spanish phone pages. MariaDB, a real card payment and the real voice were not tried.
+- Undo: set the switches to `0`; revert the merge to give Eva her earlier saves back. Prices already changed stay, with who and when in the phone's history and the audit list.
+
+## 30 Dec 2026: the typed Repair Agent chat does jobs, shop 44 only (PR 504, live f1d4610)
+
+- Owner's yes for shop 44 only; it replaces the 29 Dec decision (typed chat stays as it was) there and nowhere else. `RA_AGENT_TYPED_SHOPS=44`, set 17:50Z.
+- No database change. Full suite, no failures, 1 skipped. Rehearsal PASS, backup ok.
+- Live, as the test shop's owner and all taken back (`typedcheck`): four typed messages answered by Google in about 2 seconds each, bad spelling included; nothing saved.
+- Live, read only (`typedaddress`): typed jobs on for shop 44, off for shops 3, 19, 23, 24. The page and Inventory beside it answer 200.
+- Browser, sample shop with made-up Google answers, laptop and phone width: four jobs in a row, the chat stays in AI view with the page beside it; the price and stock card saves on a tap; no page errors.
+- Not tried: a real sign-in at shop 44, and Google's own answers in shop 44.
+- Undo: `RA_AGENT_TYPED_SHOPS=0`, or revert the merge.

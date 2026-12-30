@@ -146,8 +146,10 @@ class RaRetailCartLookupController extends Controller
                 ->where('r.status', 'reserved')->distinct()->pluck('u.id')->map(fn ($id) => (int) $id)->all();
         }
 
+        $serials = $candidates->pluck('matched_serial')->filter()->all();
+        $own = $serials && \App\Services\Phones\GridPhones::on($shopId) ? \App\Services\Phones\PhoneTill::prices($shopId, $serials) : [];
         $requestHolds = \App\Support\RaStockRequestHolds::byProductBranch((int) $shopId, [(int) $branchId], $productIds);
-        return $candidates->map(function ($row) use ($holds, $requestHolds, $branchId, $serialCounts, $heldSerialIds, $exact) {
+        return $candidates->map(function ($row) use ($holds, $requestHolds, $branchId, $serialCounts, $heldSerialIds, $exact, $own) {
             $physical = max(0, (int) $row->physical_quantity);
             $held = max(0, (int) ($holds->get($row->id)->held ?? 0) + ($requestHolds[$row->id.':'.$branchId] ?? 0));
             $available = max(0, $physical - $held);
@@ -171,7 +173,7 @@ class RaRetailCartLookupController extends Controller
                 'price_pence' => (int) $row->price_pence, 'serialized' => (bool) $row->serialized,
                 'serial' => $row->matched_serial ?? null, 'available_quantity' => $available,
                 'can_add' => $reason === null, 'unavailable_reason' => $reason, 'match_types' => $matches,
-            ];
+            ] + (($mine = $own[mb_strtoupper(trim((string) ($row->matched_serial ?? '')))] ?? null) && $mine['i'] === (int) $row->id ? ['unit_pence' => $mine['p']] : []);
         })->all();
     }
 }

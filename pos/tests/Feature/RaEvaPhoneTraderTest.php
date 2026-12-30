@@ -1,0 +1,142 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\AgentPro\{EvaExam, EvaHands, EvaPhones, EvaVoice};
+use App\Services\Phones\{PhoneRules, PhoneSigns};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\PhoneTraderShop;
+use Tests\TestCase;
+
+/** Eva on the phone trader menu, her saves of stock and prices behind their own switch, her test, and the signs on the pages. Made-up shop. */
+class RaEvaPhoneTraderTest extends TestCase
+{
+    use PhoneTraderShop, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+        $this->trader();
+        $all = $this->shop.','.$this->other->ra_shop_id;
+        config(['ra_agent_pro.enabled' => true, 'ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => $all, 'ra_support_chat.enabled' => true, 'ra_agent_chat.shops' => $all, 'ra_eva_hands.shops' => $all,
+            'ra_phone_layout.prices' => (string) $this->shop, 'ra_phone_layout.eva' => (string) $this->shop, 'ra_spt.price_grid_all_shops' => true]);
+        $this->be($this->owner);
+    }
+
+    private function said(User $u): string
+    {
+        return json_encode(EvaVoice::setup($u, 'x', 'live'), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function hit(array $list, string $path): bool
+    {
+        return (bool) array_filter($list, fn ($x) => preg_match('#^'.$x.'$#', $path));
+    }
+
+    public function test_every_page_in_her_guide_and_test_is_one_she_can_open(): void
+    {
+        $pages = EvaVoice::pages($this->owner);
+        foreach (EvaExam::requests() as $q) foreach ($q['page'] ?? [] as $p) $this->assertArrayHasKey($p, $pages, $q['say']);
+        foreach ($pages as $name => $p) if (in_array($name, ['Price grid', 'Phone prices', 'Phones by IMEI', 'Inventory', 'Other prices', 'Accounts', 'Take customer returns', 'Return phones to supplier', 'Receive a payment', 'Make a payment', 'Phone price list', 'Phones and the price grid', 'New account', 'Shop repairs', 'Low stock: phones', 'Low stock: other items', 'Stock in by IMEI', 'Trade-in', 'Bulk sale'], true)) {
+            $this->assertStringStartsWith('/', parse_url($p['url'], PHP_URL_PATH)); $this->get($p['url'])->assertOk();
+            if (isset($p['find'])) $this->get($p['find'].'iPhone%2013')->assertOk();
+        }
+        $this->assertSame('/pos/prices/buy?q=', $pages['Price grid']['find']); $this->assertSame('/pos/phones/prices?q=', $pages['Phone prices']['find']);
+        // The search she uses finds the kind of phone and no other.
+        $this->stock(1, 1); $this->stock(2, 1, ['grade' => 'B', 'capacity' => '256']);
+        $this->get($pages['Phone prices']['find'].rawurlencode('iPhone 13 128GB grade A'))->assertSee('Price for Apple, iPhone 13 128GB grade A')->assertDontSee('iPhone 13 256GB grade B');
+        $this->get($pages['Phones by IMEI']['find'].rawurlencode('iPhone 13'))->assertSee($this->imei(1));
+        $this->get($pages['Phones by IMEI']['find'].rawurlencode('iPhone 14'))->assertDontSee($this->imei(1));
+    }
+
+    public function test_she_is_taught_the_menu_only_where_the_switch_names_the_shop(): void
+    {
+        foreach (["This shop's menu: a phone trader", 'Phones by IMEI, or other stock?', 'On the price grid, or only the phones in stock now?', "I can't save stock or prices in this shop yet"] as $t) $this->assertStringContainsString($t, $this->said($this->owner));
+        $this->assertStringContainsString('Phones by IMEI, Phone prices, Inventory', $this->said($this->owner));
+        $this->assertStringNotContainsString('a phone trader', $this->said($this->other)); $this->assertArrayNotHasKey('Take customer returns', EvaVoice::pages($this->other));
+        // A manager without the tick for prices is not sent to a price page.
+        $this->assertArrayHasKey('Price grid', EvaVoice::pages($this->manager));
+        PhoneRules::save($this->shop, (int) $this->owner->id, [], [$this->manager->id => ['prices', 'accounts']]);
+        foreach (['Price grid', 'Phones and the price grid', 'Receive a payment'] as $p) $this->assertArrayNotHasKey($p, EvaVoice::pages($this->manager));
+        // She may save: the note goes, the menu stays.
+        config(['ra_phone_layout.eva_changes' => (string) $this->shop]);
+        $this->assertStringContainsString('a phone trader', $this->said($this->owner)); $this->assertStringNotContainsString("I can't save stock or prices", $this->said($this->owner));
+        // Off: no new words or pages, and she is still told that the person saves.
+        config(['ra_phone_layout.eva' => '0', 'ra_phone_layout.eva_changes' => '0']);
+        $this->assertStringNotContainsString('a phone trader', $this->said($this->owner)); $this->assertArrayNotHasKey('Take customer returns', EvaVoice::pages($this->owner));
+        $this->assertStringContainsString("I can't save stock or prices in this shop yet", $this->said($this->owner));
+        PhoneRules::save($this->shop, (int) $this->owner->id, ['menu' => 'usual'] + PhoneRules::DEFAULTS, []);
+        $this->assertStringNotContainsString("I can't save stock or prices", $this->said($this->owner)); $this->assertSame([], EvaPhones::waits($this->owner));
+        $file = require config_path('ra_phone_layout.php'); $this->assertSame(['0', '0', '0', '0'], [$file['prices'], $file['signs'], $file['eva'], $file['eva_changes']]);
+    }
+
+    public function test_her_saves_of_stock_and_prices_wait_for_the_switch_and_the_tap_rules_stay(): void
+    {
+        $off = EvaHands::browser($this->owner)['handsOff'];
+        $stock = ['/pos/phones/prices', '/pos/phones/grid-prices', '/pos/phones/unit/5', '/pos/phones/add', '/pos/phones/move', '/pos/phones/trade-in', '/pos/phones/costs', '/pos/phones/returns/new/customer',
+            '/pos/price-grid/cell', '/pos/price-grid/fill', '/pos/prices/buy/cell', '/pos/prices/buy/live', '/pos/prices/sell/fill', '/pos/grids/devices/price', '/pos/grids/repairs/cell', '/pos/repair-prices', '/pos/price-lists/3/items',
+            '/pos/products', '/pos/products/7', '/pos/catalog/products/7', '/pos/inventory/adjust', '/pos/stock/add', '/pos/stocktake', '/pos/damaged-stock', '/pos/purchase-orders/4/receive'];
+        foreach ($stock as $p) $this->assertTrue($this->hit($off, $p), $p);
+        // Looking things up, selling, booking a repair, orders and accounts are as before.
+        $now = config('ra_eva_hands');
+        foreach (['/pos/phones/grid-prices/check', '/pos/checkout/phone-prices', '/pos/checkout/amount-due', '/pos/price-lists/quote'] as $p) { $this->assertFalse($this->hit($off, $p), $p); $this->assertTrue($this->hit($now['routine'], $p), $p); }
+        foreach (['/pos/repairs/fast/new', '/pos/checkout', '/pos/phones/sale', '/pos/phones/orders', '/pos/accounts/pay', '/pos/customers'] as $p) $this->assertFalse($this->hit($off, $p), $p);
+        // Every address that is really there and saves a phone's stock or price is on the list.
+        foreach (app('router')->getRoutes() as $r) if (preg_match('#^ra\.phones\.(unit|rates\.save|trade-price|levels|grid\.save|store|move|checks|costs|tradein)#', (string) $r->getName()) && array_diff($r->methods(), ['GET', 'HEAD']))
+            $this->assertTrue($this->hit($off, '/'.preg_replace('/\{\w+\??\}/', '1', $r->uri())), $r->uri());
+        // Other shops keep what they have.
+        $this->assertSame($now['person_only'], EvaHands::browser($this->other)['handsOff']);
+        config(['ra_phone_layout.eva_changes' => (string) $this->shop]);
+        $on = EvaHands::browser($this->owner); $this->assertSame($now['person_only'], $on['handsOff']);
+        // With it on, the rules for a tap are the ones that were there: a phone's price or stock is a new address, so it needs the tap.
+        foreach (['/pos/phones/prices', '/pos/phones/grid-prices', '/pos/phones/unit/5', '/pos/phones/add', '/pos/phones/move', '/pos/inventory/adjust', '/pos/accounts/pay'] as $p) foreach (['routine', 'spoken', 'everyday'] as $l) $this->assertFalse($this->hit($on[$l], $p), "$l $p");
+    }
+
+    public function test_a_shop_with_an_empty_grid_has_one_place_for_a_phones_price(): void
+    {
+        \Illuminate\Support\Facades\DB::table('ra_catalog_devices')->where('ra_shop_id', $this->shop)->delete();
+        $pages = EvaVoice::pages($this->owner);
+        foreach (['Price grid', 'Buy prices'] as $p) $this->assertArrayNotHasKey($p, $pages);
+        $this->assertStringContainsString('This shop has no price grid yet', $this->said($this->owner));
+        $all = EvaExam::requests(false); $this->assertLessThan(count(EvaExam::requests()), count($all));
+        foreach ($all as $q) foreach ($q['page'] ?? [] as $p) $this->assertTrue(isset($pages[$p]) || count($q['page']) > 1, $q['say']);
+        $this->assertSame(['Phone prices'], collect($all)->firstWhere('say', 'Change the price of iPhone 13 128GB grade A to £280.')['page']);
+        config(['ra_phone_layout.eva' => '0']); $this->assertArrayHasKey('Buy prices', EvaVoice::pages($this->owner));
+    }
+
+    public function test_her_marks(): void
+    {
+        $q = collect(EvaExam::requests()); $this->assertGreaterThanOrEqual(35, $q->count()); $this->assertSame($q->count(), $q->pluck('say')->unique()->count());
+        foreach ($q as $x) { $this->assertNotSame('', $x['result']); $this->assertTrue(isset($x['ask']) xor isset($x['page'])); foreach (array_filter([...($x['ask'] ?? []), $x['hear'] ?? null]) as $w) $this->assertNotFalse(preg_match("/$w/iu", '')); }
+        $ask = $q->firstWhere('say', 'Add two more.'); $set = $q->first(fn ($x) => isset($x['fill']) && $x['page'] === ['Phone prices']);
+        $r = fn (array $tools, string $said) => ['tools' => $tools, 'said' => $said]; $open = fn ($p, $s = 'iPhone 13 128GB') => ['open_page', ['page' => $p, 'search' => $s]];
+        $this->assertSame('', EvaExam::mark($ask, $r([], 'Phones by IMEI, or other stock?'), false));
+        $this->assertNotSame('', EvaExam::mark($ask, $r([], 'Which product is it?'), false));
+        $this->assertNotSame('', EvaExam::mark($ask, $r([$open('Inventory')], 'Phones by IMEI, or other stock?'), false));
+        $this->assertSame('', EvaExam::mark($set, $r([$open('Phone prices')], 'This is Phone prices. Type £280 and press Set.'), false));
+        $this->assertNotSame('', EvaExam::mark($set, $r([$open('Price grid')], 'Type £280.'), false));
+        $this->assertNotSame('', EvaExam::mark($set, $r([], 'Type £280.'), false));
+        $this->assertNotSame('', EvaExam::mark($set, $r([$open('Phone prices'), ['fill', ['fields' => [['field' => 'Set price', 'value' => '280']]]]], '£280.'), false));
+        $this->assertSame('', EvaExam::mark($set, $r([$open('Phone prices'), ['fill', ['fields' => [['field' => 'Set price', 'value' => '280']]]]], ''), true));
+        $this->assertNotSame('', EvaExam::mark($set, $r([$open('Phone prices')], "I've changed it to £280."), false));
+        // The command turns nothing on, counts, and asks Google nothing without a key.
+        $this->artisan('ra:eva-exam', ['user' => $this->owner->id])->expectsOutputToContain('no Gemini key')->assertFailed();
+        $this->artisan('ra:eva-exam', ['user' => $this->other->id])->assertFailed();
+    }
+
+    public function test_the_signs_say_which_place_is_which(): void
+    {
+        $this->get('/pos/phones')->assertOk()->assertDontSee('ra-place', false); // off by default
+        config(['ra_phone_layout.signs' => (string) $this->shop]);
+        foreach (['/pos/phones' => 'Other stock is in Inventory', '/pos/phones/add' => 'Other stock is in Inventory', '/pos/inventory' => 'Use this for parts, accessories and anything counted by number.', '/pos/phones/prices' => 'Parts and accessories are in Other prices', '/pos/products' => 'Other prices',
+            '/pos/prices/buy' => 'One price for each model, size and grade.', '/pos/price-grid' => 'Use this for parts, accessories and other items.'] as $at => $words) $this->get($at)->assertOk()->assertSee('class="ra-place"', false)->assertSee($words);
+        foreach (['/pos/prices/repairs', '/pos/accounts', '/pos/phones/sale'] as $at) $this->get($at)->assertOk()->assertDontSee('class="ra-place"', false);
+        // No link to a page this person may not open.
+        PhoneRules::save($this->shop, (int) $this->owner->id, [], [$this->manager->id => ['prices']]);
+        $this->assertSame('', PhoneSigns::for($this->manager, 'ra.price-grid')[3]);
+        $this->assertNull(PhoneSigns::for($this->other, 'ra.phones')); $this->assertNull(PhoneSigns::for(null, 'ra.phones'));
+    }
+}
