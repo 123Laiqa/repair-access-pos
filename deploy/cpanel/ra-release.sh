@@ -819,7 +819,9 @@ phoneswitches)
 
 locktimes)
   # Read-only: when a database step last waited too long, and on which table. Values are left out.
-  tail -c 4000000 "$L/storage/logs/laravel.log" | grep -a "Lock wait timeout" | grep -aoE "^\[[^]]*\]|SQL: (update|insert into|delete from) .[a-z_]+." | paste - - | tail -8
+  for f in $(ls -t "$L"/storage/logs/laravel*.log | head -2); do
+    tail -c 6000000 "$f" | grep -a "1205 Lock wait" | sed -E 's/^\[([^]]*)\].*SQL: ([a-z]+ [a-z]* ?.?[a-z_]+).*/\1 | \2/' | cut -c1-120 | tail -6
+  done
   ;;
 
 skipscheck)
