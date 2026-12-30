@@ -452,4 +452,38 @@ class RaPhoneRestTest extends TestCase
         $this->actingAs($this->other)->from('/pos/phones/names')->post('/pos/phones/names', ['of' => 'model', 'make' => 'Apple Inc', 'name' => 'iPhone Test', 'to' => 'X', 'do' => 'rename'])->assertSessionHasErrors('to');
         $this->assertDatabaseHas('ra_phone_products', ['model' => 'iPhone Test']);
     }
+
+    public function test_orders_to_suppliers_list_every_field_and_help_has_guides(): void
+    {
+        $this->actingAs($this->owner); $s = (int) $this->stock(1, 1)->ra_po_supplier_id; $case = $this->thing('Clear case');
+        $id = (int) DB::table('ra_purchase_orders')->insertGetId(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'ra_po_supplier_id' => $s, 'created_by' => $this->owner->id, 'status' => 'submitted', 'reference' => 'PO-TEST-1', 'notes' => 'Leave at the back', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_purchase_order_lines')->insert(['ra_purchase_order_id' => $id, 'ra_product_id' => $case, 'product_name' => 'Clear case', 'sku' => 'X', 'quantity' => 10, 'unit_cost_pence' => 1000, 'vat_bps' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post("/pos/phones/order/$id/paper", ['type' => 'Accessories', 'ordered_on' => '2026-12-01', 'discount' => '10', 'vat' => 'added', 'delivery_note' => 'By van'])->assertSessionHasNoErrors();
+        $this->get('/pos/phones/purchase-orders')->assertOk()->assertSeeInOrder(['PO-TEST-1', '01 Dec 2026', 'Accessories', '£100.00', '£10.00', '£18.00', '£108.00', 'GBP', 'By van', 'Leave at the back', 'Awaiting delivery']);
+        $this->get('/pos/phones/purchase-orders?state=draft')->assertOk()->assertDontSee('PO-TEST-1');
+        $this->actingAs($this->other)->get('/pos/phones/purchase-orders')->assertOk()->assertDontSee('PO-TEST-1');
+
+        config(['ra_help_guides.enabled' => true]);
+        $this->actingAs($this->owner)->get('/pos/help')->assertOk()->assertSee('Make a bulk sale')->assertDontSee('No guides yet');
+        $this->get('/pos/help?q=swap')->assertOk()->assertSee('Take a return from a customer')->assertDontSee('Finish the day');
+        foreach (config('ra_phone_help') as $slug => $g) {
+            $this->get('/pos/help/phones-'.$slug)->assertOk()->assertSee($g[0]);
+            $this->get(route($g[2], $g[3]))->assertOk();
+        }
+        $this->get('/pos/help/phones-nothing')->assertNotFound();
+        config(['ra_phone_trade.shops' => '']);
+        $this->get('/pos/help')->assertOk()->assertDontSee('Make a bulk sale'); $this->get('/pos/help/phones-bulk-sale')->assertNotFound();
+    }
+
+    public function test_the_newest_screens_wait_for_their_database_update(): void
+    {
+        $this->actingAs($this->owner); $this->stock(1, 2);
+        Schema::drop('ra_phone_return_items');
+        $this->get('/pos/phones/returns/new/customer')->assertOk()->assertDontSee('This is a swap'); $this->get('/pos/phones/returns/new/supplier')->assertOk()->assertDontSee('Credit each');
+        $this->get('/pos/phones/sale')->assertOk()->assertDontSee('for this sale only'); $this->get('/pos/phones/returns')->assertOk();
+        $this->sell(1, 0, ['pay' => 'cash']);
+        $this->back(['imeis' => $this->imei(1), 'expect' => 15000, 'money' => 'cash', 'category' => 'faulty', 'reason' => 'It is broken'])->assertSessionHasNoErrors();
+        $this->get('/pos/phones/returns/'.DB::table('ra_phone_returns')->value('id'))->assertOk()->assertSee('It is broken');
+        foreach (['/pos/phones/add', '/pos/phones/other-items', '/pos/phones/purchase-orders', '/pos/phones/names?of=grade'] as $p) $this->get($p)->assertOk();
+    }
 }

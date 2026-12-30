@@ -80,6 +80,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers
     Route::post('/levels', 'levelsSave')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.levels.save');
     Route::post('/trade-price', 'tradePrice')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.trade-price');
     Route::get('/other-items', 'other')->name('ra.phones.other');
+    Route::get('/purchase-orders', 'purchases')->name('ra.phones.purchases');
     Route::post('/favourite', 'favourite')->middleware('throttle:120,1,ra-phones-save')->name('ra.phones.favourite');
     Route::post('/other/labels', 'otherLabels')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.other.labels');
     Route::post('/names', 'nameSave')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.names.save');

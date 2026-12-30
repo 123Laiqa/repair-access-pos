@@ -141,6 +141,31 @@ class RaPhoneMoreController extends RaPhoneExtrasController
         return [$shop, $o, (int) DB::table('ra_purchase_order_lines')->where('ra_purchase_order_id', $id)->sum(DB::raw('unit_cost_pence * quantity'))];
     }
 
+    /** Every order to a supplier with what is on its paper, how much has come in and what it comes to. */
+    public function purchases(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        $state = $r->validate(['state' => 'nullable|in:draft,submitted,cancelled'])['state'] ?? '';
+        $rows = DB::table('ra_purchase_orders as o')->join('ra_po_suppliers as s', 's.id', '=', 'o.ra_po_supplier_id')->join('ra_branches as b', 'b.id', '=', 'o.ra_branch_id')->leftJoin('users as u', 'u.id', '=', 'o.created_by')->leftJoin('ra_phone_order_papers as x', 'x.ra_purchase_order_id', '=', 'o.id')
+            ->where('o.ra_shop_id', $shop)->whereIn('o.ra_branch_id', $this->mine($branches))->when($state, fn ($q) => $q->where('o.status', $state))->orderByDesc('o.id')->limit(3000)
+            ->get(['o.*', 's.name as supplier', 's.phone', 's.email', 'b.name as branch', 'u.name as person', 'x.type', 'x.ordered_on', 'x.currency', 'x.discount_pence', 'x.vat', 'x.delivery_note']);
+        $sum = $got = collect(); $in = [];
+        foreach ($rows->chunk(500) as $some) {
+            $sum = $sum->union(DB::table('ra_purchase_order_lines')->whereIn('ra_purchase_order_id', $some->pluck('id'))->groupBy('ra_purchase_order_id')->selectRaw('ra_purchase_order_id as o, COUNT(*) as n, SUM(quantity) as q, SUM(quantity * unit_cost_pence) as p')->get()->keyBy('o'));
+            $in += app(\App\Services\RaPurchaseOrderPresentation::class)->fulfilment($shop, $some);
+        }
+        $list = PhoneList::show($r, 'purchase-orders', ['reference' => ['Order'], 'on' => ['Date', 'day'], 'type' => ['Type'], 'supplier' => ['Supplier'], 'contact' => ['Contact'], 'branch' => ['Branch'], 'lines' => ['Lines', 'num'], 'quantity' => ['Quantity', 'num'], 'received' => ['Received', 'num'], 'left' => ['Still to come', 'num'], 'goods' => ['Items', 'money'], 'discount' => ['Discount', 'money'], 'vat' => ['VAT', 'money'], 'total' => ['Total', 'money'], 'currency' => ['Currency'], 'expected' => ['Expected', 'day'], 'delivery' => ['Delivery'], 'note' => ['Note'], 'person' => ['User'], 'state' => ['State']],
+            $rows->map(function ($o) use ($sum, $in) {
+                $goods = (int) ($sum[$o->id]->p ?? 0); $less = min($goods, (int) $o->discount_pence); $net = $goods - $less; $f = $in[(int) $o->id] ?? null;
+                $vat = match ($o->vat ?? 'none') { 'added' => intdiv($net * 20 + 50, 100), 'included' => intdiv($net + 3, 6), default => null };
+                return ['reference' => $o->reference, 'on' => $o->ordered_on ?: \Carbon\CarbonImmutable::parse($o->created_at, 'UTC')->setTimezone('Europe/London')->format('Y-m-d'), 'type' => $o->type, 'supplier' => $o->supplier, 'contact' => $o->phone ?: $o->email, 'branch' => $o->branch, 'lines' => (int) ($sum[$o->id]->n ?? 0), 'quantity' => (int) ($sum[$o->id]->q ?? 0), 'received' => (int) ($f['received'] ?? 0), 'left' => $o->status === 'submitted' ? (int) ($f['receipt_remaining'] ?? 0) : null,
+                    'goods' => $goods, 'discount' => $less ?: null, 'vat' => $vat, 'total' => $net + ($o->vat === 'added' ? $vat : 0), 'currency' => $o->currency ?: 'GBP', 'expected' => $o->expected_delivery_on ?? null, 'delivery' => $o->delivery_note, 'note' => $o->notes, 'person' => $o->person, 'state' => $o->status === 'submitted' ? ($f['label'] ?? 'Sent') : ucfirst($o->status),
+                    '_small' => ['vat' => $o->vat === 'included' ? 'Already in the total' : ''], '_to' => ['reference' => route('ra.po.show', $o->id)],
+                    '_do' => [['View '.$o->reference, route('ra.po.show', $o->id), 'eye', []], ['Paper for the supplier', route('ra.phones.order.pdf', $o->id), 'page', ['new' => 1]], ['Type, date, discount and VAT', route('ra.phones.order.paper', $o->id), 'pen', []]]];
+            }), ['choices' => ['state' => ['Show', ['' => 'All', 'draft' => 'Drafts', 'submitted' => 'Sent', 'cancelled' => 'Cancelled'], $state]], 'sum' => ['quantity', 'received', 'left', 'total'], 'empty' => 'No orders to suppliers yet.']);
+        return is_array($list) ? view('ra.phones.purchases', $list) : $list;
+    }
+
     public function orderPaper(Request $r, int $id)
     {
         [$shop, $o, $goods] = $this->order($r, $id);

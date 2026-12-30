@@ -29,12 +29,17 @@ class RaHelpGuidesController extends Controller
         $this->reader($r);
         $q = mb_substr((string) $r->query('q', ''), 0, 100);
 
-        return view('ra.help.index', ['articles' => RaHelpGuides::search($q, false), 'q' => $q]);
+        // Phone traders also have the guides for their own pages.
+        $own = \App\Services\Phones\PhoneTrade::for($r->user()) ? array_filter((array) config('ra_phone_help'), fn ($g) => collect(preg_split('/\s+/', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY))->every(fn ($w) => str_contains(mb_strtolower($g[0].' '.$g[1]), $w))) : [];
+
+        return view('ra.help.index', ['own' => $own, 'articles' => RaHelpGuides::search($q, false), 'q' => $q]);
     }
 
     public function show(Request $r, string $slug)
     {
         $this->reader($r);
+        if (str_starts_with($slug, 'phones-') && \App\Services\Phones\PhoneTrade::for($r->user()) && ($g = config('ra_phone_help')[substr($slug, 7)] ?? null))
+            return view('ra.help.phones', ['g' => $g]);
         $a = RaHelpGuides::bySlug($slug);
         abort_unless($a && $a->status === 'approved' && $a->approved_version, 404);
 
