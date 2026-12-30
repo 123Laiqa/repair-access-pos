@@ -2672,3 +2672,15 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - After a tap, an error on the page now counts as not saved. This one is in the shared `ra-eva-hands.js`, so Eva on a call gets it too.
 - Checked in a browser with scripted answers (Google's free key was used up): the wrong steps of that day no longer claim a sale; the right ones sell on the tap, stock 40 to 39. Not yet tried with Google's real answers.
 - Full suite in four parts: 3,770 passed, 1 skipped, 0 failed. No database change, no new switch.
+
+## 30 Dec 2026: limited trial of the typed chat for the other shops (branch `claude/friendly-lovelace-9delul`, after 97f3812f)
+
+- Owner: "For all other chats, make the type chat limited for trial", "and they can switch to upgrade anytime". The 10 a day and 14 days were passed on by another chat and are settings until the owner confirms them.
+- Off. `RA_AGENT_TYPED_TRIAL_SHOPS` (blank: nobody; "24" or "all"), `RA_AGENT_TYPED_TRIAL_MESSAGES` (10 a day for the whole shop), `RA_AGENT_TYPED_TRIAL_DAYS` (14, from the shop's first typed message, UK days).
+- Not on the trial: shops in `RA_AGENT_TYPED_SHOPS` (full use, as shop 44 has) and shops with a Repair Agent plan (their plan's own messages).
+- It needs the chat itself (`RA_AGENT_CHAT_SHOPS`), `RA_AGENT_PRO` and the Google key. It does not need `RA_EVA_HANDS_SHOPS`, so calls in those shops stay as they are.
+- Used up or ended: it says so, opens the closest page beside the chat and does the simple jobs. Support still reads every message. A message Google did not answer is not charged.
+- "Upgrade" under the chat asks our team in that same chat. Nothing is bought or changed by it.
+- Migration `2026_12_31_180000_add_typed_chat_trial`: three columns on `ra_agent_shops`. Up, down and up tried on SQLite only. Add it to `expected-pending-migrations.txt` and the switches to `SWITCH_ALLOW` at release.
+- Full suite in four parts: 3,771 passed, 1 skipped, 0 failed; one colour in `ra-agent.css` changed after it. Looked at on phone and computer width.
+- Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=` blank, or revert. The columns can stay.
