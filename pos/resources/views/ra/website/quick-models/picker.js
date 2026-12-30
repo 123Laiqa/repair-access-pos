@@ -133,10 +133,33 @@
     button.closest('.navrow').append(panel);
     if (focus && innerWidth>700) input.focus({preventScroll:true});
   }
+  // Only retire the cloned row when the native mobile bar can replace it.
+  function syncServices() {
+    const row = root.querySelector('.raq-tabs');
+    if (!row) return;
+    const bar = root.querySelector('.bottomnav');
+    const buttons = bar?.querySelectorAll('button');
+    const usable = button => {
+      if (button.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],:disabled')) return false;
+      const style = getComputedStyle(button);
+      const box = button.getBoundingClientRect();
+      return style.visibility === 'visible' && style.pointerEvents !== 'none' && style.opacity !== '0'
+        && box.width && box.height && box.left >= 0 && box.right <= innerWidth
+        && box.top >= 0 && box.bottom <= innerHeight;
+    };
+    row.toggleAttribute('data-bottom-services', matchMedia('(max-width:700px)').matches
+      && bar && getComputedStyle(bar).position === 'fixed' && usable(bar)
+      && buttons.length > 0 && buttons.length === navTabs.length
+      && [...buttons].every((button,i) => button.dataset.action === 'section'
+        && button.dataset.value === navTabs[i] && button.classList.contains('active') === !!tabActive(navTabs[i])
+        && usable(button)));
+  }
+  const barChanges = new MutationObserver(syncServices);
+  window.addEventListener('resize',syncServices);
   function refresh() {
     close();
     const header = root.querySelector('header');
-    if (!header || header.dataset.raq) return;
+    if (!header || header.dataset.raq) return syncServices();
     header.dataset.raq = '1';
     const allowed = categoryNav(S.section);
     let nav = header.querySelector('.navrow');
@@ -164,6 +187,10 @@
       rail.append(mobile,nav);
       header.after(rail);
     }
+    barChanges.disconnect();
+    const bar = root.querySelector('.bottomnav');
+    if (bar) barChanges.observe(bar,{attributes:true,childList:true,subtree:true});
+    syncServices();
     nav.dataset.raq = '1';
     for (const button of nav.querySelectorAll('.navinner button')) {
       const category = button.dataset.value;
