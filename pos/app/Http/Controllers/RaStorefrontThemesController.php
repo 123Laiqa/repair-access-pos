@@ -76,7 +76,7 @@ final class RaStorefrontThemesController extends Controller
         $shop = (int) $u->ra_shop_id;
         $this->bindTenant($r, $shop);
         try {
-            $fields = app(RaDedicatedStorefrontController::class)->homeFields($shop);
+            $fields = app(RaDedicatedStorefrontController::class)->homeFields($shop, (string) RaStorefrontThemes::template($t));
         } finally {
             StorefrontTenant::reset();
         }

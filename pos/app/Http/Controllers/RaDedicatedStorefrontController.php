@@ -78,7 +78,7 @@ final class RaDedicatedStorefrontController extends Controller
         $template = \App\Services\RaLocalBookingPage::apply($template, $shop);
         $template = \App\Services\RaPilotExchange::page($template, $shop);
         $nonce = base64_encode(random_bytes(24));
-        $html = self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token());
+        $html = self::fill($template, $this->homeFields($shop, $template), $nonce, $request->session()->token());
         $stripeScripts = '';
         if (str_contains($html,'function raInlineElementsMount(') && (app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop) || app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop,'buy'))) {
             $tag = '<script nonce="'.$nonce.'" src="'.\App\Services\RaInlineRepairCheckout::SDK.'"></script>';
@@ -111,7 +111,7 @@ final class RaDedicatedStorefrontController extends Controller
     }
 
     /** Everything a storefront theme receives about the shop. Needs the storefront tenant to be bound. */
-    public function homeFields(int $shop): array
+    public function homeFields(int $shop, string $template = ''): array
     {
         $copy = RaStorefrontPageCopy::forShop($shop);
         $profile = $this->profile($shop, $copy);
@@ -122,7 +122,15 @@ final class RaDedicatedStorefrontController extends Controller
             && \Illuminate\Support\Facades\Schema::hasTable(\App\Services\ShopRepairQuotations::OFFERS)
             && \Illuminate\Support\Facades\Schema::hasTable(\App\Services\ShopRepairQuotations::HIDDEN)
             && \App\Services\ShopRepairQuotations::publicOffers($shop)->exists();
-        return ['profile'=>$profile, 'headline'=>$heading, 'intro'=>$intro, 'canQuote'=>$canQuote];
+        return ['profile'=>$profile, 'headline'=>$heading, 'intro'=>$intro, 'canQuote'=>$canQuote] + (str_contains($template, 'OL.links=') ? ['links'=>(object) self::publicLinks($shop)] : []);
+    }
+
+    /** WhatsApp and the social pages the shop chose to show (Website settings). Only for a design with a place for them. */
+    private static function publicLinks(int $shop): array
+    {
+        $links = DB::table('ra_shop_social_links')->where('ra_shop_id', $shop)->where('visible', 1)->pluck('url', 'channel')->all();
+        $links['whatsapp'] = DB::table('ra_shops')->where('id', $shop)->value('whatsapp_url');
+        return array_filter($links, fn ($u) => is_string($u) && str_starts_with($u, 'https://'));
     }
 
     /** Fills the storefront template contract (ra-storefront-v1) shared by every theme. */

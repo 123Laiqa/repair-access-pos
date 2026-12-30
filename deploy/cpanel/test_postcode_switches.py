@@ -24,6 +24,13 @@ class TestPostcodeSwitches(unittest.TestCase):
         self.check(f"RA_POSTCODE_LOCAL_ENABLED=true\n{KEY}={COHORT}\n".encode(),False)
         self.check(f"{KEY}={COHORT}\nRA_COLLECTION_PAYMENT_ENABLED=true\n".encode(),False)
 
+    def test_designs_named_for_their_shop(self):
+        key="RA_OWN_LOOK_SHOPS"
+        for value in ("0","own-rose-lab:51","own-rose-lab:51,own-silver-neon:52,own-ember-navy:53,own-coral-bench:54"):
+            self.check(f"{key}={value}\n".encode(),True)
+        for value in ("","all","own-rose-lab","own-rose-lab:0","own-coral-beam:51","own-rose-lab:51,","own-rose-lab:51;own-silver-neon:52 x"):
+            self.check(f"{key}={value}\n".encode(),False)
+
     def test_mutated_or_unapproved_values_rejected(self):
         for value in (COHORT+" ",COHORT+"\r",COHORT+"!",COHORT+"\n\n",COHORT+",44","19","all","3,20","3,19,19","3,19,44"):
             self.check(f"{KEY}={value}\n".encode(),False)

@@ -20,6 +20,9 @@ class RaOwnLookThemesTest extends TestCase
         config(['ra_storefront_themes.enabled' => true, 'ra_storefront_themes.shop_enabled' => true, 'ra_storefront_themes.own_look_enabled' => true]);
     }
 
+    /** Designs made before their shop had a POS (30 Dec 2026). */
+    private const NEW = ['own-rose-lab', 'own-silver-neon', 'own-ember-navy', 'own-coral-bench'];
+
     private function owner(int $shop): User
     {
         DB::table('ra_shops')->insert(['id' => $shop, 'name' => "Sample $shop", 'slug' => "sample-$shop", 'contact_email' => "s$shop@example.test", 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
@@ -34,10 +37,12 @@ class RaOwnLookThemesTest extends TestCase
 
     public function test_there_is_one_complete_design_per_shop_and_none_while_the_switch_is_off(): void
     {
+        $this->assertCount(23, $this->looks(), 'the four without a shop are hidden');
+        $this->nameNewShops();
         $looks = $this->looks();
-        $this->assertCount(23, $looks);
+        $this->assertCount(27, $looks);
         $shops = array_merge(...array_column($looks, 'only_shops'));
-        $this->assertCount(23, array_unique($shops));
+        $this->assertCount(27, array_unique($shops));
         $kit = file_get_contents(resource_path('storefront-themes/_own-look.js'));
         foreach (['http://', 'https://', 'fetch(', 'localStorage', 'eval('] as $no) $this->assertStringNotContainsString($no, $kit);
         foreach (['RK.must()', 'RK.help()', 'RK.legal()', 'newsletterSection()'] as $need) $this->assertStringContainsString($need, $kit);
@@ -61,6 +66,8 @@ class RaOwnLookThemesTest extends TestCase
         $standard = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
         $this->assertSame(1, preg_match('/function header\(\)\{return `.*`\}/', $standard, $m));
         foreach (['class="topstrip"', 'class="maintabs"', 'Our store', 'Check status', 'My account', 'Basket', 'class="wrap navinner"', 'id="mega"'] as $part) $this->assertStringContainsString($part, $m[0]);
+        $this->nameNewShops();
+        $this->assertCount(27, $this->looks());
         foreach ($this->looks() as $t) {
             $html = RaStorefrontThemes::template($t);
             $this->assertStringContainsString($m[0], $html, $t['slug']);
@@ -118,5 +125,71 @@ class RaOwnLookThemesTest extends TestCase
         $this->owner($look['only_shops'][0]);
         $admin = User::query()->forceCreate(['name' => 'A', 'email' => 'a@look.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'super_admin', 'ra_status' => 'active', 'ra_shop_id' => null]);
         $this->actingAs($admin)->get('/admin/theme-catalogue')->assertOk()->assertSee('Only for Sample '.$look['only_shops'][0]);
+    }
+
+    private function nameNewShops(): void
+    {
+        config(['ra_storefront_themes.own_look_shops' => 'own-rose-lab:9101, own-silver-neon:9102,own-ember-navy:9103,own-coral-bench:9104']);
+    }
+
+    public function test_a_design_made_before_its_shop_is_hidden_until_the_shop_is_named(): void
+    {
+        $slugs = fn () => array_column($this->looks(), 'slug');
+        // A wrong, empty or doubled entry shows it to nobody, and never moves a design that already belongs to a shop.
+        foreach (['', '0', 'own-rose-lab', 'own-rose-lab:0', 'own-rose-lab:x', 'own-rose-lab:9101:2', 'own-rose-lab:9101,own-rose-lab:9102', 'own-coral-beam:9101'] as $value) {
+            config(['ra_storefront_themes.own_look_shops' => $value]);
+            $this->assertSame([], array_values(array_intersect($slugs(), self::NEW)), $value);
+        }
+        foreach ($this->looks() as $t) $this->assertNotContains(9101, $t['only_shops'], $t['slug']);
+
+        $mine = $this->owner(9101);
+        $other = $this->owner(9102);
+        $path = '/pos/website/themes/own-rose-lab/1.0.0';
+        $this->actingAs($mine)->get($path.'/preview')->assertNotFound();
+        config(['ra_storefront_themes.own_look_shops' => 'own-rose-lab:9101']);
+        $this->assertSame(['own-rose-lab'], array_values(array_intersect($slugs(), self::NEW)));
+        $this->actingAs($mine)->get('/pos/website/themes')->assertOk()->assertSee('Your website look');
+        $this->actingAs($mine)->get($path.'/preview')->assertOk()->assertSee('const LOOK=', false);
+        foreach (['/thumb', '/preview', '/use'] as $p) $this->actingAs($other)->get($path.$p)->assertNotFound();
+        $this->actingAs($other)->post('/pos/website/themes/choose', ['theme' => 'own-rose-lab', 'version' => '1.0.0'])->assertNotFound();
+        config(['ra_storefront_themes.own_look_enabled' => false]);
+        $this->actingAs($mine)->get($path.'/preview')->assertNotFound();
+    }
+
+    /** Contact bar, stages, own pictures and social links are only in the designs that ask for them. */
+    public function test_the_extra_sections_stay_out_of_the_first_designs(): void
+    {
+        $this->nameNewShops();
+        $plus = file_get_contents(resource_path('storefront-themes/_own-look-plus.js'));
+        foreach (['http://', 'fetch(', 'localStorage', 'eval('] as $no) $this->assertStringNotContainsString($no, $plus);
+        foreach ($this->looks() as $t) {
+            $new = in_array($t['slug'], self::NEW, true);
+            $html = RaStorefrontThemes::template($t);
+            $this->assertSame($new, str_contains($html, 'OL.links='), $t['slug']);
+            $this->assertSame($new, str_contains($html, '.o-stages{'), $t['slug']);
+            $css = RaThemeShop::css($t, ['logo_url' => 'https://example.test/logo.png', 'primary' => null, 'font' => 'theme']);
+            $this->assertSame($new, str_contains($css, 'font-size:0'), $t['slug'].' wide logo');
+            $this->assertStringNotContainsString('font-size:0', RaThemeShop::css($t, ['logo_url' => null, 'primary' => null, 'font' => 'theme']), 'without a logo the name stays');
+        }
+    }
+
+    public function test_the_page_gets_only_the_links_the_shop_shows(): void
+    {
+        $this->nameNewShops();
+        $mine = $this->owner(9101);
+        DB::table('ra_shops')->where('id', 9101)->update(['whatsapp_url' => 'https://wa.me/441632960000']);
+        foreach ([['facebook', 'https://facebook.com/sample', 1], ['instagram', 'https://instagram.com/hidden-sample', 0], ['tiktok', 'javascript:alert(1)', 1]] as [$c, $u, $v]) {
+            DB::table('ra_shop_social_links')->insert(['ra_shop_id' => 9101, 'channel' => $c, 'url' => $u, 'visible' => $v, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $html = $this->actingAs($mine)->get('/pos/website/themes/own-rose-lab/1.0.0/preview')->assertOk()->getContent();
+        $this->assertStringContainsString('facebook.com\/sample', $html);
+        $this->assertStringContainsString('wa.me\/441632960000', $html);
+        $this->assertStringNotContainsString('hidden-sample', $html);
+        $this->assertStringNotContainsString('javascript:alert', $html);
+        // A design without a place for them does not receive them.
+        $old = array_values(array_filter($this->looks(), fn ($t) => empty($t['look_plus'])))[0];
+        $older = $this->owner($old['only_shops'][0]);
+        DB::table('ra_shop_social_links')->insert(['ra_shop_id' => $older->ra_shop_id, 'channel' => 'facebook', 'url' => 'https://facebook.com/older-sample', 'visible' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($older)->get("/pos/website/themes/{$old['slug']}/{$old['version']}/preview")->assertOk()->assertDontSee('older-sample', false);
     }
 }

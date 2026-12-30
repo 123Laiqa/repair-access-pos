@@ -83,6 +83,7 @@ final class RaStorefrontThemes
         }
         $kit = !empty($theme['layout']) || !empty($theme['look']) ? [dirname($theme['dir'], 2).'/_layout-kit.css'] : [];
         if (!empty($theme['look'])) $kit[] = dirname($theme['dir'], 2).'/_own-look.css';
+        if (!empty($theme['look_plus'])) $kit[] = dirname($theme['dir'], 2).'/_own-look-plus.css';
         foreach ([dirname($theme['dir'], 2).'/_skin-base.css', ...$kit, $theme['dir'].'/'.$theme['skin']] as $file) {
             if (is_file($file)) $css .= (string) file_get_contents($file);
         }
@@ -101,7 +102,7 @@ final class RaStorefrontThemes
     {
         $root = dirname($theme['dir'], 2);
         // A "Your website look" design is only a list of sections and words (look.js); _own-look.js draws them.
-        $files = !empty($theme['look']) ? [$root.'/_layout-kit.js', $theme['dir'].'/'.$theme['look'], $root.'/_own-look.js'] : [$root.'/_layout-kit.js', $theme['dir'].'/'.$theme['layout']];
+        $files = !empty($theme['look']) ? [$root.'/_layout-kit.js', $theme['dir'].'/'.$theme['look'], $root.'/_own-look.js', ...(!empty($theme['look_plus']) ? [$root.'/_own-look-plus.js'] : [])] : [$root.'/_layout-kit.js', $theme['dir'].'/'.$theme['layout']];
         $js = '';
         foreach ($files as $file) {
             if (!is_file($file)) return $html;
@@ -152,13 +153,17 @@ final class RaStorefrontThemes
         if (($m['feature'] ?? null) === 'layout_designs' && !config('ra_storefront_themes.layout_designs_enabled')) return null;
         // "Your website look" (26 Dec 2026): one design per shop, matched to its current website.
         $only = array_values(array_filter(array_map('intval', (array) ($m['only_shops'] ?? [])), fn ($id) => $id > 0));
+        // A design made before its shop had a POS has no shop number yet: RA_OWN_LOOK_SHOPS gives it one. Until then nobody sees it.
+        if (($m['feature'] ?? null) === 'own_look' && !$only) $only = self::ownLookShop($slug);
         if (($m['feature'] ?? null) === 'own_look' && (!config('ra_storefront_themes.own_look_enabled') || !$only)) return null;
         $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
         // Optional store sections the design has (Parts, Accessories, Phones); the shop admin switches each on or off.
         $sections = array_values(array_unique(array_intersect(array_map('strval', (array) ($m['sections'] ?? [])), self::SECTIONS)));
         $fonts = array_slice(array_values(array_filter(array_map('strval', (array) ($m['fonts'] ?? [])), fn ($f) => (bool) preg_match('/^[a-z0-9-]{2,40}$/', $f))), 0, 3);
         $look = isset(self::CORE[$template]) && ($m['look'] ?? null) === 'look.js' ? 'look.js' : null;
-        return ($only ? ['only_shops' => $only] : []) + ($look ? ['look' => $look] : []) + ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
+        // Extra sections and the wide logo for designs that ask for them; the others keep the page they had.
+        $plus = $look ? array_filter(['look_plus' => ($m['look_plus'] ?? null) === true, 'wide_logo' => ($m['wide_logo'] ?? null) === true]) : [];
+        return ($only ? ['only_shops' => $only] : []) + ($look ? ['look' => $look] : []) + $plus + ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',
@@ -175,6 +180,16 @@ final class RaStorefrontThemes
             // Optional page layout on a core template (see _layout-kit.js).
             'layout' => isset(self::CORE[$template]) && ($m['layout'] ?? null) === 'layout.js' ? 'layout.js' : null,
         ];
+    }
+
+    /** The shop named for one design in RA_OWN_LOOK_SHOPS ("slug:shop,slug:shop"). A slug named twice is left out. */
+    private static function ownLookShop(string $slug): array
+    {
+        $found = [];
+        foreach (explode(',', (string) config('ra_storefront_themes.own_look_shops')) as $pair) {
+            if (preg_match('/^([a-z0-9-]+):([1-9]\d{0,9})$/D', trim($pair), $m) && $m[1] === $slug) $found[] = (int) $m[2];
+        }
+        return count($found) === 1 ? $found : [];
     }
 
     private static function sortableVersion(string $v): string

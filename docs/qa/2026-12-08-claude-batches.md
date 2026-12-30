@@ -2365,3 +2365,14 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - The owner switches on and buys. Managers may too if the owner allows it (off by default). Everyone else can press Ask; the owner answers at the top of the page and gets a bell notice. A yes is refused if the price changed since the owner saw it. Only the owner switches things off or connects outside accounts.
 - Not in the phone app: there the page stays as it was. Other shops are unchanged.
 - Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
+
+## 30 Dec 2026: four more "Your website look" designs (prepared on the branch, NOT released)
+
+- `own-rose-lab`, `own-silver-neon`, `own-ember-navy`, `own-coral-bench`: each made next to its shop's live website, for shops that have no POS yet. Which design is whose is in the hand-off to the main chat, not here.
+- Hidden from everyone until `RA_OWN_LOOK_SHOPS=<design>:<shop number>,...` names the shop (and `RA_THEME_OWN_LOOK` is on). The release `switches` action accepts these four designs; it now also lets `:` and `-` through to the same allowed-values check.
+- New optional parts, only in these four (`look_plus`, `wide_logo`): the shop's own device pictures in the banner, a bar with phone, WhatsApp, address and hours, the repair stages, social links in the footer, a wide logo by itself. All read from Website settings. The 23 earlier designs give exactly the same page as before (compared byte for byte).
+- Left out on purpose because a shop has to prove them: star ratings, customer counts, reviews, finance adverts.
+- A theme belongs to a shop, not a branch. A branch that needs its own look needs its own shop entry.
+- Tests: `RaOwnLookThemesTest` (8), `deploy/cpanel/test_postcode_switches.py` (5). Browser check at 1440px and 390px with sample stock: 200 of 200 (search, price finder to booking, tracking, menu, all four tabs, an empty shop, no sideways scroll, no script errors, no Walk-in), and text contrast at least 4.5 to 1 on plain backgrounds.
+- Not checked: a real POS shop, a real testweb address, checkout.
+- Undo: `RA_OWN_LOOK_SHOPS=0`, or revert the commit. No migration.

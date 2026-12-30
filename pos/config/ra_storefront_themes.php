@@ -28,6 +28,8 @@ return [
     'layout_designs_enabled' => (bool) env('RA_THEME_LAYOUT_DESIGNS', false),
     // "Your website look": one design per shop, matched to its current website and shown only to that shop (26 Dec 2026).
     'own_look_enabled' => (bool) env('RA_THEME_OWN_LOOK', false),
+    // Designs made before their shop had a POS: "design:shop number", comma separated. Not named here: hidden from everyone.
+    'own_look_shops' => (string) env('RA_OWN_LOOK_SHOPS', ''),
     // A shop puts its own theme on its own main website, connecting the domain the first time (RaWebsiteLive). Off by default.
     'self_golive_enabled' => (bool) env('RA_THEME_SELF_GOLIVE', false),
     'golive_enabled' => (bool) env('RA_THEME_GOLIVE_ENABLED', false),

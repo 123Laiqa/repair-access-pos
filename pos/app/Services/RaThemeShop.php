@@ -191,6 +191,8 @@ final class RaThemeShop
         if ($b['logo_url']) {
             $u = str_replace(['"', '\\', "\n", ')'], '', $b['logo_url']);
             $css .= '.logo::before{content:"";display:inline-block;width:1.6em;height:1.6em;margin-right:.35em;vertical-align:middle;background:url("'.$u.'") center/contain no-repeat}';
+            // A wide logo already carries the shop's name, so it stands alone. The link keeps its name for screen readers.
+            if (!empty($theme['wide_logo'])) $css .= '.logo{font-size:0!important}.logo::before{display:block;width:var(--logo-w,190px);height:var(--logo-h,58px);margin:0;background-position:left center}';
         }
         return $css === '' ? '' : '<style id="ra-theme-branding">'.$css.'</style>';
     }

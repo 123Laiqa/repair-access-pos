@@ -69,6 +69,14 @@ folders. `look.js` is a list of sections and words, drawn by `_own-look.js` and 
 `only_shops` names the one shop that may see or use the design: it is checked in the gallery, preview,
 thumbnail, choose, checkout and on the published website. All are hidden while `RA_THEME_OWN_LOOK` is off.
 
+A design made before its shop has a POS has an empty `only_shops` and nobody sees it. Give it its shop with
+`RA_OWN_LOOK_SHOPS=own-example:12,own-other:13` (design, colon, shop number). A design named twice stays hidden.
+A theme belongs to a shop, not to a branch: a branch that needs its own look needs its own shop entry.
+
+`"look_plus": true` also loads `_own-look-plus.js` and `.css`: the shop's own device pictures in the banner, a bar with phone,
+WhatsApp, address and hours, the repair stages, and social links in the footer. All of it comes from Website settings; what a
+shop has not filled in is left out. `"wide_logo": true` shows the logo alone, without the shop's name beside it.
+
 **The menu is the same on every new theme** (owner, 26 Dec 2026): top strip, Repair / Buy / Sell / Accessories, Our store,
 Check status, account, basket, and the row of device types below. Use the template's own `header()`; never write another one.
 A theme only gives it colours and lettering: `--strip-*`, `--header-*`, `--tab-*`, `--nav-*`. The rest of the page follows the
