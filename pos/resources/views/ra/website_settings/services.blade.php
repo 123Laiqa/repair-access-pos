@@ -16,6 +16,18 @@
 </td>@endforeach</tr>
 @endforeach
 </tbody></table></div>
+@if(isset($collectionWindows))
+<h2>Collection time windows</h2>
+<p class="muted">Choose the time preferences customers can request for collection. All times are UK local. Windows must not overlap and are limited to real branch opening hours and booking capacity. Leave all three fields empty to remove a row. An exact pickup time is not promised.</p>
+@error('collection_windows')<p role="alert">{{ $message }}</p>@enderror
+<div class="table-wrap"><table><thead><tr><th>Window name</th><th>Start</th><th>End</th></tr></thead><tbody>
+@foreach(array_pad($collectionWindows,12,[]) as $i=>$w)
+<tr><td><input type="hidden" name="collection_windows[{{ $i }}][id]" value="{{ $w['id'] ?? '' }}"><input type="text" maxlength="60" aria-label="Window {{ $i+1 }} name" name="collection_windows[{{ $i }}][label]" value="{{ $w['label'] ?? '' }}"></td>
+<td><input type="time" aria-label="Window {{ $i+1 }} start" name="collection_windows[{{ $i }}][start]" value="{{ $w['start'] ?? '' }}"></td>
+<td><input type="time" aria-label="Window {{ $i+1 }} end" name="collection_windows[{{ $i }}][end]" value="{{ $w['end'] ?? '' }}"></td></tr>
+@endforeach
+</tbody></table></div>
+@endif
 <h2>Named charges</h2>
 <div class="table-wrap"><table><thead><tr><th>Charge</th><th>Label shown to customers</th><th>Price (£)</th><th>Active</th></tr></thead><tbody>
 @foreach($charges as $c)

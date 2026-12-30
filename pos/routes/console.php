@@ -489,3 +489,60 @@ if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminat
 // Part views: the list of parts on the shop's own parts website, so a view is counted without waiting for that website's server.
 \Illuminate\Support\Facades\Artisan::command('ra:part-views-list', fn () => $this->info(app(\App\Services\Spt\RaSptPartViews::class)->refresh().' parts.'))->purpose('Fetches the parts website\'s list for counting views');
 if (config('ra_spt.part_views')) \Illuminate\Support\Facades\Schedule::command('ra:part-views-list')->everyThirtyMinutes()->withoutOverlapping(10);
+
+// Reconcile only already-created collection payment holds for the configured pilot.
+Artisan::command('ra:collection-payment-reconcile', function () {
+    $summary=app(\App\Services\RaCollectionOnlinePay::class)->reconcileExpired();
+    $this->line(json_encode($summary));
+})->purpose('Reconcile expired collection checkout holds without initiating payment');
+if (config('ra_postcode.collection_payment_shop')) \Illuminate\Support\Facades\Schedule::command('ra:collection-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(10);
+
+// Read existing session IDs only. The recovery switch is independent of new exchange intake.
+Artisan::command('ra:exchange-payment-reconcile', function () {
+    $stats = app(\App\Services\RaExchangeCheckout::class)->sweep();
+    $this->line(json_encode($stats, JSON_THROW_ON_ERROR));
+    return $stats['errors'] ? 1 : 0;
+})->purpose('Verify PhoneLabs exchange balances without initiating payment or payout');
+if (config('ra_exchange.reconcile') === true) {
+    \Illuminate\Support\Facades\Schedule::command('ra:exchange-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(15);
+}
+
+Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
+    $flag = match ($this->argument('key')) {
+        'RA_PHONELABS_EXCHANGE_ENABLED' => 'enabled',
+        'RA_PHONELABS_EXCHANGE_RECONCILE' => 'reconcile',
+        default => null,
+    };
+    $value = $this->argument('value');
+    $pin = $this->argument('pin');
+    if (!$flag || !in_array($value, ['true','false'], true)) return 1;
+    if ($pin === 'applied') {
+        return config("ra_exchange.$flag") === ($value === 'true')
+            && !(config('ra_exchange.enabled') && !config('ra_exchange.reconcile')) ? 0 : 1;
+    }
+    try {
+        $host = 'testweb.phonelabs.co.uk';
+        if ($value !== 'true' || \App\Services\RaPilotExchange::HOST !== $host
+            || \App\Services\RaPilotExchange::mode() !== 'live'
+            || \App\Services\RaExchangeCheckout::accountPin() !== $pin
+            || (\App\Services\RaCollectionRollout::pairs()[$host] ?? null) !== 3
+            || !\App\Services\RaLocalPostcodeLookup::enabledFor(3)
+            || !config('ra_stripe.checkout_enabled') || !config('ra_financial.actions_enabled')
+            || !\App\Services\Phones\Accounts::on(3)
+            || ($flag === 'enabled' && config('ra_exchange.reconcile') !== true)) return 1;
+        $site = \Illuminate\Support\Facades\DB::table('ra_frontend_sites')->where('host',$host)->sole();
+        $domain = \Illuminate\Support\Facades\DB::table('ra_storefront_domains')->where('domain',$host)->sole();
+        if ((int)$site->ra_shop_id !== 3 || (int)$domain->ra_shop_id !== 3
+            || $site->status !== 'active' || !$site->storefront_enabled || $site->preview_only
+            || trim(\Illuminate\Support\Facades\Crypt::decryptString($site->secret)) === ''
+            || !\Illuminate\Support\Facades\DB::table('ra_shops')->where('id',3)->where('status','approved')->exists()
+            || !\Illuminate\Support\Facades\DB::table('ra_branches')->where('ra_shop_id',3)
+                ->where('id',$site->default_branch_id)->where('is_active',true)->exists()) return 1;
+        $stripe = app(\App\Services\RaStripePaymentService::class);
+        return ($stripe->localReadiness(3,'live')['available'] ?? false)
+            && $stripe->clientForShop(3,'live')->accounts->retrieve()->id === $pin ? 0 : 1;
+    } catch (\Throwable) {
+        return 1;
+    }
+})->purpose('Check PhoneLabs exchange release prerequisites without creating a payment');
+

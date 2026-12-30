@@ -62,6 +62,7 @@ class RaStorefrontOnlinePay
             $row = $this->row($shop, $ref);
             if (!$row || $row->status !== 'pending' || (int) $row->total_pence < 30) return null;
             $op = self::details($row)['online_payment'] ?? null;
+            if (isset(self::details($row)['retail_payment'])) return null;
             if (($op['status'] ?? null) === 'paid') return null;
             $client = $this->stripe->clientForShop($shop, $this->mode());
             if (!empty($op['session_id']) && ($op['mode'] ?? null) === $this->mode()) {
@@ -129,6 +130,7 @@ class RaStorefrontOnlinePay
             ->where('details', 'like', '%'.$sessionId.'%')->first();
         if (!$row || (self::details($row)['online_payment']['session_id'] ?? null) !== $sessionId) return 'unknown';
         $op = self::details($row)['online_payment'];
+        if (!empty($op['pilot'])) return app(RaCollectionOnlinePay::class)->confirm($shop,$sessionId,$row->reference);
         if (($op['status'] ?? null) === 'paid') return 'paid';
         $mode = (string) ($op['mode'] ?? '');
         try {

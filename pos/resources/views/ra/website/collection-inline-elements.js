@@ -1,0 +1,136 @@
+/* Signed PhoneLabs Stripe Elements: provider iframe, no raw card fields, no client secret storage.
+   Loaded into the approved native collection runtime only. */
+function raUsesElements(type){
+ return type==='buy'?SHOP.repairWays?.retailPayment?.online===true:SHOP.repairWays?.inlineRepair===true;
+}
+function raAmountTabs(total){
+ const deposit=raCollectionDue('deposit',total);
+ const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';
+ const due=raCollectionDue(S.collectionPaymentChoice,total);
+ return '<div class="card stack"><h2>Payment amount</h2><div role="group" aria-label="Payment amount" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+tab('deposit','10% deposit',deposit)+tab('full','Pay in full',total)+'</div>'+
+ (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>'+
+ (due&&raKlarnaAvailable('repair')?raOnlineChoice('online'):'');
+}
+function raKlarnaAvailable(type){
+ if(SHOP.repairWays?.hostedKlarna?.[type]!==true||SHOP.repairWays.paymentMode!=='live')return false;
+ const due=type==='buy'?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
+ return Number.isSafeInteger(due)&&due>=100&&due<=800000;
+}
+function raOnlineChoice(selected,type='repair'){
+ if(raKlarnaAvailable(type)){
+  const klarna=S.hostedKlarna===type;
+  return raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',selected==='online'&&!klarna,'ra-online','online')+
+   raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&klarna,'ra-klarna',type,'',raPaymentBadge('klarna'));
+ }
+ return raPaymentChoice('Pay online','Card or other available methods through Stripe','card',selected==='online','ra-online','online');
+}
+function raRetailReady(){
+ const f=SHOP.repairWays?.retailPayment;
+ return !!f&&(S.retailPayment==='online'&&f.online&&Math.round(cartTotal()*100)>=30||S.retailPayment==='pay_at_store'&&f.payAtStore&&S.fulfilment==='Click & collect');
+}
+payForOrder=function(){
+ const f=SHOP.repairWays?.retailPayment;
+ const store=f?.payAtStore&&S.fulfilment==='Click & collect', online=f?.online&&Math.round(cartTotal()*100)>=30;
+ return '<div class="card stack"><h2>Payment method</h2>'+
+ (store?raPaymentChoice('Pay at Store','Pay when you collect your order.','store',S.retailPayment==='pay_at_store','ra-retail-store','pay_at_store'):'')+
+ (online?raOnlineChoice(S.retailPayment,'buy'):'')+(!store&&!online?'<p role="alert">No payment method available. Please contact the shop.</p>':'')+'</div>';
+};
+const raPaymentAction=action;
+action=function(a,v,el){
+ if(a==='ra-klarna'){
+  if(!raKlarnaAvailable(v))return;
+  S.hostedKlarna=v;S.terms=false;
+  if(v==='buy')S.retailPayment='online';
+  else if(!raCollectionActive()){S.repairPaymentChoice='online';S.repairPaymentMethod=''}
+  return rerender();
+ }
+ if(['ra-online','ra-collection-payment','ra-retail-store','ra-repair-deferred-payment'].includes(a)){
+  S.hostedKlarna='';S.terms=false;
+  if(a==='ra-online'&&raCollectionActive())return rerender();
+ }
+ if((a==='ra-retail-store'||a==='ra-online')&&S.view==='checkout'){
+  S.retailPayment=a==='ra-online'?'online':'pay_at_store';S.terms=false;return rerender();
+ }
+ return raPaymentAction(a,v,el);
+};
+async function raInlineElementsMount(p,type,total){
+ const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
+ const mode=SHOP.repairWays?.paymentMode;
+ if(!p||!['test','live'].includes(mode)||p.mode!==mode||
+   (mode==='live'&&location.origin!=='https://testweb.phonelabs.co.uk')||
+   !new RegExp('^pk_'+mode+'_[A-Za-z0-9_]+$').test(p.publishableKey)||!new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(p.sessionId)||
+   typeof p.clientSecret!=='string'||!p.clientSecret.startsWith(p.sessionId+'_secret_')||!(retail?/^ORD-[A-F0-9]{12}$/:/^REP-[A-F0-9]{12}$/).test(p.ref)||
+   !Number.isSafeInteger(p.duePence)||p.duePence!==expected||!raUsesElements(type)||Number(total)!==(retail?expected:raCollectionTotalPence()))
+  throw Error('Secure card details could not be opened. Retry with exactly the same details.');
+ const submit=document.querySelector(retail?'[data-action="submitbuy"]':'[data-action="submitrepair"]');
+ if(!submit||!submit.parentNode)throw Error('Secure payment is unavailable here. Retry with the same details.');
+ if(document.querySelector('#ra-inline-payment'))return;
+ const panel=document.createElement('section');panel.id='ra-inline-payment';panel.className='card stack';
+ panel.setAttribute('aria-label','Secure Stripe payment');
+ const title=document.createElement('h2');title.textContent='Choose your payment method';
+ const note=document.createElement('p');note.textContent='Enter card details securely below or use an available payment method. Your payment is not confirmed yet.';
+ const amount=document.createElement('b');amount.textContent='Checking payment amount…';
+ const payment=document.createElement('div');payment.id='ra-stripe-payment-element';
+ const status=document.createElement('p');status.setAttribute('role','alert');status.textContent='';
+ const button=document.createElement('button');button.type='button';button.className='btn full';button.disabled=true;button.textContent='Pay securely';
+ const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';retry.hidden=true;retry.textContent='Retry secure payment';
+ panel.append(title,note,amount,payment,button,status,retry);
+ submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
+ let paymentElement=null,confirming=false,observer=null;
+ // Once the server has reserved stock or a time, keep the amount and tender fixed.
+ const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
+ choices.forEach(el=>el.disabled=true);
+ const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
+ function retrySame(){
+  observer?.disconnect();try{paymentElement?.destroy();}catch{}
+  panel.remove();submit.hidden=false;submit.disabled=false; // same idempotency key on next click
+ }
+ retry.addEventListener('click',retrySame);
+ try{
+  const stripe=window.Stripe(p.publishableKey);
+  if(typeof stripe.initCheckoutElementsSdk!=='function')throw Error();
+  const checkout=stripe.initCheckoutElementsSdk({clientSecret:p.clientSecret,elementsOptions:{appearance:{theme:'stripe',variables:{borderRadius:'8px'}}}});
+  // Keep secrets only in the SDK's in-memory instance; no console, history or local/session storage.
+  const loaded=await checkout.loadActions();if(loaded.type!=='success')throw Error();
+  const actions=loaded.actions;
+  function valid(session){
+   const total=session?.total?.total;
+   const same=session?.id===p.sessionId&&session.livemode===(mode==='live')&&session.status?.type==='open'&&String(session?.currency||'').toLowerCase()==='gbp'&&total?.minorUnitsAmount===p.duePence;
+   if(!same){amount.textContent='Payment total could not be verified.';button.disabled=true;return false;}
+   // Stripe requires us to display the SDK-provided current total for Checkout confirmation.
+   amount.textContent='Pay today: '+String(total.amount);
+   button.disabled=confirming||!retry.hidden||!session.canConfirm;
+   return true;
+  }
+  if(!panel.isConnected||!valid(actions.getSession()))throw Error();
+  checkout.on('change',valid);
+  paymentElement=checkout.createPaymentElement({
+   layout:{type:'accordion',defaultCollapsed:true,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
+   paymentMethodOrder:['card','apple_pay','google_pay','klarna'],
+   wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
+  });
+  paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});
+  paymentElement.mount(payment);
+  async function confirm(){
+   if(confirming||!retry.hidden||!panel.isConnected||!valid(actions.getSession()))return;
+   if(!actions.getSession().canConfirm)return;
+   confirming=true;button.disabled=true;status.textContent='Confirming securely with Stripe…';
+   try{
+    const result=await actions.confirm();
+    if(result?.type==='success'){location.assign(back);return;}
+    // Stripe may handle a redirect or error. Never confirm a booking locally.
+    status.textContent='Payment has not been confirmed. Check your details and try again.';
+   }catch{status.textContent='Payment status is not confirmed. Retry this same payment, or contact the shop.';}
+   finally{confirming=false;valid(actions.getSession());}
+  }
+  button.addEventListener('click',()=>void confirm());
+  // Re-render/edit/back must tear down the old iframe, never make a new provider session for the same request.
+  observer=new MutationObserver(()=>{if(!panel.isConnected){observer.disconnect();try{paymentElement?.destroy();}catch{}}});
+  observer.observe(document.body,{childList:true,subtree:true});
+  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+ }catch{
+  try{paymentElement?.destroy();}catch{}
+  button.disabled=true;retry.hidden=false;
+  status.textContent='The secure payment form could not load. No payment is confirmed. Retry the same payment; do not make a new booking.';
+ }
+}

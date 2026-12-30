@@ -17,11 +17,12 @@ final class RaBookingCopies
     public function __construct(private RaWebsiteSettings $settings) {}
 
     /** @param array<string,string> $lines label => value shown in the copy */
-    public function send(int $shopId, ?int $branchId, string $source, int $sourceId, string $reference, string $kind, ?string $customerEmail, array $lines): int
+    public function send(int $shopId, ?int $branchId, string $source, int $sourceId, string $reference, string $kind, ?string $customerEmail, array $lines, bool $singleRecipient=false): int
     {
         if (!config('ra_website.booking_copies_enabled') || !Schema::hasTable('ra_booking_copy_deliveries')) return 0;
         $recipients = $this->settings->recipientsFor($shopId, $branchId, $customerEmail);
         if (!$recipients) return 0;
+        if ($singleRecipient) $recipients=array_slice($recipients,0,1);
         $shopName = (string) DB::table('ra_shops')->where('id', $shopId)->value('name');
         $branchName = $branchId ? (string) DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->value('name') : '';
         $subject = trim("New {$kind} booking {$reference}".($branchName !== '' ? " · {$branchName}" : ''));

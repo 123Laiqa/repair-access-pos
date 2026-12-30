@@ -274,6 +274,17 @@ final class RaWebsiteHome
             || DB::table('ra_distance_bands')->where('ra_shop_id', $shop)->where('booking_type', $type)->exists();
 
         $out = ['store' => $base('in_store')];
+        $paymentOptions=app(RaCollectionOnlinePay::class)->normalOptions($shop);
+        if ($paymentOptions!==null) {
+            $out['paymentMode']=config('ra_stripe.mode');
+            $out['paymentOptions']=$paymentOptions;
+            $out['retailPayment']=app(RaCollectionOnlinePay::class)->retailOptions($shop);
+            $checkout=app(RaInlineRepairCheckout::class);
+            $out['inlineRepair']=$checkout->canOffer($shop);
+            foreach (['repair','buy'] as $workflow) {
+                if ($checkout->canOfferKlarna($shop,$workflow)) $out['hostedKlarna'][$workflow]=true;
+            }
+        }
         $postal = $base('postal');
         $postal['standard'] = ['enabled' => $postal['enabled']] + $fee('postal') + ($postal['publicEta'] ?? null ? ['eta' => $postal['publicEta']] : []);
         $postal['instant'] = ['enabled' => false]; // no courier provider approved
@@ -283,6 +294,12 @@ final class RaWebsiteHome
             // Area charges depend on the address: the customer amount comes from the repair_quote action.
             if ($o['feePayer'] === 'customer' && $areaPriced($type)) $o['feeVaries'] = true;
             $o['coverage'] = ['areas' => $this->publicCoverage($shop, $type)];
+            if ($key === 'collectReturn' && RaCollectionOnlinePay::required($shop)) {
+                $o['paymentRequired'] = true;
+                $o['onlinePaymentAvailable'] = app(RaCollectionOnlinePay::class)->available($shop);
+                if ($paymentOptions!==null) $o['paymentMethods']=$o['onlinePaymentAvailable']?app(RaCollectionOnlinePay::class)->preferredMethods($shop):[];
+                if (app(RaInlineRepairCheckout::class)->canOffer($shop)) $o['inlineElements'] = true;
+            }
             $out[$key] = $o;
         }
         return $out;

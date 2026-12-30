@@ -76,8 +76,18 @@ final class RaDedicatedStorefrontController extends Controller
             ?? file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
         abort_if($template === false, 503);
         $template = \App\Services\RaLocalBookingPage::apply($template, $shop);
+        $template = \App\Services\RaPilotExchange::page($template, $shop);
         $nonce = base64_encode(random_bytes(24));
         $html = self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token());
+        $stripeScripts = '';
+        if (str_contains($html,'function raInlineElementsMount(') && (app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop) || app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop,'buy'))) {
+            $tag = '<script nonce="'.$nonce.'" src="'.\App\Services\RaInlineRepairCheckout::SDK.'"></script>';
+            $at = stripos($html,'</head>');
+            if ($at !== false) {
+                $html = substr_replace($html,$tag,$at,0);
+                $stripeScripts = ' https://js.stripe.com https://*.js.stripe.com';
+            }
+        }
         if (\App\Services\RaLiveChat::liveFor($shop)) {
             // Website live chat: one script from this domain, only when the switch and the shop's own setting are both on.
             $tag = '<script nonce="'.$nonce.'" src="/storefront/account/chat/widget.js" defer></script>';
@@ -92,11 +102,12 @@ final class RaDedicatedStorefrontController extends Controller
             $at = strripos($html, '</body>');
             $html = $at === false ? $html.$tag : substr_replace($html, $tag, $at, 0);
         }
+        $html = \App\Services\RaQuickModels::page($html, $shop, $nonce);
         return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')
           ->header('Referrer-Policy','strict-origin-when-cross-origin')
-          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'{$stripeScripts}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
     }
 
     /** Everything a storefront theme receives about the shop. Needs the storefront tenant to be bound. */
@@ -169,7 +180,12 @@ final class RaDedicatedStorefrontController extends Controller
         $known = $branch > 0 && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $from) === 1
             && \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('id', $branch)->where('is_active', 1)->whereNull('deleted_at'))->exists();
         if (!$known) return response()->json(['error' => 'Choose a branch and date.'], 422);
-        return response()->json(app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop, $branch, $from))->header('Cache-Control', 'private, no-store');
+        $times=app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop,$branch,$from);
+        if (\App\Services\RaCollectionWindows::enabled($shop)) {
+            $main=app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? StorefrontTenant::branch();
+            if ((int)$main === $branch) $times['collection_windows']=app(\App\Services\RaCollectionWindows::class)->publicDays($shop,$branch,$from);
+        }
+        return response()->json($times)->header('Cache-Control','private, no-store');
     }
 
     /** Same-origin postcode check for the storefront address form (postcodes.io via the server). */
@@ -197,10 +213,22 @@ final class RaDedicatedStorefrontController extends Controller
         $this->customer($request);
         $ref = strtoupper(trim((string) $request->query('ref', '')));
         $session = (string) $request->query('session_id', '');
-        abort_unless(preg_match('/^ORD-[A-F0-9]{12}$/D', $ref) === 1, 404);
+        abort_unless(preg_match('/^(ORD|REP)-[A-F0-9]{12}$/D', $ref) === 1, 404);
         $shop = StorefrontTenant::shop();
-        $row = StorefrontRequests::table()->where('ra_shop_id', $shop)->where('reference', $ref)->where('kind', 'buy')->first();
+        $row = StorefrontRequests::table()->where('ra_shop_id', $shop)->where('reference', $ref)->whereIn('kind', ['buy','repair'])->first();
         abort_unless($row, 404);
+        if ($row->kind === 'repair' || \App\Services\RaCollectionOnlinePay::owns($row)) {
+            abort_unless(\App\Services\RaCollectionOnlinePay::owns($row), 404);
+            $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
+            abort_unless(($d['host']??'')===\App\Support\StorefrontTenant::domain(),404);
+            $state=$session!=='' ? app(\App\Services\RaCollectionOnlinePay::class)->confirm($shop,$session,$ref) : 'pending';
+            $row=StorefrontRequests::table()->where('id',$row->id)->first();
+            $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
+            if (in_array($d['status'],['paid','expired'],true)) $state=$d['status'];
+            if ($row->kind==='buy') return response()->view('ra.website.online-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode']])
+                ->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+            return response()->view('ra.website.collection-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode'],'paid'=>(int)($d['paid_pence']??0),'total'=>(int)$row->total_pence,'collection'=>($d['method']??'collect')==='collect','method'=>$d['method']??'collect'])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+        }
         $state = 'cancelled';
         if ($session !== '') $state = app(\App\Services\RaStorefrontOnlinePay::class)->confirm($shop, $session);
         if (\App\Services\RaStorefrontOnlinePay::paidOnline(StorefrontRequests::table()->where('id', $row->id)->first())) $state = 'paid';
@@ -238,7 +266,25 @@ final class RaDedicatedStorefrontController extends Controller
             try {
                 return response()->json(StorefrontRequests::repairQuote($data));
             } catch (ValidationException $e) {
-                return response()->json(['available'=>false,'error'=>collect($e->errors())->flatten()->first()],422);
+                $reason=collect($e->errors())->flatten()->first();
+                // A coverage refusal is a successful read-only quote check, not a failed booking write.
+                // Only the corrected signed local testweb collection UI consumes this typed result.
+                // Avoid intermediaries replacing a 422 body; other callers keep their original contract.
+                if (($data['method']??null)==='collect'
+                    && \App\Services\RaLocalPostcodeLookup::enabledFor(StorefrontTenant::shop())
+                    && \App\Services\RaCollectionRollout::eligible(StorefrontTenant::shop())) {
+                    $code=match($reason) {
+                        'Sorry, this address is outside our service area.'=>'outside_service_area',
+                        'We could not verify your postcode. Please contact the shop to confirm coverage.'=>'postcode_unverified',
+                        'Please contact the shop to confirm coverage and the service fee.',
+                        'Please contact the shop to confirm the service fee.',
+                        'We could not check your postcode just now. Please try again in a moment or call the shop.'=>'coverage_unavailable',
+                        default=>null,
+                    };
+                    if ($code!==null) return response()->json(['available'=>false,'reason_code'=>$code,'reason'=>$reason,'error'=>$reason])
+                        ->header('Cache-Control','private, no-store');
+                }
+                return response()->json(['available'=>false,'error'=>$reason],422);
             }
         }
         // Owner, 18 Dec 2026: quote requests, "Can't find my device" and contact messages go to the shop's pos@ mailbox.
@@ -268,6 +314,12 @@ final class RaDedicatedStorefrontController extends Controller
             return response()->json(['status'=>$status, 'ref'=>$row->reference]);
         }
         try {
+            if (in_array($data['action'] ?? null,['exchange_pay','exchange_status'],true)) {
+                return response()->json(app(\App\Services\RaExchangeCheckout::class)->customer($data))->header('Cache-Control','private, no-store');
+            }
+            if (($data['type'] ?? null) === 'exchange') {
+                return response()->json(\App\Services\RaPilotExchange::submit($data))->header('Cache-Control', 'private, no-store');
+            }
             // Accessories theme trade-only mode: the website shows no retail prices, so it takes no retail orders either.
             if (($data['type'] ?? null) === 'buy') \App\Services\RaAccessoriesTheme::assertRetailOrdersOpen(StorefrontTenant::shop(), $request->getHost());
             $result = StorefrontRequests::submit($data);
@@ -276,6 +328,22 @@ final class RaDedicatedStorefrontController extends Controller
             if (($result['type'] ?? null) === 'buy' && ($result['status'] ?? null) === 'pending') {
                 $url = app(\App\Services\RaStorefrontOnlinePay::class)->start(StorefrontTenant::shop(), (string) $result['ref']);
                 if ($url) $result['payUrl'] = $url;
+            }
+            if (in_array($result['type']??null,['repair','buy'],true)) {
+                $row=StorefrontRequests::table()->where('ra_shop_id',StorefrontTenant::shop())->where('reference',$result['ref'])->first();
+                if ($row && \App\Services\RaCollectionOnlinePay::owns($row)) {
+                    $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
+                    if ($d['status']==='paid') return response()->json($result+['paid'=>true]);
+                    $inline=app(\App\Services\RaInlineRepairCheckout::class)->attempt(StorefrontTenant::shop(),(string)$result['ref'],($data['inline_elements']??false)===true);
+                    if (in_array($inline['kind'],['fallback','klarna'],true)) return response()->json($result+['payUrl'=>$inline['url'],'paymentRequired'=>true])
+                        ->header('Cache-Control','private, no-store');
+                    if ($inline['kind']==='elements') return response()->json($result+['payElements'=>$inline['payment'],'paymentRequired'=>true])
+                        ->header('Cache-Control','private, no-store');
+                    if ($inline['kind']!=='hosted' || $row->kind==='buy') return response()->json(['error'=>'Secure payment is not confirmed. Retry with the same details or contact the shop.'],503);
+                    $url=app(\App\Services\RaCollectionOnlinePay::class)->start(StorefrontTenant::shop(),(string)$result['ref']);
+                    if (!$url) return response()->json(['error'=>($result['method']??null)==='collect'?'Online payment could not be opened. No collection is confirmed. Retry with the same details or contact the shop.':'Online payment could not be opened. No repair is confirmed. Retry with the same details or contact the shop.'],503);
+                    return response()->json($result+['payUrl'=>$url,'paymentRequired'=>true]);
+                }
             }
             return response()->json($result);
         } catch (ValidationException $e) {

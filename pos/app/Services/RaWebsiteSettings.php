@@ -462,6 +462,21 @@ class RaWebsiteSettings
         return $slot;
     }
 
+    /** Reserve one real available capacity unit in the chosen collection window; the customer never receives a precise appointment promise. */
+    public function claimCollectionWindow(int $shopId, int $branchId, string $date, string $window): Carbon
+    {
+        $b = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->whereNull('deleted_at')->lockForUpdate()->first();
+        if (!$b || !$b->is_active || !$b->hours_structured) throw ValidationException::withMessages(['visit' => 'Collection time is unavailable.']);
+        $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $date, new \DateTimeZone('Europe/London'));
+        if (!$day || $day->format('Y-m-d') !== $date) throw ValidationException::withMessages(['visit' => 'Choose a valid collection date.']);
+        foreach ($this->slots($shopId, $branchId, $date) as $slot) {
+            $hour = (int) substr($slot['time'], 0, 2);
+            $group = $hour < 12 ? 'morning' : ($hour < 17 ? 'afternoon' : 'evening');
+            if ($slot['available'] && $group === $window) return $this->claimVisit($shopId, $branchId, $date.' '.$slot['time']);
+        }
+        throw ValidationException::withMessages(['visit' => 'That collection time window is no longer available. Choose another.']);
+    }
+
     /** The shop's own terms and privacy pages for the website checkout; null for one that has not been added. */
     public static function policies(int $shopId): array
     {
