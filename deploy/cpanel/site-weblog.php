@@ -13,7 +13,10 @@ foreach (['error', 'suexec'] as $log) try {
     foreach (array_slice($r, 0, 40) as $x) echo ' '.(isset($x['date']) ? gmdate('d H:i:s', (int) $x['date']).' ' : '').mb_substr($hide((string) ($x['entry'] ?? json_encode($x))), 0, 300)."\n";
 } catch (Throwable $e) { echo "== site errors ($log) not read: ".$why($e); }
 $api2 = new ReflectionMethod($cp, 'api2');
-foreach ([['Stats', 'lastvisitors'], ['LastVisitors', 'lastvisitors']] as [$mod, $fn]) try { $r = $api2->invoke($cp, $u, $mod, $fn, ['domain' => $site, 'ssl' => 1]); echo "== $mod::$fn ".count($r)." rows\n"; foreach (array_slice($r, 0, 5) as $x) echo ' '.mb_substr($hide(json_encode($x)), 0, 300)."\n"; } catch (Throwable $e) { echo "== $mod::$fn not read: ".$why($e); }
+foreach ([['ssl' => 'on'], ['is_ssl' => 1], ['ssl' => 1, 'maxlines' => 5000], [], ['log' => 'ssl']] as $o) try {
+    $r = $api2->invoke($cp, $u, 'Stats', 'lastvisitors', ['domain' => $site] + $o); $ts = array_column($r, 'timestamp'); echo '== last visitors '.json_encode($o).' '.count($r).' rows'.($ts ? ' '.gmdate('d H:i', (int) min($ts)).' to '.gmdate('d H:i', (int) max($ts)) : '')."\n";
+    foreach ($r as $x) if (($w = (int) ($x['timestamp'] ?? 0)) >= $t($from) && $w <= $t($to)) echo '  '.gmdate('H:i:s', $w).' '.mb_substr($hide((string) ($x['path'] ?? '')), 0, 70)." {$x['code']} {$x['size']}\n";
+} catch (Throwable $e) { echo "== last visitors not read: ".$why($e); }
 // What reached the POS from every shop website through its forwarding file (the POS's own web log, on our side).
 $by = []; $h = @fopen('/home/phonelabs/access-logs/pos-origin.phonelabsburnley.co.uk-ssl_log', 'r'); while ($h && ($l = fgets($h)) !== false)
     if (preg_match('/^(\S+) .*?\[(\d\d)\/(\w{3})\/(\d{4}):(\d\d:\d\d:\d\d) ([+-]\d{4})\] "(\w+) ([^ ?"]*)[^"]*" (\d{3}) (\S+) "[^"]*" "([^"]*)"/', $l, $m) && ($w = strtotime("$m[2] $m[3] $m[4] $m[5] $m[6]")) >= $t($from) && $w <= $t($to) && !(preg_match('/curl/i', $m[11]) || ($m[9] < 400 && preg_match('/\.(css|js|png|jpe?g|webp|svg|woff2?|ico)$/', $m[8]))))
