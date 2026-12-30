@@ -1074,6 +1074,11 @@ onlinepaypausecheck|onlinepaypause)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
   ;;
 
+aftertestweb)
+  # Read-only check of the shops' test websites after a release.
+  "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 12:38:00" 2>&1 | tail -40
+  ;;
+
 publicsitelook)
   # Read-only: is our own domain ready for the public website, and what is there now.
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
