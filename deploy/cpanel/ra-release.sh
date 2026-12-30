@@ -112,7 +112,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
+declare -A SWITCH_ALLOW=([RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_PHONELABS_EXCHANGE_ENABLED]='true|false' [RA_PHONELABS_EXCHANGE_RECONCILE]='true|false'
   [RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT]='acct_[A-Za-z0-9]+|off'
@@ -1002,6 +1002,63 @@ crmaskaicheck)
   "$PHP" "$SMOKE" "$H/soft-access-crm" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/"
   echo "caches: $(caches "$H/soft-access-crm")"
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
+  ;;
+
+wrongnamecheck)
+  # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
+  "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
+  ;;
+
+adslook)
+  # Read-only: Google Ads set-up in the CRM and the POS, yes/no and counts.
+  "$PHP" "$ROOT/crm/ads-setup/look.php" crm "$H/soft-access-crm"; "$PHP" "$ROOT/crm/ads-setup/look.php" pos "$H/repair-access"
+  ;;
+
+crmstaffpagecheck|crmstaffpage)
+  # One staff member's page: permissions, login reset, second sign-in address, work mailbox. Asks the POS for mailboxes (RA_STAFF_MAILBOXES there). Backs up code and database first; goes back by itself if a check fails.
+  C=$H/soft-access-crm; A=$ROOT/crm/staff-page; B=$H/backups/crm-staff-page-$TS; M=database/migrations/2026_12_30_110000_create_user_sign_in_emails.php
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmstaffpagecheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" app/Http/Controllers routes resources/views/admin); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were (the new table stays, unused)"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "STAFFPAGE=works" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/admin/users" "crm.phonelabsburnley.co.uk|/forgot-password" || undo "smoke failed"
+  "$PHP" "$A/add-email.php" "$C" 1 naqi@repairagent.uk
+  echo "CRMSTAFFPAGE=ok"
+  ;;
+
+crmcontactscheck|crmcontacts)
+  # Contact roles, payment order and shared people on the client page. Backs up code and database first; goes back by itself if a check fails.
+  C=$H/soft-access-crm; A=$ROOT/crm/contacts; B=$H/backups/crm-contacts-$TS; M=database/migrations/2026_12_30_100000_add_contact_roles.php
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmcontactscheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" app/Models/Contact.php app/Models/Client.php app/Http/Controllers/ClientController.php routes resources/views/clients); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were (new columns stay, unused)"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "CONTACTS=works" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/clients" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
+  echo "CRMCONTACTS=ok"
+  ;;
+
+crmcontactslook|crmcontactsload)
+  # The shops' own phone, email and website, and each person's role, from two private files.
+  C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"
+  "$PHP" "$ROOT/crm/contacts/people-load.php" "$C" "$CTL/crm-clients.json" "$CTL/crm-people.json" "$([ "$ACTION" = crmcontactsload ] && echo apply)"
   ;;
 
 crmclientsverify)

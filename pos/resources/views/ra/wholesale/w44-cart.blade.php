@@ -10,7 +10,7 @@
  @if($errors->any())<div class="card" role="alert" style="background:#fff1f2;color:#991b1b;margin:14px 0">{{ $errors->first() }}</div>@endif
  <section class="card" style="margin:16px 0">
   <h2 style="font-size:19px">Add an approved listing</h2>
-  <form method="POST" action="{{ route('ra.wholesale.cart.add') }}" style="display:grid;grid-template-columns:minmax(240px,1fr) minmax(130px,170px) auto;gap:12px;align-items:end">@csrf
+  <form method="POST" action="{{ route('ra.wholesale.cart.add') }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;align-items:end">@csrf
     <label>Product <select name="product_id" required style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px">
      <option value="">Select an approved supplier listing</option>
      @foreach($products as $p)<option value="{{ $p->id }}">{{ $p->supplier_name }} — {{ $p->name }} ({{ $p->sku }}) · £{{ number_format((float)$p->unit_price,2) }} · MOQ {{ $p->min_order_quantity }} · Reported {{ $p->available_quantity }}</option>@endforeach

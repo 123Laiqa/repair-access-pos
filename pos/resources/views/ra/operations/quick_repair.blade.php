@@ -379,6 +379,10 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
                         <div><span>Customer</span><strong id="review-customer">—</strong><button type="button" data-step-to="2">Edit details</button></div>
                     </div>
                     <div><div class="rb-price-label">Repair prices</div><div id="repair-prices" class="rb-price-lines"></div></div>
+                    @if($bookingPreferences['show_imei'])
+                    <div class="rb-field"><label for="imei">IMEI or serial number <span>(optional)</span></label><input data-camera-scan id="imei" name="imei_serial" maxlength="120" autocomplete="off" value="{{ old('imei_serial') }}" placeholder="Scan it or type it" aria-describedby="imei-why">
+                    <p id="imei-why" class="rb-step-description" style="margin-top:5px">Dial *#06# on the phone to see it. It keeps this repair in the phone's history, so you can find it again later.</p></div>
+                    @endif
                     <div class="rb-confirm-options">
                         <div class="rb-field"><div class="rb-method-label"><label for="repair-mode">Repair method</label>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.repair.settings') }}">Manage methods</a>@endif</div><select id="repair-mode" name="fulfilment_mode" required></select><p id="method-error" class="rb-method-error" hidden>No repair method is enabled for this branch. Choose another branch or ask a manager.</p></div>
                         @if(\App\Services\RaCustomerRecords::counterOptInEnabled())
@@ -404,6 +408,7 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
                 </div>
             </aside>
         </div>
+        @if($bookingPreferences['show_imei'])@include('ra.operations._imei_nudge')@endif
         <footer class="rb-footer">
             <div class="rb-footer-total"><span id="footer-total-label">Estimated total</span><strong id="footer-total">£0.00</strong></div>
             @if($simpler)<p id="next-why" class="rb-next-why" role="status"></p>@endif<div class="rb-footer-actions">
