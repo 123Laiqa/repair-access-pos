@@ -1034,6 +1034,7 @@ crmeyecheck|crmeye)
   "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
   recache "$C" "$BEFORE"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/forgot-password" || undo "smoke failed"
+  [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://crm.phonelabsburnley.co.uk/js/ra-eye.js)" = 200 ] || undo "the script can't be read"
   echo "backup: $B"; echo "CRMEYE=ok"
   ;;
 
@@ -1054,6 +1055,7 @@ crmphonecheck|crmphone)
   recache "$C" "$BEFORE"
   "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "PHONESCREENS=works" || undo "page check failed"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/work" "crm.phonelabsburnley.co.uk|/css/phone.css" || undo "smoke failed"
+  for u in css/phone.css fonts/inter.woff2; do [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://crm.phonelabsburnley.co.uk/$u")" = 200 ] || undo "$u can't be read"; done
   echo "CRMPHONE=ok"
   ;;
 

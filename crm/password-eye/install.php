@@ -14,5 +14,6 @@ foreach (['resources/views/layout.blade.php', 'resources/views/auth/guest.blade.
 echo 'files to edit: '.(implode(', ', array_keys($write)) ?: 'none')."\n";
 if (($argv[2] ?? '') === '--check') { echo "CHECK=ok\n"; exit; }
 @mkdir("$crm/public/js", 0755, true); if (!copy($js, "$crm/public/js/ra-eye.js")) $fail('js');
+chmod("$crm/public/js", 0755); chmod("$crm/public/js/ra-eye.js", 0644); // the web server must be able to read them
 foreach ($write as $f => $s) if (file_put_contents("$crm/$f", $s) === false) $fail($f);
 echo "INSTALLED=ok\n";
