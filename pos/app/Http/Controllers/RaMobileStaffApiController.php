@@ -31,8 +31,8 @@ class RaMobileStaffApiController extends Controller
     {
         abort_unless($this->mobile->enabled(), 404);
         $d = $r->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:200',
-            'device_name' => 'required|string|max:80', 'platform' => 'required|in:ios,android', 'build' => 'nullable|string|max:40']);
-        [$status, $body] = $this->mobile->start($d['email'], $d['password'], $d['device_name'], RaMobileStaff::platform($d['platform'], $d['build'] ?? null));
+            'device_name' => 'required|string|max:80', 'platform' => 'required|in:ios,android']);
+        [$status, $body] = $this->mobile->start($d['email'], $d['password'], $d['device_name'], $d['platform']);
         return $this->json($body, $status);
     }
 
@@ -65,7 +65,7 @@ class RaMobileStaffApiController extends Controller
         [$u, $s, $error] = $this->auth($r);
         if ($error) return $error;
         return $this->json(['current_session_id' => (int) $s->id, 'sessions' => $this->mobile->list($u, false)->map(fn ($x) => [
-            'id' => (int) $x->id, 'device' => $x->device_name, 'platform' => $x->platform === RaMobileStaff::IPHONE_TEST ? 'ios' : $x->platform, 'last_used_at' => $x->last_used_at])->values()]);
+            'id' => (int) $x->id, 'device' => $x->device_name, 'platform' => $x->platform, 'last_used_at' => $x->last_used_at])->values()]);
     }
 
     public function revoke(Request $r, int $id)
@@ -225,7 +225,7 @@ class RaMobileStaffApiController extends Controller
         if (!\App\Services\RaMobilePush::enabled()) return $this->json(['error' => 'push_off'], 404);
         $d = $r->validate(['token' => 'required|string|max:200', 'remove' => 'sometimes|boolean']);
         if (!empty($d['remove'])) \App\Services\RaMobilePush::forget($u, $d['token']);
-        else \App\Services\RaMobilePush::register($u, $d['token'], ($s->platform ?? '') === RaMobileStaff::IPHONE_TEST ? 'ios' : (string) ($s->platform ?? 'android'));
+        else \App\Services\RaMobilePush::register($u, $d['token'], (string) ($s->platform ?? 'android'));
         return $this->json(['ok' => true, 'alerts' => in_array($u->ra_role, \App\Services\RaMobilePush::ROLES, true)]);
     }
 
