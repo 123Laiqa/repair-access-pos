@@ -22,20 +22,32 @@ final class PhoneList
      */
     public static function show(Request $r, string $name, array $cols, iterable $rows, array $more = [])
     {
-        $d = $r->validate(['f' => 'nullable|array', 'f.*' => 'nullable|string|max:80', 'q' => 'nullable|string|max:80', 'rows' => 'nullable|integer|in:'.implode(',', self::ROWS), 'format' => 'nullable|in:xlsx,csv', 'page' => 'nullable|integer|min:1']);
+        $d = $r->validate(['f' => 'nullable|array', 'f.*' => 'nullable|string|max:80', 'q' => 'nullable|string|max:80', 's' => 'nullable|string|max:40', 'rows' => 'nullable|integer|in:'.implode(',', self::ROWS), 'format' => 'nullable|in:xlsx,csv', 'page' => 'nullable|integer|min:1']);
         $f = array_filter(array_intersect_key(array_map(fn ($v) => trim((string) $v), $d['f'] ?? []), $cols), 'strlen');
         $q = trim((string) ($d['q'] ?? ''));
         $rows = collect($rows)->filter(function ($row) use ($f, $q, $cols) {
             foreach ($f as $k => $v) if (!self::has(self::said($row, $k, $cols), $v)) return false;
             return $q === '' || self::has(implode(' ', array_map(fn ($k) => self::said($row, $k, $cols), array_keys($cols))), $q);
         })->values();
+        // A press on a heading puts the list in that order, a second press turns it round. Empty ones stay last.
+        $s = ltrim((string) ($d['s'] ?? ''), '-'); $down = str_starts_with((string) ($d['s'] ?? ''), '-');
+        if (!isset($cols[$s]) || ($cols[$s][1] ?? '') === 'none') $s = '';
+        if ($s !== '') {
+            $as = $cols[$s][1] ?? 'text';
+            $rows = $rows->sort(function ($a, $b) use ($s, $as, $down) {
+                [$a, $b] = [$a[$s] ?? '', $b[$s] ?? ''];
+                if ((string) $a === '' || (string) $b === '') return ((string) $a === '') <=> ((string) $b === '');
+                $c = in_array($as, ['num', 'money'], true) ? (float) $a <=> (float) $b : strnatcasecmp((string) $a, (string) $b);
+                return $down ? -$c : $c;
+            })->values();
+        }
         if (!empty($d['format'])) return PhoneSheet::download($name, array_column($cols, 0), $rows->map(fn ($row) => array_map(fn ($k) => ($cols[$k][1] ?? '') === 'money' ? $row[$k] : self::words($row[$k] ?? '', $cols[$k][1] ?? 'text'), array_keys($cols))), $d['format']);
         $n = (int) ($d['rows'] ?? 50);
         $at = min((int) ($d['page'] ?? 1), max(1, (int) ceil($rows->count() / $n)));
         $sum = [];
         foreach ($more['sum'] ?? [] as $k) $sum[$k] = $rows->sum($k);
-        return ['cols' => $cols, 'list' => new LengthAwarePaginator($rows->forPage($at, $n)->values(), $rows->count(), $n, $at, ['path' => $r->url(), 'query' => $r->except('page')]), 'f' => $f, 'q' => $q, 'n' => $n, 'sum' => $sum,
-            'keep' => array_filter($more['keep'] ?? [], fn ($v) => (string) $v !== ''), 'choices' => $more['choices'] ?? [], 'empty' => $more['empty'] ?? 'Nothing here yet.'];
+        return ['cols' => $cols, 'list' => new LengthAwarePaginator($rows->forPage($at, $n)->values(), $rows->count(), $n, $at, ['path' => $r->url(), 'query' => $r->except('page')]), 'f' => $f, 'q' => $q, 'order' => $s === '' ? '' : ($down ? '-' : '').$s, 'n' => $n, 'sum' => $sum,
+            'keep' => array_filter(($more['keep'] ?? []) + ['s' => $s === '' ? '' : ($down ? '-' : '').$s], fn ($v) => (string) $v !== ''), 'choices' => $more['choices'] ?? [], 'empty' => $more['empty'] ?? 'Nothing here yet.'];
     }
 
     private static function said(array $row, string $k, array $cols): string

@@ -1,5 +1,5 @@
-// Permissions this app must not ask for, whatever its libraries say (app.json lists them). First public version, 30 Dec 2026: no Eva, so no
-// microphone; card readers and Bluetooth printing are off on the server, so no Bluetooth, location, NFC or phone state either.
+// Permissions this app must not ask for, whatever its libraries say (app.json lists them). From 1.2.0 the microphone is
+// asked for, for calls with Eva; 1.1.0, the first public version, had neither. Card readers and Bluetooth printing are off on the server, so no Bluetooth, location, NFC or phone state either.
 // tools:node="remove" also takes out the copies that arrive from inside the libraries when the file is built. A library may ask as
 // <uses-permission> or as <uses-permission-sdk-23>, so both are covered.
 // Listed first in app.json: Expo runs the first plugin's change last, after every library has added its own.

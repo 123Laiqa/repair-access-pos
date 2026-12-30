@@ -63,9 +63,9 @@
       if (hasTax) { tax = el('select', { style: 'width:130px' }, Object.keys(set.taxes).map(function (k) { return el('option', { value: k, textContent: set.taxes[k], selected: k === l.tax }); })); tax.setAttribute('aria-label', 'VAT for ' + (l.s || l.name)); tax.addEventListener('change', function () { l.tax = tax.value; }); }
       var off = el('button', { type: 'button', className: 'btn soft', textContent: 'Remove' }); off.setAttribute('aria-label', 'Remove ' + (l.s || l.name)); off.addEventListener('click', function () { lines.splice(lines.indexOf(l), 1); draw(); });
       var detail = l.s ? l.name + (l.detail ? ' · ' + l.detail : '') : l.name;
-      list.append(el('tr', {}, [el('td', { textContent: l.s || '' }), el('td', {}, [detail, l.wait ? el('div', { className: 'tiny', textContent: 'Margin VAT not confirmed yet' }) : null]), el('td', { textContent: l.info }), el('td', { className: 'ph-num bs-cost', textContent: l.cost === null ? 'Not known' : money(l.cost) }), hasTax ? el('td', {}, [tax]) : null, el('td', { className: 'ph-num' }, [qty]), el('td', { className: 'ph-num' }, [price(l.p, 'Price of ' + (l.s || l.name), function (p) { l.p = p; l.own = true; draw(); })]), el('td', {}, [off])]));
+      list.append(el('tr', {}, [el('td', { textContent: l.s || '' }), el('td', {}, [detail, l.wait ? el('div', { className: 'tiny', textContent: 'Margin VAT not confirmed yet' }) : null]), el('td', { textContent: l.info }), el('td', { textContent: l.at || '' }), el('td', { className: 'ph-num bs-cost', textContent: l.cost === null ? 'Not known' : money(l.cost) }), hasTax ? el('td', {}, [tax]) : null, el('td', { className: 'ph-num' }, [qty]), el('td', { className: 'ph-num' }, [price(l.p, 'Price of ' + (l.s || l.name), function (p) { l.p = p; l.own = true; draw(); })]), el('td', {}, [off])]));
     });
-    if (!lines.length) { body.append(el('tr', {}, [el('td', { colSpan: 5, textContent: 'Nothing scanned yet.' })])); list.append(el('tr', {}, [el('td', { colSpan: 8, textContent: 'Your list shows here.' })])); }
+    if (!lines.length) { body.append(el('tr', {}, [el('td', { colSpan: 5, textContent: 'Nothing scanned yet.' })])); list.append(el('tr', {}, [el('td', { colSpan: hasTax ? 9 : 8, textContent: 'Your list shows here.' })])); }
     foot();
   }
   function put(r) {
@@ -75,7 +75,7 @@
     // The price already typed for this model is used for the next one too.
     var same = lines.filter(function (l) { return l.name === r.name && l.typed; })[0];
     var o = asked(r.i);
-    lines.push({ s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, b: r.p, own: !!(same || o), p: o ? (cur.code() === (set.order.currency || '') ? o.p : cur.own(o.g)) : same ? same.p : cur.own(r.p), q: 1, cost: r.cost, tax: o && o.tax && r.tax !== 'margin' ? o.tax : r.tax, max: r.max || 1, wait: r.wait }); return '';
+    lines.push({ s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, at: r.at, b: r.p, own: !!(same || o), p: o ? (cur.code() === (set.order.currency || '') ? o.p : cur.own(o.g)) : same ? same.p : cur.own(r.p), q: 1, cost: r.cost, tax: o && o.tax && r.tax !== 'margin' ? o.tax : r.tax, max: r.max || 1, wait: r.wait }); return '';
   }
   // The order being picked: its price for this phone, and how much of each line is on the sale so far.
   function count() {
@@ -106,7 +106,7 @@
     $('n-no').addEventListener('click', function () { if (fresh) fresh = false; else unknown.shift(); offer(); bad($('s-bad'), ''); $('s-q').focus(); });
     $('n-go').addEventListener('click', function () {
       var b = $('n-go'), d = { key: key, imei: fresh ? $('n-imei').value : unknown[0], branch_id: set.branch }; ['make', 'model', 'capacity', 'grade', 'colour', 'purchase', 'supplier_id'].forEach(function (k) { d[k] = $('n-' + k).value; }); b.disabled = true;
-      post(set.addUrl, d).then(function (j) { key = uuid(); if (fresh) { fresh = false; $('n-imei').value = ''; } else unknown.shift(); offer(); add(j.serial); }).catch(function (e) { bad($('s-bad'), e.message); }).finally(function () { b.disabled = false; });
+      post(set.addUrl, d).then(function (j) { key = uuid(); if (fresh) { fresh = false; $('n-imei').value = ''; } else unknown.shift(); offer(); add(j.serial); if (j.unit && window.raPrintLabels) raPrintLabels('units', j.unit); }).catch(function (e) { bad($('s-bad'), e.message); }).finally(function () { b.disabled = false; });
     });
   }
   function add(q) { q = q.trim(); if (!q) return; queue.push(q); next(); }
@@ -116,7 +116,7 @@
   // A new account is made without leaving the sale, and chosen straight away.
   $('s-acc').addEventListener('click', function () { bad($('a-bad'), ''); $('s-new-acc').showModal(); }); $('a-no').addEventListener('click', function () { $('s-new-acc').close(); });
   $('a-f').addEventListener('submit', function (e) {
-    e.preventDefault(); var d = { kind: 'customer' }, b = $('a-go'); ['name', 'contact', 'phone', 'email', 'address', 'vat_number'].forEach(function (k) { d[k] = $('a-f').elements[k].value; }); b.disabled = true;
+    e.preventDefault(); var d = { kind: 'customer' }, b = $('a-go'); Array.prototype.forEach.call($('a-f').elements, function (i) { if (i.name) d[i.name] = i.value; }); b.disabled = true;
     post(set.accUrl, d).then(function (j) { var t = j.name + (j.phone ? ' · ' + j.phone : '') + ' · #' + j.customer; $('s-cl').append(el('option', { value: t })); $('s-c').value = t; if (d.vat_number) set.vat[j.customer] = d.vat_number; $('a-f').reset(); $('s-new-acc').close(); if (lines.length) keep(); $('s-q').focus(); }).catch(function (x) { bad($('a-bad'), x.message); }).finally(function () { b.disabled = false; });
   });
   $('s-manyb').addEventListener('click', function () { add($('s-many').value); $('s-many').value = ''; $('s-manyw').hidden = true; $('s-paste').setAttribute('aria-expanded', false); $('s-q').focus(); });
@@ -150,12 +150,12 @@
   $('s-c').addEventListener('change', function () { var c = customer(); if (c && !lines.length && set.uses[c]) cur.set(set.uses[c]); });
   ['s-c', 's-t', 's-n', 's-on', 'd-disc', 'd-kind', 'd-ch', 'd-chn'].forEach(function (i) { if ($(i)) $(i).addEventListener('change', function () { if (lines.length) keep(); }); });
   if (set.draft) {
-    lines = set.draft.lines.map(function (r) { return { s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max || 1, wait: r.wait, typed: true, own: true }; });
+    lines = set.draft.lines.map(function (r) { return { s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, at: r.at, p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max || 1, wait: r.wait, typed: true, own: true }; });
     $('d-disc').value = set.draft.discount || ''; $('d-kind').value = set.draft.discount_type || 'pounds'; $('d-ch').value = set.draft.charge || ''; $('d-chn').value = set.draft.charge_name || '';
     bad($('s-bad'), set.draft.bad.length ? 'Not on the list any more:\n' + set.draft.bad.join('\n') : ''); $('s-kept').textContent = 'Draft kept';
   }
   if (set.order && !set.draft) {
-    lines = set.order.ready.map(function (r) { return { s: null, i: r.i, name: r.name, detail: '', info: '', p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max, typed: true, own: true }; });
+    lines = set.order.ready.map(function (r) { return { s: null, i: r.i, name: r.name, detail: '', info: '', at: r.at, p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max, typed: true, own: true }; });
     $('d-disc').value = set.order.discount || ''; $('d-kind').value = set.order.discount_type || 'pounds';
     if (set.order.charge) { $('d-ch').value = set.order.charge; $('d-chn').value = set.order.charge_name; }
   }

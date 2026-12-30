@@ -46,6 +46,10 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/accessories')-
     Route::post('/categories', 'category')->name('ra.prices.accessories.category');
     Route::post('/categories/{id}/up', 'up')->whereNumber('id')->name('ra.prices.accessories.up');
     Route::post('/item/{id}', 'item')->whereNumber('id')->name('ra.prices.accessories.item');
+    Route::post('/types', 'type')->name('ra.prices.accessories.type');
+    Route::get('/sort', 'sorting')->name('ra.prices.accessories.sort');
+    Route::post('/sort', 'sort')->name('ra.prices.accessories.sort.go');
+    Route::post('/sort/undo', 'unsort')->name('ra.prices.accessories.sort.undo');
     Route::get('/check', 'check')->name('ra.prices.accessories.check');
     Route::post('/live', 'live')->name('ra.prices.accessories.live');
     Route::post('/undo', 'undo')->name('ra.prices.accessories.undo');

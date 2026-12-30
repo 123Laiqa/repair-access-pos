@@ -44,19 +44,47 @@ class RaSellerIds
             .'They are deleted after '.self::period($months).'. You can ask us for a copy, or to delete them sooner.';
     }
 
-    /** What the record belongs to: a bought device, or a trade-in of phones. */
-    public const DEVICE = 'ra_catalog_buy_intake_id', PHONES = 'ra_phone_batch_id';
+    /** The notice, and under it what this shop asks a seller to agree to, if it wrote anything. Both are kept with the signature. */
+    public static function words(int $shop, int $months): string
+    {
+        $own = \App\Services\Phones\PhoneTrade::shop($shop) ? trim((string) \App\Services\Phones\PhoneRules::shop($shop)['seller_words']) : '';
+        return self::notice((string) DB::table('ra_shops')->where('id', $shop)->value('name'), $months).($own === '' ? '' : "\n\n".$own);
+    }
 
-    public static function row(int $shop, int $id, string $of = self::DEVICE): ?object
+    /** What the record belongs to: a bought device, or a trade-in of phones. */
+    public const DEVICE = 'ra_catalog_buy_intake_id', PHONES = 'ra_phone_batch_id', PENDING = 'pending_key';
+
+    public static function row(int $shop, int|string $id, string $of = self::DEVICE): ?object
     {
         return DB::table('ra_seller_ids')->where('ra_shop_id', $shop)->where($of, $id)->first();
     }
 
     /** The record for one purchase, made when it is first needed. */
-    public static function for(int $shop, int $id, string $of = self::DEVICE): object
+    public static function for(int $shop, int|string $id, string $of = self::DEVICE, ?int $by = null): object
     {
-        DB::table('ra_seller_ids')->insertOrIgnore(['ra_shop_id' => $shop, $of => $id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_seller_ids')->insertOrIgnore(['ra_shop_id' => $shop, $of => $id] + ($of === self::PENDING ? ['pending_by' => $by] : []) + ['created_at' => now(), 'updated_at' => now()]);
         return self::row($shop, $id, $of);
+    }
+
+    /** Pictures taken on a trade-in that isn't confirmed yet. Only the person who took them can go on with them. */
+    public static function pending(int $shop, string $key, int $user): ?object
+    {
+        return Schema::hasColumn('ra_seller_ids', 'pending_key') ? DB::table('ra_seller_ids')->where('ra_shop_id', $shop)->where('pending_key', $key)->where('pending_by', $user)->first() : null;
+    }
+
+    /** The trade-in is confirmed, so what was taken before it now belongs to it. */
+    public static function attach(int $shop, string $key, int $user, int $batch): void
+    {
+        $row = self::pending($shop, $key, $user);
+        if (!$row || !$row->notice_at) return;
+        DB::table('ra_seller_ids')->where('id', $row->id)->update(['ra_phone_batch_id' => $batch, 'pending_key' => null, 'pending_by' => null, 'link_hash' => null, 'link_until' => null, 'updated_at' => now()]);
+        self::log((object) ['ra_phone_batch_id' => $batch, 'ra_shop_id' => $shop], $user, 'seller_id.attached');
+    }
+
+    /** Pictures of a trade-in that never happened: files first, then the row, because there is no purchase to keep a note on. */
+    public static function drop(int $shop, string $key, int $user): void
+    {
+        if ($row = self::pending($shop, $key, $user)) { self::wipe($row, 'Not kept', $user); DB::table('ra_seller_ids')->where('id', $row->id)->whereNotNull('pending_key')->delete(); }
     }
 
     /** The seller has been told. The words, the time and the signature are kept as proof; the period starts now. */
@@ -71,7 +99,7 @@ class RaSellerIds
             $file = self::write($row, $png);
         }
         self::unlink($row, $row->signature_file);
-        DB::table('ra_seller_ids')->where('id', $row->id)->update(['notice_text' => self::notice((string) DB::table('ra_shops')->where('id', $row->ra_shop_id)->value('name'), $months),
+        DB::table('ra_seller_ids')->where('id', $row->id)->update(['notice_text' => self::words((int) $row->ra_shop_id, $months),
             'notice_how' => $file ? 'signed' : 'told', 'notice_at' => now(), 'signature_file' => $file, 'keep_until' => now()->addMonths($months), 'added_by' => $actor,
             'deleted_at' => null, 'deleted_why' => null, 'updated_at' => now()]);
         self::log($row, $actor, 'seller_id.notice', ['how' => $file ? 'signed' : 'told']);
@@ -117,6 +145,10 @@ class RaSellerIds
         $n = 0;
         foreach (DB::table('ra_seller_ids')->whereNotNull('keep_until')->where('keep_until', '<=', now())->orderBy('id')->limit(500)->get() as $row) {
             try { self::wipe($row, 'Time was up'); $n++; } catch (\Throwable $e) { report($e); }
+        }
+        // Taken for a trade-in that was never confirmed. A day is enough to finish one.
+        if (Schema::hasColumn('ra_seller_ids', 'pending_key')) foreach (DB::table('ra_seller_ids')->whereNotNull('pending_key')->where('created_at', '<=', now()->subDay())->orderBy('id')->limit(500)->get() as $row) {
+            try { self::wipe($row, 'Trade-in not finished'); DB::table('ra_seller_ids')->where('id', $row->id)->whereNotNull('pending_key')->delete(); $n++; } catch (\Throwable $e) { report($e); }
         }
         // A picture that lost its row, for example when saving stopped half way.
         foreach (Storage::disk('local')->allFiles('ra_seller_ids') as $f) {
@@ -214,6 +246,7 @@ class RaSellerIds
 
     private static function name(object $row): array
     {
+        if ($row->pending_key ?? null) return ['unfinished_trade_in' => $row->pending_key];
         return $row->ra_phone_batch_id ? ['delivery' => (int) $row->ra_phone_batch_id] : ['purchase' => (int) $row->ra_catalog_buy_intake_id];
     }
 

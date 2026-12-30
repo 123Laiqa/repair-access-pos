@@ -151,6 +151,20 @@ class RaPhoneRepairsTest extends TestCase
         $this->assertSame([0, 0], [(int) DB::table('ra_stocks')->where('quantity', '<', 0)->count(), DB::table('ra_stock_movements')->count()]);
     }
 
+    public function test_a_payment_on_account_settles_the_oldest_repairs_first(): void
+    {
+        $this->book([$this->item(1, '40'), $this->item(2, '60'), $this->item(3, '30')])->assertOk();
+        [$a, $b, $c] = DB::table('ra_repairs')->orderBy('id')->pluck('id')->map(fn ($v) => (int) $v)->all();
+        foreach ([[$a, '40'], [$b, '60'], [$c, '30']] as [$id, $p]) $this->hand([$id => $p], (int) $p * 100, ['pay' => 'account'])->assertOk();
+        Accounts::sync($this->shop);
+        $who = Accounts::query($this->shop)->where('a.ra_customer_id', DB::table('ra_repairs')->value('ra_customer_id'))->first();
+        $this->assertSame(13000, $this->agree($who));
+        $this->post("/pos/accounts/$who->id/money", ['direction' => 'in', 'amount' => '70', 'method' => 'bank', 'paid_on' => now()->toDateString(), 'request_key' => (string) Str::uuid(), 'branch_id' => $this->branch->id])->assertSessionHasNoErrors();
+        $this->assertSame([0, 3000, 3000], DB::table('ra_sales')->orderBy('id')->pluck('id')->map(fn ($id) => (int) app(\App\Services\RaRetailTenderService::class)->current($this->shop, (int) $id, true)['balance_due_pence'])->all(), 'what is still owed on each');
+        $this->assertSame(6000, $this->agree($who));
+        $this->assertSame([], \App\Services\Phones\PhoneChecks::all($this->shop, [(int) $this->branch->id])['paid']['rows']);
+    }
+
     public function test_money_already_paid_goes_back_when_the_charge_comes_off(): void
     {
         $this->book([$this->item(1, '50'), $this->item(2, '30')])->assertOk();

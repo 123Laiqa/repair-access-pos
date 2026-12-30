@@ -7,7 +7,7 @@ use App\Services\Prices\RaPriceStock;
 use App\Services\RaStockCount;
 use App\Services\Reports\RaSaleCosts;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Schema};
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -117,7 +117,7 @@ final class PhoneStock
             if ($k !== '' && isset($seen[$k])) $why[] = 'This IMEI is on the list twice.';
             $seen[$k] = true;
             if ($u = $have->get($k)) {
-                if (in_array($u->status, ['sold', 'returned_to_supplier'], true)) $x['again'] = true;
+                if (in_array($u->status, ['sold', 'returned_to_supplier', 'removed'], true)) $x['again'] = true;
                 else $why[] = in_array($u->status, PhoneMoves::owned(), true) ? 'This IMEI is already in your stock.' : 'This IMEI is already on record ('.str_replace('_', ' ', $u->status).').';
             }
             $x['why'] = implode(' ', array_unique($why));
@@ -181,7 +181,7 @@ final class PhoneStock
 
     /**
      * Saves a checked list, all or none. Sending the same request twice returns the first batch.
-     * $d: supplier_id, new_supplier, reference, received_on, note, supplier_type, expected, place, delivery_id (to add to one already saved), request_key
+     * $d: supplier_id, new_supplier, reference, received_on, note, supplier_type, expected, place, delivery_id (to add to one already saved), other (accessories in the delivery, written down only), items (accessories that go into stock: product_id or name, quantity, each, sale), trade_in, request_key
      */
     public static function save(int $shop, int $branch, int $user, array $rows, array $d): object
     {
@@ -202,7 +202,8 @@ final class PhoneStock
                 if ($into->finished) PhoneTrade::no("Delivery $into->id is finished. Open it again first, then add the late phones.");
                 $d = ['supplier_id' => $into->ra_po_supplier_id, 'new_supplier' => null, 'reference' => $into->reference, 'received_on' => $into->received_on] + $d;
             }
-            $check = self::check($shop, $rows);
+            $items = $d['items'] ?? [];
+            $check = $rows || !$items ? self::check($shop, $rows) : ['rows' => [], 'ready' => 0, 'problems' => 0, 'cost' => 0];
             if ($check['problems']) PhoneTrade::no('Fix or remove the '.$check['problems'].' row(s) marked in red. Nothing was added.');
             $supplier = self::supplier($shop, (int) ($d['supplier_id'] ?? 0) ?: null, $d['new_supplier'] ?? null);
             $ref = PhoneTrade::clean($d['reference'] ?? '', 100);
@@ -217,6 +218,8 @@ final class PhoneStock
             } else $batch = DB::table('ra_phone_batches')->insertGetId(['expected_count' => $expected, 'finished' => !$expected || $n >= $expected, 'ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_po_supplier_id' => $supplier, 'reference' => $ref ?: null, 'received_on' => $d['received_on'], 'note' => PhoneTrade::clean($d['note'] ?? '', 500) ?: null,
                 'unit_count' => count($check['rows']), 'cost_pence' => $check['cost'], 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
             self::money($batch, $into, $rows, $d['currency'] ?? null, $d['rate'] ?? null);
+            if (Accounts::more() && ($more = array_filter(['other_count' => (int) ($d['other'] ?? 0) + (int) ($into->other_count ?? 0), 'trade_in' => !empty($d['trade_in'])]))) DB::table('ra_phone_batches')->where('id', $batch)->update($more);
+            if ($items) self::items($shop, $branch, $user, $batch, $items);
             if (in_array(true, array_column($check['rows'], 'again'), true)) RaSaleCosts::stamp($shop); // the earlier sale keeps the earlier cost
             $product = [];
             foreach ($check['rows'] as $x) {
@@ -227,7 +230,7 @@ final class PhoneStock
                     $unit = (int) DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $x['imei'])->value('id');
                 }
                 DB::table('ra_unit_details')->updateOrInsert(['ra_serial_unit_id' => $unit], ['ra_shop_id' => $shop, 'ra_phone_batch_id' => $batch, 'ra_po_supplier_id' => $supplier, 'received_on' => $d['received_on'],
-                    'purchase_pence' => $x['purchase'], 'sale_pence' => $x['sale'], 'tax' => $x['tax'], 'extra_info' => $x['info'] ?: null, 'placed_at' => now(), 'technician_id' => null, 'hold_note' => null, 'created_at' => now(), 'updated_at' => now()]);
+                    'purchase_pence' => $x['purchase'], 'sale_pence' => $x['sale'], 'tax' => $x['tax'], 'extra_info' => $x['info'] ?: null, 'placed_at' => now(), 'technician_id' => null, 'hold_note' => null, 'created_at' => now(), 'updated_at' => now()] + (PhoneNames::on() ? ['spot' => null] : []));
                 PhoneTrade::event($shop, $unit, $user, 'stock-in', null, PhoneTrade::money($x['purchase']) ?: null, "Delivery $batch".($ref ? ", invoice $ref" : ''));
                 // The owner still confirms margin on the VAT page or on the delivery; nothing here decides tax.
                 if ($x['tax'] === 'margin') DB::table('ra_margin_evidence')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $id, 'serial' => $x['imei'], 'supplier_type' => $d['supplier_type'], 'purchase_reference' => $ref,
@@ -237,6 +240,67 @@ final class PhoneStock
             PhoneTrade::audit($shop, $user, 'phones.stock_in', ['batch' => $batch, 'branch_id' => $branch, 'phones' => count($check['rows']), 'cost_pence' => $check['cost'], 'supplier_id' => $supplier]);
             return DB::table('ra_phone_batches')->where('id', $batch)->first();
         }, 3);
+    }
+
+    /** Accessories bought with the phones: into stock, on the delivery, and in what it cost. */
+    private static function items(int $shop, int $branch, int $user, int $batch, array $items): void
+    {
+        $sum = $count = 0;
+        foreach ($items as $i) {
+            $p = $i['product_id'] ? DB::table('ra_products')->where('ra_shop_id', $shop)->where('serialized', 0)->where('is_active', 1)->where('id', $i['product_id'])->first(['id', 'name', 'cost_pence'])
+                : DB::table('ra_products')->where('ra_shop_id', $shop)->where('serialized', 0)->where('is_active', 1)->whereRaw('LOWER(name) = ?', [mb_strtolower($i['name'])])->orderBy('id')->first(['id', 'name', 'cost_pence']);
+            if (!$p && $i['product_id']) PhoneTrade::no('Pick '.$i['name'].' from the list again. Nothing was saved.', 'items');
+            if (!$p) {
+                $base = mb_substr('AC-'.(strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', '-', $i['name']), '-')) ?: 'ITEM'), 0, 90);
+                for ($sku = $base, $n = 2; DB::table('ra_products')->where('ra_shop_id', $shop)->where('sku', $sku)->exists();) $sku = $base.'-'.$n++;
+                $id = (int) DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'name' => $i['name'], 'sku' => $sku, 'category' => 'Accessories', 'barcode' => null, 'price_pence' => (int) $i['sale'], 'cost_pence' => (int) $i['each'],
+                    'vat_bps' => PhoneTrade::vat($shop) ? 2000 : 0, 'serialized' => 0, 'is_active' => 1, 'publish_website' => 0, 'created_at' => now(), 'updated_at' => now()]);
+                $p = (object) ['id' => $id, 'name' => $i['name']];
+            }
+            RaStockCount::adjust($shop, $branch, $user, ['product_id' => (int) $p->id, 'change' => (int) $i['quantity'], 'reason' => 'purchase']);
+            DB::table('ra_phone_batch_items')->insert(['ra_shop_id' => $shop, 'ra_phone_batch_id' => $batch, 'ra_product_id' => $p->id, 'name' => mb_substr($p->name, 0, 180), 'quantity' => $i['quantity'], 'each_pence' => $i['each'], 'created_at' => now(), 'updated_at' => now()]);
+            $sum += $i['quantity'] * $i['each']; $count += $i['quantity'];
+        }
+        DB::table('ra_phone_batches')->where('id', $batch)->update(['cost_pence' => DB::raw('cost_pence + '.(int) $sum), 'other_count' => DB::raw('COALESCE(other_count, 0) + '.(int) $count)]);
+    }
+
+    /**
+     * Takes a delivery that was entered by mistake off again: its phones leave stock, and the supplier's balance follows because the delivery is gone.
+     * Refused as soon as anything else was done with one of them. Returns how many phones went.
+     */
+    public static function undo(int $shop, int $batch, int $user): int
+    {
+        return DB::transaction(function () use ($shop, $batch, $user) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
+            $b = DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('id', $batch)->lockForUpdate()->first() ?? abort(404);
+            $units = DB::table('ra_serial_units as u')->join('ra_unit_details as i', 'i.ra_serial_unit_id', '=', 'u.id')->where('u.ra_shop_id', $shop)->where('i.ra_phone_batch_id', $batch)->orderBy('u.id')->lockForUpdate()->get(['u.*']);
+            $no = fn (string $why) => PhoneTrade::no($why.' Nothing was deleted.', 'delivery');
+            if (Accounts::more() && ($b->trade_in || DB::table('ra_phone_batch_items')->where('ra_phone_batch_id', $batch)->exists())) $no('A trade-in stays on record, because the seller was paid for it.');
+            if ($units->count() !== (int) $b->unit_count) $no('Some of its phones came in again on a later delivery.');
+            if ($u = $units->first(fn ($u) => !in_array($u->status, PhoneMoves::owned(), true))) $no("$u->serial is no longer in your stock: ".mb_strtolower(PhoneMoves::name($u->status)).'.');
+            PhoneMoves::free($shop, $units);
+            if ($s = DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->whereIn('serial', $units->pluck('serial'))->whereNull('ra_sale_line_id')->where('notes', 'like', "Delivery $batch%")->whereNotIn('eligibility_status', ['pending_review', 'rejected'])->value('serial')) $no("Margin VAT is confirmed for $s.");
+            if (Schema::hasTable('ra_seller_ids') && Schema::hasColumn('ra_seller_ids', 'ra_phone_batch_id') && DB::table('ra_seller_ids')->where('ra_shop_id', $shop)->where('ra_phone_batch_id', $batch)->whereNull('deleted_at')->exists()) $no('The seller\'s ID is kept with it.');
+            foreach ($units as $u) {
+                if ($u->status === 'in_stock') PhoneMoves::count($u, (int) $u->ra_product_id, -1, $user, 'correction');
+                DB::table('ra_serial_units')->where('id', $u->id)->update(['status' => 'removed', 'updated_at' => now()]);
+                DB::table('ra_unit_details')->where('ra_serial_unit_id', $u->id)->update(['ra_phone_batch_id' => null, 'updated_at' => now()]);
+                PhoneTrade::event($shop, (int) $u->id, $user, 'move', PhoneMoves::name($u->status), 'Deleted', "Delivery $batch was deleted");
+            }
+            DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->whereIn('serial', $units->pluck('serial'))->whereNull('ra_sale_line_id')->where('eligibility_status', 'pending_review')->update(['eligibility_status' => 'rejected', 'updated_at' => now()]);
+            DB::table('ra_phone_batch_adds')->where('ra_phone_batch_id', $batch)->delete();
+            DB::table('ra_phone_batches')->where('id', $batch)->delete();
+            PhoneTrade::audit($shop, $user, 'phones.delivery_deleted', ['delivery' => $batch, 'phones' => $units->count(), 'cost_pence' => (int) $b->cost_pence, 'supplier_id' => $b->ra_po_supplier_id, 'reference' => $b->reference, 'received_on' => $b->received_on]);
+            return $units->count();
+        }, 3);
+    }
+
+    /** The IDs of these rows' phones, for printing their labels. None when there are more than one print can hold. */
+    public static function ids(int $shop, array $rows): array
+    {
+        $s = array_map(fn ($r) => preg_replace('/[\s-]+/', '', (string) ($r['imei'] ?? '')), $rows);
+        if (!$s || count($s) > \App\Services\RaLabels::MAX_LABELS) return [];
+        return DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', array_values(array_unique(array_merge($s, array_map('strtoupper', $s), array_column($rows, 'imei')))))->orderBy('id')->pluck('id')->all();
     }
 
     /** What the delivery cost in the supplier's own currency. A delivery with costs in two currencies shows pounds only. */
@@ -260,7 +324,7 @@ final class PhoneStock
     {
         DB::table('ra_products')->where('id', $product)->lockForUpdate()->first(['id']);
         $u = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $imei)->lockForUpdate()->first();
-        if (!$u || !in_array($u->status, ['sold', 'returned_to_supplier'], true)) PhoneTrade::no("$imei changed while you were working. Check the list again.");
+        if (!$u || !in_array($u->status, ['sold', 'returned_to_supplier', 'removed'], true)) PhoneTrade::no("$imei changed while you were working. Check the list again.");
         DB::table('ra_serial_units')->where('id', $u->id)->update(['ra_branch_id' => $branch, 'ra_product_id' => $product, 'status' => 'in_stock', 'ra_sale_id' => null, 'box_number' => null, 'row_number' => null, 'updated_at' => now()]);
         $at = ['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $product];
         DB::table('ra_stocks')->insertOrIgnore($at + ['quantity' => 0, 'created_at' => now(), 'updated_at' => now()]);
@@ -280,7 +344,7 @@ final class PhoneStock
             ->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->leftJoin('ra_po_suppliers as s', 's.id', '=', 'i.ra_po_supplier_id')->leftJoin('ra_branches as b', 'b.id', '=', 'u.ra_branch_id')
             ->leftJoinSub($extra, 'x', 'x.unit', '=', 'u.id')->where('u.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches)
             ->select(['u.id', 'u.serial', 'u.status', 'u.ra_branch_id', 'u.ra_product_id', 'u.ra_sale_id', 'u.box_number', 'u.row_number', 'u.created_at as added', 'p.name', 'p.sku', 'p.price_pence', 'p.cost_pence', 'b.name as branch', 's.name as supplier', 'i.ra_phone_batch_id as batch',
-                'i.received_on', 'i.purchase_pence', 'i.sale_pence', 'i.tax', 'i.extra_info', 'i.placed_at', 'i.technician_id', 'i.hold_note', 'x.extra', 'x.extras', 'k.type', 'k.make as kmake', 'k.model as kmodel', 'k.capacity as kcapacity', 'k.specs', 'k.grade as kgrade', 'k.colour as kcolour', 'd.brand', 'd.condition', 'd.colour as dcolour', 'd.storage_gb']);
+                'i.received_on', 'i.purchase_pence', 'i.sale_pence', 'i.tax', 'i.extra_info', 'i.placed_at', 'i.technician_id', 'i.hold_note', 'x.extra', 'x.extras', 'k.type', 'k.make as kmake', 'k.model as kmodel', 'k.capacity as kcapacity', 'k.specs', 'k.grade as kgrade', 'k.colour as kcolour', 'd.brand', 'd.condition', 'd.colour as dcolour', 'd.storage_gb'])->when(PhoneNames::on(), fn ($q) => $q->addSelect('i.spot'));
     }
 
     /** Fills in cost for phones that came from a purchase order or a customer, and one set of names for the columns. */
@@ -302,7 +366,7 @@ final class PhoneStock
             if ($u->specs) $u->model .= ' ('.$u->specs.')';
             $u->since = substr((string) ($u->received_on ?? $u->added), 0, 10);
             $u->here = substr((string) ($u->placed_at ?? $u->since), 0, 10); // when it came to this place
-            $u->place = PhoneMoves::name($u->status);
+            $u->place = in_array($u->status, PhoneMoves::SPOTS, true) && ($u->spot ?? null) ? $u->spot : PhoneMoves::name($u->status);
             return $u;
         });
     }

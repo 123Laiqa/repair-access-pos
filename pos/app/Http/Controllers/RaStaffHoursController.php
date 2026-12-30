@@ -95,7 +95,7 @@ class RaStaffHoursController extends Controller
         $u = $r->user();
         $branches = $this->hours->actor($u, self::MANAGE);
         $s = $shift ? $this->hours->find($u, $shift) : null;
-        return view('ra.hours.shift', ['s' => $s, 'branches' => $branches, 'edits' => $s ? $this->hours->edits((int) $s->id) : collect(),
+        return view('ra.hours.shift', ['times' => $this->hours->timesBreaks((int) $u->ra_shop_id), 's' => $s, 'branches' => $branches, 'edits' => $s ? $this->hours->edits((int) $s->id) : collect(),
             'person' => $s ? DB::table('users')->where('id', $s->user_id)->value('name') : null,
             'team' => $this->hours->team($u)->filter(fn ($p) => $this->hours->canEdit($u, (int) $p->id))]);
     }
@@ -106,7 +106,7 @@ class RaStaffHoursController extends Controller
         $this->hours->actor($u, self::MANAGE);
         $s = $shift ? $this->hours->find($u, $shift) : null;
         $d = $r->validate(['user_id' => [$s ? 'nullable' : 'required', 'integer'], 'branch_id' => 'required|integer', 'start' => 'required|date_format:Y-m-d\TH:i', 'end' => 'required|date_format:Y-m-d\TH:i',
-            'break_minutes' => 'nullable|integer|min:0|max:720', 'reason' => 'required|string|max:200'], ['reason.required' => 'Say why you are changing these hours.']);
+            'break_minutes' => 'nullable|integer|min:0|max:720', 'break_from' => 'nullable|date_format:H:i', 'break_to' => 'nullable|date_format:H:i', 'reason' => 'required|string|max:200'], ['reason.required' => 'Say why you are changing these hours.']);
         $id = $this->hours->saveShift($u, $s, $d);
         $day = H::local((string) DB::table('ra_staff_shifts')->where('id', $id)->value('started_at'))->toDateString();
         return redirect()->route('ra.hours.team', ['week' => $day])->with('message', $s ? 'Shift updated.' : 'Shift added.');

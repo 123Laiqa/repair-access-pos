@@ -44,10 +44,10 @@ return [
     'stock' => [
         // Stock items, counts and history
         'ra_products' => null, 'ra_catalog_product_details' => null, 'ra_product_images' => null, 'ra_product_changes' => null, 'ra_accessory_model_links' => null, 'ra_accessory_junk' => null, 'ra_retail_junk' => null,
-        'ra_stocks' => null, 'ra_serial_units' => null, 'ra_unit_details' => null, 'ra_unit_costs' => null, 'ra_unit_events' => null, 'ra_phone_batches' => null, 'ra_phone_batch_adds' => null, 'ra_phone_products' => null, 'ra_stock_movements' => null, 'ra_stock_adjustments' => null, 'ra_stock_counts' => null, 'ra_stock_transfers' => null, 'ra_stock_requests' => null, 'ra_stock_request_holds' => null,
+        'ra_stocks' => null, 'ra_serial_units' => null, 'ra_unit_details' => null, 'ra_unit_costs' => null, 'ra_unit_events' => null, 'ra_phone_batches' => null, 'ra_phone_batch_adds' => null, 'ra_phone_batch_items' => null, 'ra_phone_products' => null, 'ra_stock_movements' => null, 'ra_stock_adjustments' => null, 'ra_stock_counts' => null, 'ra_stock_transfers' => null, 'ra_stock_requests' => null, 'ra_stock_request_holds' => null,
         'ra_stock_request_lines' => ['ra_stock_request_id', 'ra_stock_requests'], 'ra_stocktakes' => null, 'ra_stocktake_lines' => ['ra_stocktake_id', 'ra_stocktakes'], 'ra_stocktake_serials' => ['ra_stocktake_id', 'ra_stocktakes'],
         'ra_stock_thresholds' => null, 'ra_stock_file_batches' => null, 'ra_bulk_stock_batches' => null, 'ra_damaged_stock' => null, 'ra_stock_draft_applications' => null,
-        'ra_purchase_orders' => null, 'ra_purchase_order_lines' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_extras' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_dispatches' => null,
+        'ra_purchase_orders' => null, 'ra_purchase_order_lines' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_extras' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_phone_order_papers' => null, 'ra_phone_kinds' => null, 'ra_purchase_order_dispatches' => null,
         'ra_goods_receipts' => null, 'ra_supplier_rmas' => null, 'ra_refurb_jobs' => null, 'ra_refurb_batches' => null, 'ra_refurb_parts' => ['ra_refurb_job_id', 'ra_refurb_jobs'], 'ra_refurb_batch_jobs' => ['ra_refurb_job_id', 'ra_refurb_jobs'],
         'ra_facebook_listings' => null, 'ra_multibuy_offers' => null, 'ra_till_suggestions' => null, 'ra_woocommerce_product_links' => null, 'ra_marketplace_listings' => null, 'ra_trade_notify_prices' => ['ra_product_id', 'ra_products'],
         // Prices
