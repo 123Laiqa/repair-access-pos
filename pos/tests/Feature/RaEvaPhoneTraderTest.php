@@ -151,6 +151,8 @@ class RaEvaPhoneTraderTest extends TestCase
         foreach (['Saved carts', 'Purchase orders', 'Purchase Orders', 'Repairs', 'Sell To Us', 'Prices'] as $p) $this->assertArrayNotHasKey($p, $pages);
         $this->assertStringEndsWith('/pos/purchase-orders', $pages['Orders to suppliers']['url']); $this->assertArrayHasKey('Repairs', EvaVoice::pages($this->other));
         $this->assertStringContainsString('Before you answer in this shop', $mine); $this->assertStringNotContainsString('Before you answer in this shop', $guide);
+        $two = ['Price lists' => ['url' => '/pos/price-lists'], 'Price Lists' => ['url' => 'http://localhost/pos/price-lists'], 'Price list' => ['url' => '/pos/other']];
+        $this->assertSame(['Price Lists', 'Price list'], array_keys(EvaPhones::named($this->owner, $two))); $this->assertSame($two, EvaPhones::named($this->other, $two));
         // How to save is only for when she may.
         $this->assertStringNotContainsString('fill it in at once', $mine); config(['ra_phone_layout.eva_changes' => (string) $this->shop]); $this->assertStringContainsString('fill it in at once', $this->said($this->owner));
         // Every page her last words name is there.

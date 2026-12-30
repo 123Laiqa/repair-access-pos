@@ -70,6 +70,9 @@ final class EvaPhones
         foreach (self::OTHER as $was => $name) if (isset($pages[$was])) { $pages[$name] ??= $pages[$was]; unset($pages[$was]); }
         if (isset($pages['Repair prices'])) unset($pages['Prices']); // its tabs are in the list by their own names
         if (!self::grid($u)) unset($pages['Price grid'], $pages['Buy prices']); // empty pages there
+        // One page under two names that sound the same, such as Price Lists and Price lists: the capitals of the menu stay.
+        ksort($pages); $seen = [];
+        foreach ($pages as $name => $p) { $k = EvaExam::norm($name).' '.parse_url($p['url'], PHP_URL_PATH); if (isset($seen[$k])) unset($pages[$name]); $seen[$k] = 1; }
         return $pages;
     }
 
