@@ -205,6 +205,8 @@ final class RaAgentTyped
         if (!$said[1]) return [];
         preg_match_all('/\d[\d,]*(?:\.\d{1,2})?/', json_encode($contents, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $given);
         $known = array_flip(array_map($pence, $given[0]));
+        // A total or the change is worked out from two amounts it was given.
+        if (preg_match('/\b(change|total|altogether|together|balance|owed?|left to pay)\b/i', $text)) foreach ($k = array_keys($known) as $a) foreach ($k as $b) $known[$a + $b] = $known[abs($a - $b)] = 1;
         return array_values(array_unique(array_filter($said[0], fn ($x) => !isset($known[$pence(preg_replace('/[^\d.,]/u', '', $x))]))));
     }
 
@@ -234,7 +236,7 @@ final class RaAgentTyped
     {
         $last = end($s['contents'])['parts'] ?? []; $r = array_filter(array_map(fn ($p) => $p['functionResponse']['response'] ?? null, $last), 'is_array');
         $claims = false; // a sentence that says it is done, not one that asks or says what is left to do
-        foreach (preg_split('/(?<=[.!?])\s+|\n+/', $text) as $x) $claims = $claims || (preg_match('/\b(saved|booked|added|done|sent|updated|changed|created|refunded|completed?|successful(ly)?)\b/i', $x) && !preg_match('/\?|\b(tap|not|nothing|before|once|when|needs?|still|will|to be|can be)\b|n[\'’]t\b/i', $x));
+        foreach (preg_split('/(?<=[.!?])\s+|\n+/', $text) as $x) $claims = $claims || (preg_match('/\b(saved|booked|added|done|sold|paid|sent|updated|changed|created|refunded|completed?|successful(ly)?)\b/i', $x) && !preg_match('/\?|\b(tap|not|nothing|before|once|when|needs?|still|will|to be|can be)\b|n[\'’]t\b/i', $x));
         if (array_filter($r, fn ($x) => isset($x['saved'], $x['stock'])) && !preg_match('/\btap/i', $text)) return $text.' The stock is not in yet: tap Yes on the card for that.';
         if (!$claims || array_filter($r, fn ($x) => isset($x['saved']))) return $text;
         $ever = false; foreach ($s['contents'] as $c) foreach ($c['parts'] as $p) $ever = $ever || isset($p['functionResponse']['response']['saved']);
@@ -388,7 +390,7 @@ final class RaAgentTyped
 
     /** Jobs by the words in them => pages that do them, best first. */
     private const CLOSEST = [
-        '/\b(re?fu?nd\w*|return\w*|money back)\b/' => ['ra.returns.index', 'ra.checkout'], '/\b(book\w*|walk ?in)\b/' => ['ra.fast_repair', 'ra.repairs'],
+        '/\b(re?fu?nd\w*|return\w*|money back)\b/' => ['ra.returns.index', 'ra.checkout'], '/\b(book\w*|walk ?in|new repair|customer here)\b/' => ['ra.fast_repair', 'ra.repairs'],
         '/\b(repair|screen|lcd|battery|charging)\b.*\b(price\w*|cost|charge)\b|\b(price\w*|cost|charge)\b.*\b(repair|screen|lcd|battery)\b/' => ['ra.prices', 'ra.grid.repairs', 'ra.repair-grid'], '/\b(price\w*|cost)\b/' => ['ra.prices', 'ra.grid.repairs', 'ra.inventory'],
         '/\b(stock|qty|quantity|got \d+)\b/' => ['ra.stock-wizard', 'ra.inventory'], '/\b(scr\w*n|lcds?|oled|batt\w*|charg\w*|port|(back )?glas+|camera)\b.*\d|\d.*\b(scr\w*n|lcds?|oled|batt\w*|charg\w* port|(back )?glas+|camera)\b/' => ['ra.prices', 'ra.grid.repairs', 'ra.repair-grid'], '/\b(products?|items?|accessor\w+|cases?|cables?)\b/' => ['ra.inventory'], '/\b(cu?sto?mers?|client)\b/' => ['ra.customers'],
         '/\b(sell|sale|till|payment|checkout|receipt)\b/' => ['ra.checkout'], '/\b(repairs?|ticket|job|phone|ready|collect\w*)\b/' => ['ra.repairs'], '/\b(report\w*|takings|profit|sales)\b/' => ['ra.reports'],
@@ -399,6 +401,8 @@ final class RaAgentTyped
     {
         if ($started) { RaAgentChat::answer($t, "$why, so I had to stop part way. Anything already saved stays saved. You can finish it yourself on the page, or ask me again in a few minutes."); return null; }
         [$text, $data, $go] = RaAgentChat::reply($u, $body) + [2 => null];
+        // The person can add a missing model on that same page.
+        if ($text !== null) $text = str_replace("I can't find that model in your price list, so check the name there.", 'That model is not in your price list under that name. You can add it on that page.', $text);
         if ($text !== null) { RaAgentChat::answer($t, "$why, so I can only do simple things. $text", $data); return $go; }
         $low = trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($body)) ?? '');
         foreach (self::CLOSEST as $words => $routes) if (preg_match($words, $low)) foreach ($routes as $r) if (RaAgentChat::opens($u, $r) && ($name = self::called($u, $r))) {

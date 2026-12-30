@@ -247,6 +247,12 @@ class RaAgentTypedTest extends TestCase
         $this->assertSame('Apple iPhone 14, Screen £81.00. Shall I book it in?', collect($r->json('messages'))->last()['text']);
         $r = $this->say($this->owner, 'how much is an s23 screen', $r->json('chat'), [], 'It is £77.50. Anything else?', 'It is £77.50. Anything else?');
         $this->assertStringNotContainsString('£', collect($r->json('messages'))->last()['text']);
+        // Change is worked out from two amounts it knows. "Sold" is a claim like any other.
+        $r = $this->say($this->owner, 'cable is 7.99, they gave 10', $r->json('chat'), [], 'That is £2.01 change. Shall I complete the sale?');
+        $this->assertStringContainsString('£2.01', collect($r->json('messages'))->last()['text']);
+        $turn = $this->say($this->owner, 'yes', $r->json('chat'), [], [['press', ['button' => 'Complete sale', 'agreed' => 'yes']]])->json('do.turn');
+        $r = $this->step($this->owner, ['turn' => $turn, 'results' => [['waiting' => 'Nothing is saved yet.']]], 'Sold.');
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
     }
 
     public function test_roles_are_kept(): void
@@ -339,7 +345,9 @@ class RaAgentTypedTest extends TestCase
             $this->assertStringStartsWith('/pos/prices', $r->json('go'));
         }
         $this->assertSame('/pos/repairs/fast/new', parse_url($this->say($this->owner, 'book iphone 14 repair', null, [], 503, 503, 503)->json('go'), PHP_URL_PATH));
-        foreach (['s22 chargin port 60 now not 55' => '/pos/prices', 'tecno spark 20 scren 55 pounds add plz' => '/pos/prices', 'add custmer ali' => '/pos/customers', 'custmer wants money back for case' => '/pos/returns', 'add 20 usb c cables to stock' => '/pos/stock/add'] as $x => $to)
+        $this->model('Apple', 'iPhone 13', ['Screen replacement' => '90.00']);
+        $r = $this->say($this->owner, 'book nokia 3310 repair', null, [], 429); $this->assertStringContainsString('You can add it on that page', $r->json('messages.1.text')); $this->assertStringNotContainsString("can't find", $r->json('messages.1.text'));
+        foreach (['new repair iphone 15 pro screen customer jo bloggs' => '/pos/repairs/fast/new', 's22 chargin port 60 now not 55' => '/pos/prices', 'tecno spark 20 scren 55 pounds add plz' => '/pos/prices', 'add custmer ali' => '/pos/customers', 'custmer wants money back for case' => '/pos/returns', 'add 20 usb c cables to stock' => '/pos/stock/add'] as $x => $to)
             if ($to !== '/pos/stock/add' || config('ra_pos_tools.stock_wizard')) $this->assertSame($to, parse_url((string) $this->say($this->owner, $x, null, [], 429)->json('go'), PHP_URL_PATH), $x);
         $this->assertSame('Here.', collect($this->say($this->owner, 'open stock', null, [], 503, 503, 'Here.')->json('messages'))->last()['text']); // busy for a moment only
         config(['ra_eva_hands.shops' => '0']);
