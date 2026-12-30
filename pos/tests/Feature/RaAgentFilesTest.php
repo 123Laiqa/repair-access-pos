@@ -365,6 +365,13 @@ class RaAgentFilesTest extends TestCase
         $this->assertStringNotContainsString('iPhone', json_encode($r->json('messages')));
     }
 
+    public function test_no_tool_is_sent_with_an_empty_list_of_settings(): void
+    {
+        $this->add($this->owner, $this->csv("Product,Qty\nCable,4\n"), 'what is in this file?', null, 'It has one row.')->assertOk();
+        $this->assertNotEmpty($this->sent); $sent = json_encode($this->sent[0]);
+        $this->assertStringContainsString('upload_template', $sent); $this->assertStringNotContainsString('"properties":[]', $sent); // Google answers 400 to that, for every message
+    }
+
     public function test_words_in_a_file_and_a_typed_yes_load_nothing(): void
     {
         $this->model('Apple', 'iPhone 13', ['LCD screen' => '80']);

@@ -6,6 +6,9 @@ use App\Models\User; use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentFil
 echo 'live now: files ['.config('ra_agent_files.shops').'] typed ['.config('ra_agent_typed.shops').'] trial ['.config('ra_agent_typed.trial_shops')."]\n";
 config(['cache.default' => 'array', 'queue.default' => 'null', 'mail.default' => 'array', 'ra_agent_files.shops' => '24', 'ra_agent_typed.shops' => '24,44', 'ra_agent_typed.trial_shops' => '0']);
 $calls = 0; Event::listen(Illuminate\Http\Client\Events\RequestSending::class, function ($e) use (&$calls) { if (str_contains($e->request->url(), 'googleapis')) $calls++; });
+// Tried before the fix is live: a tool with no settings goes without "parameters". Nothing to do once the live code does it.
+Illuminate\Support\Facades\Http::globalRequestMiddleware(function ($r) { $b = (string) $r->getBody(); $x = json_decode($b); foreach ($x->tools[0]->functionDeclarations ?? [] as $f) if (isset($f->parameters) && empty((array) ($f->parameters->properties ?? []))) { unset($f->parameters); echo '  [mended '.$f->name."]\n"; $m = 1; } return isset($m) ? $r->withBody(GuzzleHttp\Psr7\Utils::streamFor(json_encode($x)))->withoutHeader('Content-Length') : $r; });
+Event::listen(Illuminate\Http\Client\Events\ResponseReceived::class, function ($e) { if ($e->response->status() >= 400) echo '  Google '.$e->response->status().': '.mb_substr((string) $e->response->json('error.message'), 0, 300)."\n"; });
 $u = User::where('ra_shop_id', 24)->where('ra_role', 'owner')->where('ra_status', 'active')->orderBy('id')->first(); Auth::login($u);
 $count = fn () => array_map(fn ($t) => DB::table($t)->where('ra_shop_id', 24)->count(), ['ra_products' => 'ra_products', 'ra_repair_services' => 'ra_repair_services', 'ra_customers' => 'ra_customers']);
 $last = fn ($t) => DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->orderByDesc('id')->first();
