@@ -2328,3 +2328,33 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - CRM: `crm/password-eye/install.php` uses the same script. Release action `crmeye` (look only: `crmeyecheck`); rollback `code.tgz` in `backups/crm-eye-*`.
 - Apps (staff, trade view and practice screens, Super Admin app, trade shop app, Agent Pro, CRM staff): in the code for the next build; build 60 does not have it. The admin and CRM apps use the words Show/Hide, because they don't carry a picture library.
 - Tests: `RaPasswordEyeTest`; browser check of sign-in, sign-up, staff, account, lock, shutdown and hours pages at 1280px and 390px; all five apps opened as web builds. No migration. Rollback: revert the merge.
+
+## 30 Dec 2026: CRM contact names corrected
+
+- `crm/contacts/names.php` (actions `crmnameslook`, `crmnames`) corrects a person's name and role from a private file; anything else on the contact changing undoes it. Backs up the contacts table first (`backups/crm-names-*.sql.gz`). The names stay out of the repo.
+
+## 30 Dec 2026: Eva in the private iPhone test app (prepared on the branch, NOT released, NOT built)
+
+- **Do not release without the owner's yes.** If another POS update has to ship first, leave this commit out (`git revert`) or ask.
+- How the server knows the test app: an iPhone build made with `iphone_test` ticked in `app-builds.yml` carries `extra.build = iphone-test` and
+  says so once, at sign-in. That sign-in is kept as `ios-test`; the app and the POS still show it as an iPhone. From Android the word is ignored, and
+  the Android bundle does not contain it.
+- Switch: `RA_MOBILE_IPHONE_TEST_EVA_SHOPS` (`0` = off, the default; or shop ids). On only after the owner says Google's paid plan is topped up.
+  `RA_MOBILE_APP_EVA` stays off, so Android and any other iPhone build have no Eva.
+- A phone that signed in before the server part was live signs out and in once.
+- Checked: `RaAppWebTest` compares setup, page list, context, hidden pages and hidden links for Android before and after, with the switch on, word for
+  word; Android asking to be the test app; an ordinary iPhone build; a shop not named. iPhone project has the microphone words; the Android project
+  still removes the microphone. Not checked: a real iPhone, a call with Eva on it (needs the Apple key and the paid plan).
+- Undo: the switch to `0`; or revert the commit. No migration.
+
+## 30 Dec 2026: CRM phone screens LIVE; customer corrections saved
+
+- Owner's yes typed in this chat. `crmphone` 10:38 UTC: 28 of 28 page checks on live, sign-in, stylesheet and font answer 200. Not tried on a real phone.
+- `crmnames`: 21 changes, all from a private file (names, roles, three contacts, four clients, six POS links with the shop's services page shut). Read back.
+- Undo: `code.tgz` and `db.sql.gz` in `backups/crm-phone-*`; contacts, clients and POS links in `backups/crm-names-20261230-054014.sql.gz`.
+
+## 30 Dec 2026: CRM staff page LIVE
+
+- Owner's yes typed in this chat. `RA_STAFF_MAILBOXES=true`; `crmstaffpage` 10:56 UTC, all page checks pass on live; owner's second sign-in address added.
+- `crmstaffmailcheck` asks the real mail server about a mailbox that doesn't exist: proves the connection, changes nothing. No mailbox or login was made.
+- Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.

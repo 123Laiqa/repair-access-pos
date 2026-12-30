@@ -56,6 +56,6 @@ foreach ($edits as $file => [$mark, $list]) {
 }
 echo 'new files: '.count($files).'; files to edit: '.(implode(', ', array_keys($write)) ?: 'none')."\n";
 if ($check) { echo "CHECK=ok\n"; exit; }
-foreach ($files as $f) { @mkdir(dirname("$crm/$f"), 0755, true); if (!copy("$from/$f", "$crm/$f")) $fail($f); }
+foreach ($files as $f) { @mkdir(dirname("$crm/$f"), 0755, true); if (!copy("$from/$f", "$crm/$f")) $fail($f); if (str_starts_with($f, 'public/')) { chmod("$crm/$f", 0644); chmod(dirname("$crm/$f"), 0755); } }
 foreach ($write as $f => $s) if (file_put_contents("$crm/$f", $s) === false) $fail($f);
 echo "INSTALLED=ok\n";

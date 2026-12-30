@@ -1042,6 +1042,7 @@ crmeyecheck|crmeye)
   "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
   recache "$C" "$BEFORE"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/forgot-password" || undo "smoke failed"
+  [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://crm.phonelabsburnley.co.uk/js/ra-eye.js)" = 200 ] || undo "the script can't be read"
   echo "backup: $B"; echo "CRMEYE=ok"
   ;;
 
@@ -1062,7 +1063,13 @@ crmphonecheck|crmphone)
   recache "$C" "$BEFORE"
   "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "PHONESCREENS=works" || undo "page check failed"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/work" "crm.phonelabsburnley.co.uk|/css/phone.css" || undo "smoke failed"
+  for u in css/phone.css fonts/inter.woff2; do [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://crm.phonelabsburnley.co.uk/$u")" = 200 ] || undo "$u can't be read"; done
   echo "CRMPHONE=ok"
+  ;;
+
+crmstaffmailcheck)
+  # Read-only: the CRM's way to the mail server, asked about a mailbox that doesn't exist.
+  "$PHP" "$ROOT/crm/staff-page/mail-check.php" "$H/soft-access-crm"
   ;;
 
 crmstaffpagecheck|crmstaffpage)
@@ -1104,6 +1111,17 @@ crmcontactscheck|crmcontacts)
   "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "CONTACTS=works" || undo "page check failed"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/clients" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
   echo "CRMCONTACTS=ok"
+  ;;
+
+crmnameslook|crmnames)
+  # Corrects people's names on client records from a private file. crmnameslook changes nothing; crmnames backs up the two tables first.
+  C=$H/soft-access-crm; F=$CTL/crm-names.json; chmod 600 "$F"; W=
+  if [ "$ACTION" = crmnames ]; then
+    B=$H/backups/crm-names-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" contacts clients pos_mappings | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"; chmod 600 "$B"
+    [ "$rc" = 0 ] && gzip -t "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
+  fi
+  "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
   ;;
 
 crmcontactslook|crmcontactsload)
