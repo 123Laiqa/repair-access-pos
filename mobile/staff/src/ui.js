@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { c } from './theme';
 
 export const H1 = ({ children, style }) => <Text style={[{ fontSize: 26, fontWeight: '800', color: c.dark, letterSpacing: -0.6, marginBottom: 6 }, style]}>{children}</Text>;
@@ -8,15 +9,26 @@ export const Eyebrow = ({ children }) => <Text style={{ color: c.brand, fontSize
 export const Muted = ({ children, style }) => <Text style={[{ color: c.muted, fontSize: 13, lineHeight: 19 }, style]}>{children}</Text>;
 export const Label = ({ children }) => <Text style={{ fontSize: 12, fontWeight: '700', color: '#476078', marginBottom: 6 }}>{children}</Text>;
 
-export function Field({ label, ...props }) {
+/** A password box gets a show/hide eye at its right edge. */
+export function Field({ label, secureTextEntry, ...props }) {
+  const [shown, setShown] = useState(false);
+  const box = (
+    <TextInput placeholderTextColor="#a3afbc" {...(secureTextEntry ? { autoCapitalize: 'none', autoCorrect: false, spellCheck: false } : null)} {...props} secureTextEntry={!!secureTextEntry && !shown} accessibilityLabel={label || props.placeholder}
+      style={[{ borderWidth: 1, borderColor: '#cfdfed', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: c.dark, backgroundColor: '#fff' }, secureTextEntry && { paddingRight: 52 }, props.style]} />
+  );
   return (
     <View style={{ marginBottom: 14 }}>
       {label ? <Label>{label}</Label> : null}
-      <TextInput placeholderTextColor="#a3afbc" {...props} accessibilityLabel={label || props.placeholder}
-        style={[{ borderWidth: 1, borderColor: '#cfdfed', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: c.dark, backgroundColor: '#fff' }, props.style]} />
+      {secureTextEntry ? <View>{box}<ShowPassword shown={shown} onPress={() => setShown(!shown)} /></View> : box}
     </View>
   );
 }
+const ShowPassword = ({ shown, onPress }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'} onPress={onPress}
+    style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' }}>
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none"><Path stroke="#476078" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" d={shown ? 'M4 4l16 16M9.9 5.7A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.3A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.2-1M9.9 9.9a2.8 2.8 0 0 0 4 4' : 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6'} /></Svg>
+  </Pressable>
+);
 
 export function Button({ title, onPress, kind = 'primary', busy, disabled, small, style }) {
   const look = { primary: { bg: c.brand, fg: '#fff', bd: c.brand }, soft: { bg: '#edf5ff', fg: '#1668c0', bd: '#d9e9fc' },

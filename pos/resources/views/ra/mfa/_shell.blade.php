@@ -6,4 +6,4 @@ h1{font-size:22px;margin:0 0 8px}p{line-height:1.5}.sub{color:#4c5e6b}label{disp
 .err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px;margin:10px 0}.qr{display:flex;justify-content:center;margin:14px 0}.mono{font-family:ui-monospace,Menlo,monospace;letter-spacing:.06em;background:#f1f5f9;padding:8px;border-radius:8px;text-align:center;word-break:break-all}
 .codes{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-family:ui-monospace,Menlo,monospace}.codes span{background:#f1f5f9;border-radius:8px;padding:8px;text-align:center}</style></head>
 <body><main class="box">@yield('body')
-<form method="POST" action="{{ route('ra.logout') }}" style="margin-top:18px;text-align:center">@csrf<button class="link" type="submit">Sign out</button></form></main></body></html>
+<form method="POST" action="{{ route('ra.logout') }}" style="margin-top:18px;text-align:center">@csrf<button class="link" type="submit">Sign out</button></form></main>@include('ra._eye')</body></html>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { c } from './theme';
 
@@ -8,15 +8,26 @@ export const Eyebrow = ({ children }) => <Text style={{ color: c.brand, fontSize
 export const Muted = ({ children, style }) => <Text style={[{ color: c.muted, fontSize: 13, lineHeight: 19 }, style]}>{children}</Text>;
 export const Label = ({ children }) => <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 6 }}>{children}</Text>;
 
-export function Field({ label, ...props }) {
+/** A password box gets a Show/Hide button at its right edge. */
+export function Field({ label, secureTextEntry, ...props }) {
+  const [shown, setShown] = useState(false);
+  const box = (
+    <TextInput placeholderTextColor="#a3afbc" {...(secureTextEntry ? { autoCapitalize: 'none', autoCorrect: false, spellCheck: false } : null)} {...props} secureTextEntry={!!secureTextEntry && !shown} accessibilityLabel={label || props.placeholder}
+      style={[{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: c.dark, backgroundColor: '#fff' }, secureTextEntry && { paddingRight: 70 }, props.style]} />
+  );
   return (
     <View style={{ marginBottom: 14 }}>
       {label ? <Label>{label}</Label> : null}
-      <TextInput placeholderTextColor="#a3afbc" {...props} accessibilityLabel={label || props.placeholder}
-        style={[{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: c.dark, backgroundColor: '#fff' }, props.style]} />
+      {secureTextEntry ? <View>{box}<ShowPassword shown={shown} onPress={() => setShown(!shown)} /></View> : box}
     </View>
   );
 }
+const ShowPassword = ({ shown, onPress }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'} onPress={onPress}
+    style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 64, alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ color: c.brand, fontWeight: '700', fontSize: 14 }}>{shown ? 'Hide' : 'Show'}</Text>
+  </Pressable>
+);
 
 export function Button({ title, onPress, kind = 'primary', busy, disabled, small, style }) {
   const look = { primary: { bg: c.brand, fg: '#fff', bd: c.brand }, soft: { bg: '#eef2ff', fg: '#4338ca', bd: '#c7d2fe' },

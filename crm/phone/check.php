@@ -1,0 +1,56 @@
+<?php
+// Tries the phone screens on this CRM inside a transaction that is always undone. Nothing is emailed. Prints yes/no only.
+$crm = $argv[1]; require $crm.'/vendor/autoload.php';
+$app = require $crm.'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Models\{AuditLog, Client, User, WorkTask};
+use App\Services\{PhoneScreens, SoundAlerts};
+use Illuminate\Support\Facades\{Auth, DB, Http, Notification};
+config(['session.driver' => 'array', 'mail.default' => 'array', 'queue.default' => 'sync', 'cache.default' => 'array', 'crm.mfa.paused' => true]); Notification::fake(); Http::fake();
+$k = $app->make(Illuminate\Contracts\Http\Kernel::class);
+foreach ([Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, Illuminate\Routing\Middleware\ThrottleRequests::class] as $c) $app->instance($c, new class { public function handle($r, $n) { return $n($r); } });
+$bad = 0; $say = function (string $w, bool $ok) use (&$bad) { echo ($ok ? 'ok    ' : 'WRONG ').$w."\n"; $bad += !$ok; };
+$go = function (?User $u, string $m, string $path, array $d = []) use ($app, $k) { $app['session']->driver()->flush(); $app['auth']->forgetGuards(); if ($u) Auth::login($u->fresh()); return $k->handle(Illuminate\Http\Request::create($path, $m, $d)); };
+$phone = function (string $h) { preg_match('/<div class="p-screen">(.*?)<div class="p-computer">/s', $h, $a); preg_match('/<nav class="p-nav".*?<\/nav>/s', $h, $b); return [html_entity_decode(strip_tags($a[1] ?? ''), ENT_QUOTES), trim(preg_replace('/[\s\d]+/', ' ', strip_tags($b[0] ?? '')))]; };
+DB::beginTransaction();
+try {
+    $mk = function (string $n, array $roles) { $u = User::create(['name' => $n, 'email' => 'phone-'.strtolower($n).'@example.test', 'password' => 'Start-pass-12345', 'status' => 'active']); foreach ($roles as $r) $u->roleRows()->create(['role' => $r]); return $u; };
+    $boss = $mk('Boss', ['owner']); $ads = $mk('Ada', ['google_ads_setup', 'clients_only']); $sam = $mk('Sam', ['designer']); $gone = $mk('Gone', ['designer']); $gone->update(['status' => 'suspended']);
+    $c = Client::create(['legal_name' => 'Check Shop', 'status' => 'active', 'timezone' => 'Europe/London']); $hid = $mk('Lee', ['sales_manager']);
+    [$h, $nav] = $phone($go($boss, 'GET', '/')->getContent());
+    $say('owner: bottom menu', $nav === 'Home Tasks Give task Customers Menu');
+    $say('owner: six quick buttons', array_column(PhoneScreens::buttons($boss), 0) === ['Give a task', 'Who has what', 'Customers', 'Tickets', 'Staff logins', 'Google Ads'] && str_contains($h, 'Needs you'));
+    [$h, $nav] = $phone($go($ads, 'GET', '/')->getContent());
+    $say('ads person: bottom menu', $nav === 'Home Tasks Ads Customers Menu');
+    $say('ads person: six quick buttons', array_column(PhoneScreens::buttons($ads), 0) === ['Google Ads', 'Link ad account', 'Ad results', 'Customers', 'Add a note', 'My day']);
+    $say('every quick button opens', collect([$boss, $ads, $sam])->every(fn ($u) => collect(PhoneScreens::buttons($u))->every(fn ($b) => $go($u, 'GET', substr($b[1], strlen(url('/'))))->getStatusCode() === 200)));
+    foreach (['owner' => $boss, 'ads person' => $ads, 'designer' => $sam] as $n => $u) $say("$n: every page in the menu opens", collect(PhoneScreens::menu($u))->flatten(1)->reject(fn ($x) => $x[2] === 'eva-training')->every(function ($x) use ($go, $u) { $s = $go($u, 'GET', route($x[2], [], false))->getStatusCode(); if ($s !== 200) echo "      {$x[2]} $s\n"; return $s === 200; }));
+    $m = $go($ads, 'GET', '/menu')->getContent(); $say('the menu hides what a person can\'t open', !str_contains($m, 'Audit log') && !str_contains($m, 'Staff logins and access') && str_contains($m, 'Google Ads'));
+    $say('only people who run the team can give tasks', $go($ads, 'GET', '/give-task')->getStatusCode() === 403 && $go($ads, 'POST', '/give-task', ['owner_user_id' => $sam->id, 'job' => 'x', 'when' => 'tomorrow'])->getStatusCode() === 403);
+    $f = $go($boss, 'GET', '/give-task')->getContent(); $say('the form lists active staff and customers', str_contains($f, 'data-name="Ada"') && !str_contains($f, 'data-name="Gone"') && str_contains($f, 'Check Shop'));
+    $cur = SoundAlerts::switchedOn() ? json_decode(json_encode(SoundAlerts::feed($ads, [])['cursor']), true) : null; $before = WorkTask::max('id') ?? 0;
+    $go($boss, 'POST', '/give-task', ['owner_user_id' => $ads->id, 'job' => 'Link their Google Ads account to ours, then check that calls are counted.', 'client_id' => $c->id, 'when' => 'tomorrow', 'check' => '1']);
+    $t = WorkTask::where('id', '>', $before)->first();
+    $say('a task is given', $t && $t->owner_user_id === $ads->id && $t->client_id === $c->id && $t->title === 'Link their Google Ads account to ours' && str_contains($t->instructions, 'counted') && $t->needs_review && $t->reviewer_user_id === $boss->id);
+    $say('and written in the audit log', AuditLog::where('action', 'work.given')->where('auditable_id', $t->id)->where('actor_user_id', $boss->id)->exists());
+    if ($cur !== null) $say('the person\'s "Task assigned to me" alert plays, the giver\'s doesn\'t', collect(SoundAlerts::feed($ads, $cur)['events'])->where('kind', 'task-assigned')->count() === 1 && collect(SoundAlerts::feed($boss, $cur)['events'])->where('kind', 'task-assigned')->isEmpty()); else echo "note  sound alerts are off here; the notice on Home is what shows\n";
+    [$h] = $phone($go($ads, 'GET', '/')->getContent()); $say('their Home shows the new task', str_contains($h, 'New task from Boss'));
+    $say('someone else can\'t open it', $go($sam, 'GET', "/work/{$t->id}")->getStatusCode() === 404);
+    [$h] = $phone($go($ads, 'GET', "/work/{$t->id}")->getContent()); $say('it opens with customer, time and giver', str_contains($h, 'Check Shop') && str_contains($h, 'Tomorrow, 4 PM') && str_contains($h, 'Boss') && str_contains($h, 'I’m stuck'));
+    [$h] = $phone($go($ads, 'GET', '/')->getContent()); $say('and the notice goes once it is opened', !str_contains($h, 'New task from'));
+    $act = fn (User $u, array $d) => $go($u, 'POST', "/work/{$t->id}/act", $d);
+    $act($ads, ['action' => 'start']); $say('start', $t->fresh()->status === 'in_progress');
+    $act($ads, ['action' => 'block', 'blocker' => 'No login yet']); [$h] = $phone($go($boss, 'GET', '/')->getContent()); $say('stuck reaches the owner', $t->fresh()->status === 'blocked' && str_contains($h, 'Ada is stuck'));
+    $act($ads, ['action' => 'finish']); $say('finishing needs a note', $t->fresh()->status === 'blocked');
+    $act($ads, ['action' => 'finish', 'evidence_note' => 'Linked.']); [$h] = $phone($go($boss, 'GET', '/work?p=check')->getContent()); $say('finished work waits for the check', $t->fresh()->status === 'review' && str_contains($h, 'Ada'));
+    $act($ads, ['action' => 'approve']); $say('and not by the person who did it', $t->fresh()->status === 'review');
+    $act($boss, ['action' => 'approve']); [$h] = $phone($go($ads, 'GET', '/work')->getContent()); $say('the owner approves and it closes', $t->fresh()->status === 'done' && str_contains($h, 'Finished today'));
+    $before = WorkTask::max('id'); $go($boss, 'POST', '/give-task', ['owner_user_id' => $sam->id, 'job' => 'Tidy the folder', 'when' => 'pick', 'pick' => now()->addDays(3)->format('Y-m-d\TH:i'), 'check' => '0']); $n = WorkTask::where('id', '>', $before)->first();
+    $say('a task needs no customer', $n && $n->client_id === null && !$n->needs_review && collect(["/work/{$n->id}", '/work?view=team', '/work?p=next', '/work', '/my-day', '/'])->every(fn ($x) => $go($boss, 'GET', $x)->getStatusCode() === 200) && $go($sam, 'GET', "/work/{$n->id}")->getStatusCode() === 200);
+    $n->forceFill(['due_at' => now()->subHour()])->save(); app(App\Services\WorkTaskService::class)->remindAndEscalate(); $say('late work without a customer is still raised', $n->fresh()->escalated_at !== null);
+    $before = WorkTask::max('id'); foreach ([['owner_user_id' => $gone->id, 'when' => 'tomorrow'], ['owner_user_id' => $sam->id, 'when' => 'pick', 'pick' => '2020-01-01T10:00'], ['owner_user_id' => $sam->id, 'when' => 'never'], ['when' => 'tomorrow']] as $d) $go($boss, 'POST', '/give-task', $d + ['job' => 'x']);
+    $go($hid, 'POST', '/give-task', ['owner_user_id' => $sam->id, 'job' => 'x', 'when' => 'tomorrow', 'client_id' => $c->id]);
+    $say('a wrong person, time or hidden customer is refused', WorkTask::where('id', '>', $before)->doesntExist());
+    $h = $go($boss, 'GET', '/work')->getContent(); $say('the computer view is still on the page', str_contains($h, '<div class="p-computer">') && str_contains($h, 'class="side"') && str_contains($h, 'Recurring'));
+} catch (Throwable $e) { $bad++; echo 'WRONG '.class_basename($e).': '.mb_substr($e->getMessage(), 0, 200).' '.basename($e->getFile()).':'.$e->getLine()."\n"; }
+while (DB::transactionLevel()) DB::rollBack();
+echo 'PHONESCREENS='.($bad ? 'broken' : 'works')."\n";

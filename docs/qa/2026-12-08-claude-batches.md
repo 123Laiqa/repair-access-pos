@@ -2314,3 +2314,17 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Book a repair (Confirm step, every layout): optional IMEI or serial box with the camera scan button and one line on why. Booking without one shows a single reminder that staff can pass. It follows Counter settings > IMEI / serial number. The Quick notes setting still has no box on this page.
 - Repair page on a phone was 341px too wide: grids used `1fr`, so the history table stretched the page. Now `minmax(0,1fr)` in the shared layout, and a card that holds a bare table slides by itself. Also fixed: newsletter, SEO, its Google and report pages, website delivery options, trade cart. 184 pages measured at 390px, before and after.
 - Tests: `RaBookingImeiTest`, plus a phone-sized browser booking with and without an IMEI. No migration. Rollback: revert the merge.
+
+## 30 Dec 2026: CRM phone screens (built, NOT live: waits for the owner's yes after seeing pictures)
+
+- `crm/phone/`: at 640px and below the CRM shows a dark bar, a bottom menu and phone versions of Home, Tasks and one task, from the owner's approved drawings. New: Give a task (`/give-task`, needs `team.workload`) and the full Menu page. Buttons follow what each person can open; nobody's access changes.
+- `WorkTaskService::give` writes the task and a `work.given` audit entry; the "Task assigned to me" sound alert now also listens for it. Migration: `work_tasks.client_id` optional, `given_by_user_id`, `seen_at`.
+- Tests: `crm/phone/check.php` (28 checks, always undone), 20 phone screenshots at 390px with no sideways slide, and the computer view compared pixel by pixel before and after on 9 pages at 1280px and 800px for two people (only the "last sign-in" seconds differ).
+- Go live: `crmphone` (backup, install, migrate, check, goes back by itself). Look only: `crmphonecheck`. Rollback: `code.tgz` in `backups/crm-phone-*`.
+
+## 30 Dec 2026: show/hide eye on password boxes
+
+- POS and Super Admin: `public/js/ra-eye.js` (loaded by the four page shells) puts an eye on every box named password, password_confirmation or new_password, and on the till unlock box. The password is hidden again before the form is sent. While shown, the box is still private to Eva and left out of live help. API keys, payment secrets, till PINs and customers' device passcodes have no eye.
+- CRM: `crm/password-eye/install.php` uses the same script. Release action `crmeye` (look only: `crmeyecheck`); rollback `code.tgz` in `backups/crm-eye-*`.
+- Apps (staff, trade view and practice screens, Super Admin app, trade shop app, Agent Pro, CRM staff): in the code for the next build; build 60 does not have it. The admin and CRM apps use the words Show/Hide, because they don't carry a picture library.
+- Tests: `RaPasswordEyeTest`; browser check of sign-in, sign-up, staff, account, lock, shutdown and hours pages at 1280px and 390px; all five apps opened as web builds. No migration. Rollback: revert the merge.

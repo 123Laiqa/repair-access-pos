@@ -12,6 +12,8 @@ const PATHS = {
   more: 'M4 7h16M4 12h16M4 17h16',
   search: 'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM20 20l-4.2-4.2',
   next: 'm9.5 6 6 6-6 6', back: 'm14.5 6-6 6 6 6', close: 'M6.5 6.5l11 11M17.5 6.5l-11 11', check: 'm5 12.5 4.5 4.5L19 7.5',
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6',
+  eyeOff: 'M4 4l16 16M9.9 5.7A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.3A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.2-1M9.9 9.9a2.8 2.8 0 0 0 4 4',
   screen: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3ZM10.5 18h3',
 };
 export const Icon = ({ n, size = 22, color = c.ink, width = 1.8 }) => <Svg width={size} height={size} viewBox="0 0 24 24" fill="none"><Path d={PATHS[n]} stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
@@ -30,12 +32,17 @@ export function Button({ title, onPress, soft, busy, disabled, style }) {
   );
 }
 export const Link = ({ title, onPress }) => <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: c.brand, fontWeight: '700', fontSize: 15 }}>{title}</Text></Pressable>;
-export function Field({ label, style, ...p }) {
+export function Field({ label, style, secureTextEntry, ...p }) {
+  const [shown, setShown] = useState(false); // a password box gets an eye
+  const box = (
+    <TextInput accessibilityLabel={label} placeholderTextColor="#94a2b5" {...p} secureTextEntry={!!secureTextEntry && !shown}
+      style={[{ minHeight: 48, borderWidth: 1, borderColor: '#cbd7e6', borderRadius: 12, paddingHorizontal: 14, fontSize: 16, color: c.ink, backgroundColor: '#fff' }, secureTextEntry && { paddingRight: 50 }, style]} />
+  );
   return (
     <View style={{ marginBottom: 12 }}>
       <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, marginBottom: 6 }}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor="#94a2b5" {...p}
-        style={[{ minHeight: 48, borderWidth: 1, borderColor: '#cbd7e6', borderRadius: 12, paddingHorizontal: 14, fontSize: 16, color: c.ink, backgroundColor: '#fff' }, style]} />
+      {secureTextEntry ? <View>{box}<Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'} onPress={() => setShown(!shown)}
+        style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' }}><Icon n={shown ? 'eyeOff' : 'eye'} color={c.muted} /></Pressable></View> : box}
     </View>
   );
 }

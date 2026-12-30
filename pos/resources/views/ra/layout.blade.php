@@ -636,5 +636,6 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(a&&out(a.href)){e.preventDefault();e.stopPropagation();alert(no)}},true);
 const open=window.open;window.open=function(u,...r){if(out(u)){alert(no);return null}return open.call(window,u,...r)}})()</script>
 @endif
+@include('ra._eye')
 </body>
 </html>
