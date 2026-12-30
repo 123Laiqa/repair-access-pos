@@ -25,7 +25,7 @@ final class RaAgentTyped
     /** Is this shop named for it? Its pages then stay in AI view, whether or not Google can be used. */
     public static function on(?User $u): bool
     {
-        return $u !== null && RaAgentChat::for($u) && EvaVoice::named((string) config('ra_agent_typed.shops'), (int) $u->ra_shop_id);
+        return $u !== null && RaAgentChat::for($u) && (EvaVoice::named((string) config('ra_agent_typed.shops'), (int) $u->ra_shop_id) || RaAgentTrial::named((int) $u->ra_shop_id));
     }
 
     /** What stops it, in words for the person, or null when it can work. */
@@ -41,8 +41,16 @@ final class RaAgentTyped
     /** @param array{page?: ?string, waiting?: bool} $screen @return array{0: ?string, 1: ?array} an address to open, and what the browser does next */
     public static function send(User $u, object $t, string $body, array $screen = []): array
     {
+        EvaHands::$typing = true;
+        try { return self::begin($u, $t, $body, $screen); } finally { EvaHands::$typing = false; }
+    }
+
+    private static function begin(User $u, object $t, string $body, array $screen): array
+    {
+        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say); return [null, null]; }
         if ($r = self::card($u, $body)) { RaAgentChat::answer($t, (string) $r[0], $r[1]); return [$r[2] ?? null, null]; }
         if ($why = self::stopped($u)) return [self::without($u, $t, $body, $why), null];
+        if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) return [self::without($u, $t, $body, $why), null];
         $mask = new RaAgentMask((int) $u->ra_shop_id);
         $contents = []; $asked = $named = false;
         $rows = DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->orderByDesc('id')->limit((int) config('ra_agent_typed.history') + 1)->get(['sender', 'body'])->reverse()->values();
@@ -88,6 +96,12 @@ final class RaAgentTyped
 
     /** @param list<array> $results @return array{0: object, 1: ?string, 2: ?array} the chat, an address to open and the next step */
     public static function step(User $u, string $id, ?array $results, ?string $told, bool $stop): array
+    {
+        EvaHands::$typing = true;
+        try { return self::next($u, $id, $results, $told, $stop); } finally { EvaHands::$typing = false; }
+    }
+
+    private static function next(User $u, string $id, ?array $results, ?string $told, bool $stop): array
     {
         $kept = Cache::pull("agent-typed:$id");
         $s = $kept ? json_decode(Crypt::decryptString($kept), true) : null;
@@ -171,6 +185,7 @@ final class RaAgentTyped
         $body = self::setup($u);
         while ($s['steps']++ < (int) config('ra_agent_typed.steps')) {
             [$status, $j] = self::google($u, $body + ['contents' => self::clean($s['contents'])]);
+            if ($j === null && $s['steps'] === 1 && empty($s['ran']) && !isset(end($s['contents'])['parts'][0]['functionResponse'])) RaAgentTrial::back((int) $u->ra_shop_id);
             if ($j === null) return [self::without($u, $t, $s['said'], $status === 429 ? 'Google\'s AI is used up for now' : (in_array($status, [400, 401, 403], true) ? 'Google\'s AI did not accept our request' : 'Google\'s AI isn\'t answering right now'), count($s['contents']) > 1 && isset(end($s['contents'])['parts'][0]['functionResponse'])), null];
             $c = $j['candidates'][0] ?? []; $parts = array_values(array_filter($c['content']['parts'] ?? [], 'is_array'));
             $calls = array_values(array_filter($parts, fn ($p) => isset($p['functionCall']['name'])));
@@ -439,17 +454,18 @@ final class RaAgentTyped
     private static function without(User $u, object $t, string $body, string $why, bool $started = false): ?string
     {
         if ($started) { RaAgentChat::answer($t, "$why, so I had to stop part way. Anything already saved stays saved. You can finish it yourself on the page, or ask me again in a few minutes."); return null; }
+        $trial = str_contains($why, 'upgrade'); $so = $trial ? '. For now' : ', so'; // the trial's own words end a sentence
         [$text, $data, $go] = RaAgentChat::reply($u, $body) + [2 => null];
         // The person can add a missing model on that same page.
         if ($text !== null) $text = str_replace("I can't find that model in your price list, so check the name there.", 'That model is not in your price list under that name. You can add it on that page.', $text);
-        if ($text !== null) { RaAgentChat::answer($t, "$why, so I can only do simple things. $text", $data); return $go; }
+        if ($text !== null) { RaAgentChat::answer($t, "$why$so I can only do simple things. $text", $data); return $go; }
         $low = trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($body)) ?? '');
         foreach (self::CLOSEST as $words => $routes) if (preg_match($words, $low)) foreach ($routes as $r) if (RaAgentChat::opens($u, $r) && ($name = self::called($u, $r))) {
-            RaAgentChat::answer($t, "$why, so I can't do this job for you just now. I've opened $name, where you can do it yourself. You can also ask me again in a few minutes.");
+            RaAgentChat::answer($t, "$why$so I can't do this job for you. I've opened $name, where you can do it yourself.".($trial ? '' : ' You can also ask me again in a few minutes.'));
             return route($r, [], false);
         }
         $pages = RaSupportAnswers::pagesFor($u, $body);
-        RaAgentChat::answer($t, "$why, so I can't work this one out just now. ".($pages ? "$pages\nOur support team can read this chat too." : 'Here are your pages, and our support team can read this chat too.'), $pages ? null : RaAgentChat::pages($u));
+        RaAgentChat::answer($t, "$why$so I can't work this one out. ".($pages ? "$pages\nOur support team can read this chat too." : 'Here are your pages, and our support team can read this chat too.'), $pages ? null : RaAgentChat::pages($u));
         return null;
     }
 

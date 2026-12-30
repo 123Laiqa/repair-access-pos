@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTyped};
+use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTrial, RaAgentTyped};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
 use App\Services\RaSupportChat;
 use Illuminate\Http\{JsonResponse, Request};
@@ -28,7 +28,7 @@ class RaAgentChatController extends Controller
 
     private function now(User $u, object $t, int $after, ?string $go = null, ?array $do = null): JsonResponse
     {
-        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'go' => $go] + ($do ? ['do' => $do] : []));
+        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id), 'go' => $go] + ($do ? ['do' => $do] : []));
     }
 
     public function show(Request $r)
@@ -43,7 +43,7 @@ class RaAgentChatController extends Controller
         $u = $this->person($r);
         $t = $r->integer('chat') ? Chat::chat($u, $r->integer('chat')) : null;
         if ($t && $r->boolean('read')) app(RaSupportChat::class)->shopRead($t);
-        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u)]);
+        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id)]);
     }
 
     public function send(Request $r): JsonResponse
@@ -108,7 +108,7 @@ class RaAgentChatController extends Controller
     public function task(Request $r): JsonResponse
     {
         $u = $this->person($r);
-        abort_unless(EvaHands::on($u), 404);
+        abort_unless(EvaHands::on($u) || RaAgentTyped::on($u), 404);
         Shares::count((int) $u->ra_shop_id, (int) $u->id, 'tasks', 1);
         return $this->json(['use' => Shares::use($u)]);
     }
