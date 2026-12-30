@@ -113,7 +113,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
+declare -A SWITCH_ALLOW=([RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0|all' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
   [RA_MOBILE_BOOTH_TESTWEB]='true|false' [RA_WORKING_TESTWEB_CHECKOUT]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_PHONELABS_EXCHANGE_ENABLED]='true|false' [RA_PHONELABS_EXCHANGE_RECONCILE]='true|false'
@@ -938,6 +938,11 @@ siteopencheck)
   "$PHP" "$ROOT/deploy/cpanel/site-open-check.php" "$CTL/site-open" --images 2>&1 | tail -90
   ;;
 
+siteread)
+  # Read-only: folders and named parts of files of one shop's own website, from a private list. Never .env files.
+  "$PHP" "$ROOT/deploy/cpanel/site-read.php" "$L" "$CTL/site-read.json" 2>&1 | tail -260
+  ;;
+
 sitechangelook|sitechangeapply|sitechangeundo|sitechangeexact)
   # Named files of one shop's own website, from a private plan; backs up first and puts everything back if a page stops opening.
   "$PHP" "$ROOT/deploy/cpanel/site-file-change.php" "$L" "${ACTION#sitechange}" "$CTL/site-change-plan.json" "$CTL/site-change-undo.json" 2>&1 | tail -90
@@ -1089,7 +1094,7 @@ onlinepaypausecheck|onlinepaypause)
 
 aftertestweb)
   # Read-only check of the shops' test websites after a release.
-  "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 12:38:00" 2>&1 | tail -40
+  "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 15:02:00" 2>&1 | tail -40
   ;;
 
 publicsitelook)
@@ -1213,7 +1218,7 @@ crmcompanycheck|crmcompany)
   C=$H/soft-access-crm; F=$CTL/crm-company.json; chmod 600 "$F"; W=
   if [ "$ACTION" = crmcompany ]; then
     B=$H/backups/crm-company-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
-    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" clients client_branches contacts | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" clients client_branches contacts pos_mappings | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
     [ "$rc" = 0 ] && gzip -t "$B" && chmod 600 "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
   fi
   "$PHP" "$ROOT/crm/contacts/company-fill.php" "$C" "$F" $W
@@ -1339,6 +1344,18 @@ playreviewer|playreviewerrenew|playreviewerclose)
   (cd "$L" && "$PHP" artisan ra:play-reviewer --file="$D/reviewer-login.txt" --apply --no-ansi 2>&1 | tail -4)
   ls -l "$D" | awk 'NR>1{print $1,$5,$9}'
   ;;
+testcopiesaddcheck|testcopiesadd)
+  # Later old-POS changes (one return, one open delivery) into shop 19's test copies, once only. add: the whole database is backed up first.
+  D=$H/ra-test-copies/changes-20261230.json; [ -s "$D" ] || { echo "FAIL: no data file"; exit 1; }; chmod 600 "$D"
+  if [ "$ACTION" = testcopiesadd ]; then
+    umask 077; B="$H/backups/pos-before-test-copies-$(date +%Y%m%d-%H%M%S).sql.gz"
+    printf '[client]\nhost=%s\nuser=%s\npassword="%s"\n' "$(envget DB_HOST "$L/.env")" "$(envget DB_USERNAME "$L/.env")" "$(envget DB_PASSWORD "$L/.env")" > "$H/.rarel.cnf"
+    mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$L/.env")" | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && [ "$(stat -c %s "$B")" -gt 500000 ] || { echo "FAIL: backup"; exit 1; }; echo "backup $B $(du -h "$B" | cut -f1)"
+    "$PHP" "$ROOT/deploy/cpanel/test-copies-add.php" "$L" 19 load "$D" 2>&1 | tail -70
+  else "$PHP" "$ROOT/deploy/cpanel/test-copies-add.php" "$L" 19 check "$D" 2>&1 | tail -70; fi
+  ;;
+
 testcopiesshow|testcopieslook|testcopiesmake|testcopiesaddresses|testcopiesloadcheck|testcopiesload|testcopiesrenew|testcopiesoff)
   # Test copies of shop 19's POS on its own domain (owner, 29 Dec 2026). They can't message anyone or take a card. The logins go to a private file, never printed.
   D=$H/ra-test-copies; STEP=${ACTION#testcopies}; umask 077; mkdir -p "$D"; [ -e "$D/old-records.json" ] && chmod 600 "$D/old-records.json"
