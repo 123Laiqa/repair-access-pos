@@ -4,7 +4,7 @@ namespace App\Services\AgentPro;
 
 use App\Http\Controllers\RaPhoneGridController;
 use App\Services\Phones\{GridPhones, PhoneMenu, PhoneRules};
-use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\{DB, Route};
 
 /**
  * Eva on the phone trader menu (owner, 30 Dec 2026): its words and which page is for what, only where the switch names the shop. Her saves
@@ -48,7 +48,10 @@ final class EvaPhones
         foreach (['Take customer returns' => 'customer', 'Return phones to supplier' => 'supplier'] as $name => $kind) $add($name, 'ra.phones.return', ['kind' => $kind]);
         foreach (['Receive a payment' => 'in', 'Make a payment' => 'out'] as $name => $way) $add($name, 'ra.accounts.pay', ['way' => $way]);
         $add('New account', 'ra.accounts.new');
-        if (PhoneRules::may($u, 'prices') && ($grid = RaPhoneGridController::gridUrl($u))) {
+        $add('Shop repairs', 'ra.phones.repairs', ['show' => 'all']);
+        $add('Low stock: phones', 'ra.phones.levels', ['show' => 'low']);
+        $add('Low stock: other items', 'ra.buying.low');
+        if (self::grid($u) && PhoneRules::may($u, 'prices') && ($grid = RaPhoneGridController::gridUrl($u))) {
             $at = parse_url($grid, PHP_URL_PATH).(($q = parse_url($grid, PHP_URL_QUERY)) ? "?$q" : '');
             $out['Price grid'] = ['url' => $at, 'find' => $at.($q ? '&' : '?').'q='];
         }
@@ -56,10 +59,16 @@ final class EvaPhones
         return $out;
     }
 
+    /** Has this shop any models on a price grid? Without them the grid is an empty page, and Phone prices is the one place for a phone's price. */
+    public static function grid(object $u): bool
+    {
+        return DB::table('ra_catalog_devices')->where('ra_shop_id', (int) $u->ra_shop_id)->where('active', 1)->exists();
+    }
+
     public static function guide(object $u): string
     {
         $read = fn (string $f) => "\n\n".trim((string) file_get_contents(resource_path("eva/shops/$f.md")));
-        return (self::knows($u) ? $read('phone-trader') : '').(self::waits($u) ? $read('phone-trader-asks') : '');
+        return (self::knows($u) ? $read('phone-trader').(self::grid($u) ? '' : $read('phone-trader-no-grid')) : '').(self::waits($u) ? $read('phone-trader-asks') : '');
     }
 
     /** The search box of open_page works on these pages too. */

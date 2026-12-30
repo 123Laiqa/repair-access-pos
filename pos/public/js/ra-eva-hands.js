@@ -125,8 +125,8 @@ window.RaEvaHands = o => {
     const all = list.map(f => { const own = label(f).split(/,\s/).slice(1).join(' '); return [f, split(own || (f.closest('tr') || f).textContent), !!own]; }).filter(x => w.every(k => has(x[1], k)));
     const exact = all.filter(x => x[2] && x[1].every(t => w.includes(t))); return (exact.length ? exact : all).map(x => x[0]);
   }
-  // Phone prices has one box and one button on each line, and near names the line.
-  const LINES = /^\/pos\/phones\/prices$/, line_ = near => { const c = near && LINES.test(win().location.pathname) ? cell(fields().filter(f => f.closest('tbody tr') && /, /.test(label(f))), near) : []; return c.length === 1 ? c[0].closest('tr') : null; };
+  // Phone prices has the price, its button and the trade price on each line, and near names the line.
+  const LINES = /^\/pos\/phones\/prices$/, line_ = near => { const c = near && LINES.test(win().location.pathname) ? cell(fields().filter(f => f.closest('tbody tr') && /, /.test(label(f))), near) : []; const rows = new Set(c.map(f => f.closest('tr'))); return rows.size === 1 ? [...rows][0] : null; };
   function unmark() { marks.forEach(m => m.tag.remove()); marks = []; }
   function mark(list) {
     unmark(); const d = doc();

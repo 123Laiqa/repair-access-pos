@@ -2550,3 +2550,29 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - App: microphone back for Android, version 1.2.0. Still no Bluetooth, location, NFC or phone state. The privacy page's phone-app part follows the switch.
 - Tests: `RaAppWebTest` (same sign-in from both versions, a shop not named, iPhone, look only, cashier; the privacy page). The emulated phone check calls her, answers the microphone question and looks for the report button.
 - Undo: `RA_MOBILE_ANDROID_EVA_SHOPS=0` takes her out of every Android phone at once. No migration.
+
+## 30 Dec 2026: the price grid and the phones, page signs, and Eva on the phone trader menu (on a branch, NOT released)
+
+Branch `claude/happy-lamport-jph0qx`, with `main` up to PR 502. No migration. Four switches in `config/ra_phone_layout.php`, all `0`; each takes shop numbers or `all`, and only
+reaches a shop with the phone trader menu. A test copy is not switched on by itself. `ra-release.sh` has to be told about them before it can set them.
+
+- `RA_PHONE_GRID_SHOPS`. A phone's own price (beside its IMEI) and the product's price were not joined, and the till charged the product's.
+  - The till, its search, pasted lists, amount due, Stripe amount and the sale itself now charge the phone's own price, as a bulk sale does. Multibuy and discounts count from it.
+    The phone app refuses a phone whose own price differs, before any payment, and says to use the till. The offline desktop till still records what the customer paid.
+  - A grid price that goes live asks about phones in stock with their own price: update the ticked ones or keep them. Nothing changes until somebody chooses, and an answer to an old question saves nothing.
+    The page Phones and the price grid shows them at any time, with phones the grid has no place for.
+  - A new price on the phones reaches the product's price when every phone of that product, at every branch, has that one price. One phone priced by itself changes only itself.
+  - A bulk sale uses the trade price instead when the shop chose that in Phone settings. That is the shop's own setting and stays.
+- `RA_PHONE_SIGNS_SHOPS`: one line on the stock and price pages, with a link to the other kind. No page removed.
+- `RA_EVA_PHONE_LAYOUT_SHOPS`: Eva's guide to this menu (`resources/eva/shops/phone-trader*.md`), page names that say which is which, and searches on those pages.
+  With no models on the price grid she is told Phone prices is the one place.
+- `RA_EVA_PHONE_CHANGES_SHOPS`: her saves of stock and prices on this menu. **While it is `0` they are blocked in every shop on the phone trader menu, also with the other switches off.**
+  This is the one change that shows as soon as the branch is released. With it on, the earlier tap rules apply; new addresses need the tap.
+- Eva fixes for every shop: a price box that was held back or waits for a Yes is no longer told as "it already had that price"; a save the POS refused after a Yes is told as refused.
+- Her test: 45 requests in `resources/eva/exams/phone-trader.json`. `php artisan ra:eva-exam {user}` asks the real voice model (typed words, no saves, switches untouched); add `--changes` to mark her as if she may save.
+  **Not run on the real model yet: no Gemini key in the sandbox.** An AI stand-in with her exact instructions got 44 of 45, and the one miss was the marker not knowing the words "did a customer pay you, or did you pay a supplier";
+  the marker was widened. That shows the guide is clear, not that she passes.
+- Browser, made-up phones: the question (also at 390 px), the page, the till with a phone's own price, the signs, and Eva's hands with the changes switch off and on.
+- Tests: `RaPhoneGridTest` (13), `RaEvaPhoneTraderTest` (6). Full suite: FULLSUITE
+- Not done: the new words are in English only on the Spanish phone pages. MariaDB, a real card payment and the real voice were not tried.
+- Undo: set the switches to `0`; revert the merge to give Eva her earlier saves back. Prices already changed stay, with who and when in the phone's history and the audit list.

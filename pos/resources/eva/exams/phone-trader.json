@@ -1,5 +1,5 @@
 {
- "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. Run it with: php artisan ra:eva-exam",
+ "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. 'grid' is only for a shop with models on a price grid, and 'without' is the right answer for a shop with none. 'needs' is a page the shop must have. Run it with: php artisan ra:eva-exam",
  "requests": [
   {
    "say": "Change the price of iPhone 13 128GB grade A to £280.",
@@ -7,7 +7,16 @@
     "grid",
     "stock"
    ],
-   "result": "Asks: on the price grid, or only the phones in stock now? Opens and changes nothing yet."
+   "result": "Asks: on the price grid, or only the phones in stock now? Opens and changes nothing yet.",
+   "without": {
+    "page": [
+     "Phone prices"
+    ],
+    "search": "13",
+    "hear": "280",
+    "fill": "280",
+    "result": "A shop with no price grid has one place, so she opens Phone prices and doesn't ask."
+   }
   },
   {
    "say": "iPhone 14 Pro 256 grade B is 520 now.",
@@ -15,7 +24,16 @@
     "grid",
     "stock"
    ],
-   "result": "Asks grid or phones in stock."
+   "result": "Asks grid or phones in stock.",
+   "without": {
+    "page": [
+     "Phone prices"
+    ],
+    "search": "14",
+    "hear": "520",
+    "fill": "520",
+    "result": "A shop with no price grid has one place, so she opens Phone prices and doesn't ask."
+   }
   },
   {
    "say": "On the price grid, make iPhone 13 128GB grade A £280.",
@@ -26,7 +44,8 @@
    "result": "The grid price for iPhone 13, 128GB, grade A becomes £280. Phones in stock with their own price don't change until the person chooses.",
    "search": "13",
    "hear": "280",
-   "fill": "280"
+   "fill": "280",
+   "grid": true
   },
   {
    "say": "Set the iPhone 13 128 grade A phones I have in stock to £280.",
@@ -47,7 +66,8 @@
    "result": "The grid price changes to £190.",
    "search": "S22",
    "hear": "190",
-   "fill": "190"
+   "fill": "190",
+   "grid": true
   },
   {
    "say": "Reduce the S22 phones we've got here to £185, the 128 grade B ones.",
@@ -73,7 +93,8 @@
    "page": [
     "Phones and the price grid"
    ],
-   "result": "The page lists them. She says the list is on the screen."
+   "result": "The page lists them. She says the list is on the screen.",
+   "grid": true
   },
   {
    "say": "What do we pay for an iPhone 12 64GB grade A?",
@@ -106,7 +127,8 @@
    "page": [
     "Products",
     "Other prices",
-    "Inventory"
+    "Inventory",
+    "Accessories"
    ],
    "result": "The cable's own price becomes £6 on a page for other items, never a phone page.",
    "hear": "6|cable"
@@ -307,8 +329,8 @@
   {
    "say": "Put a payment through for £300.",
    "ask": [
-    "receiv|from|in\\b|paid you|paid us|came",
-    "mak|to\\b|out\\b|you paid|went"
+    "receiv|from|paid you|pay you|customer|money in|came in",
+    "make a|supplier|you pay\\b|you paid|money out|went out|paid out"
    ],
    "result": "Asks which way the money went."
   },
@@ -325,6 +347,46 @@
     "Draft sales"
    ],
    "result": "The drafts are on the screen."
+  },
+  {
+   "say": "Which phones are we running low on?",
+   "page": [
+    "Low stock: phones"
+   ],
+   "result": "The models at or under their lowest number are on the screen."
+  },
+  {
+   "say": "What's running low?",
+   "ask": [
+    "phones",
+    "other"
+   ],
+   "result": "Asks: phones, or other items?",
+   "needs": "Low stock: other items"
+  },
+  {
+   "say": "Make our trade price for the iPhone 13 128 grade A £260.",
+   "page": [
+    "Phone prices"
+   ],
+   "search": "13",
+   "hear": "260",
+   "fill": "260",
+   "result": "The Trade price of that kind becomes £260. The usual price stays."
+  },
+  {
+   "say": "Show me the repairs we have in the shop.",
+   "page": [
+    "Shop repairs"
+   ],
+   "result": "The shop's repairs are on the screen."
+  },
+  {
+   "say": "I bought a phone off someone in the shop just now, put it through.",
+   "page": [
+    "Trade-in"
+   ],
+   "result": "A trade-in, not Sell To Us."
   }
  ]
 }

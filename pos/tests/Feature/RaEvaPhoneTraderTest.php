@@ -40,7 +40,7 @@ class RaEvaPhoneTraderTest extends TestCase
     {
         $pages = EvaVoice::pages($this->owner);
         foreach (EvaExam::requests() as $q) foreach ($q['page'] ?? [] as $p) $this->assertArrayHasKey($p, $pages, $q['say']);
-        foreach ($pages as $name => $p) if (in_array($name, ['Price grid', 'Phone prices', 'Phones by IMEI', 'Inventory', 'Other prices', 'Accounts', 'Take customer returns', 'Return phones to supplier', 'Receive a payment', 'Make a payment', 'Phone price list', 'Phones and the price grid', 'New account', 'Stock in by IMEI', 'Trade-in', 'Bulk sale'], true)) {
+        foreach ($pages as $name => $p) if (in_array($name, ['Price grid', 'Phone prices', 'Phones by IMEI', 'Inventory', 'Other prices', 'Accounts', 'Take customer returns', 'Return phones to supplier', 'Receive a payment', 'Make a payment', 'Phone price list', 'Phones and the price grid', 'New account', 'Shop repairs', 'Low stock: phones', 'Low stock: other items', 'Stock in by IMEI', 'Trade-in', 'Bulk sale'], true)) {
             $this->assertStringStartsWith('/', parse_url($p['url'], PHP_URL_PATH)); $this->get($p['url'])->assertOk();
             if (isset($p['find'])) $this->get($p['find'].'iPhone%2013')->assertOk();
         }
@@ -85,7 +85,7 @@ class RaEvaPhoneTraderTest extends TestCase
         foreach (['/pos/phones/grid-prices/check', '/pos/checkout/phone-prices', '/pos/checkout/amount-due', '/pos/price-lists/quote'] as $p) { $this->assertFalse($this->hit($off, $p), $p); $this->assertTrue($this->hit($now['routine'], $p), $p); }
         foreach (['/pos/repairs/fast/new', '/pos/checkout', '/pos/phones/sale', '/pos/phones/orders', '/pos/accounts/pay', '/pos/customers'] as $p) $this->assertFalse($this->hit($off, $p), $p);
         // Every address that is really there and saves a phone's stock or price is on the list.
-        foreach (app('router')->getRoutes() as $r) if (preg_match('#^ra\.phones\.(unit|rates\.save|grid\.save|store|move|checks|costs|tradein)#', (string) $r->getName()) && array_diff($r->methods(), ['GET', 'HEAD']))
+        foreach (app('router')->getRoutes() as $r) if (preg_match('#^ra\.phones\.(unit|rates\.save|trade-price|levels|grid\.save|store|move|checks|costs|tradein)#', (string) $r->getName()) && array_diff($r->methods(), ['GET', 'HEAD']))
             $this->assertTrue($this->hit($off, '/'.preg_replace('/\{\w+\??\}/', '1', $r->uri())), $r->uri());
         // Other shops keep what they have.
         $this->assertSame($now['person_only'], EvaHands::browser($this->other)['handsOff']);
@@ -93,6 +93,18 @@ class RaEvaPhoneTraderTest extends TestCase
         $on = EvaHands::browser($this->owner); $this->assertSame($now['person_only'], $on['handsOff']);
         // With it on, the rules for a tap are the ones that were there: a phone's price or stock is a new address, so it needs the tap.
         foreach (['/pos/phones/prices', '/pos/phones/grid-prices', '/pos/phones/unit/5', '/pos/phones/add', '/pos/phones/move', '/pos/inventory/adjust', '/pos/accounts/pay'] as $p) foreach (['routine', 'spoken', 'everyday'] as $l) $this->assertFalse($this->hit($on[$l], $p), "$l $p");
+    }
+
+    public function test_a_shop_with_an_empty_grid_has_one_place_for_a_phones_price(): void
+    {
+        \Illuminate\Support\Facades\DB::table('ra_catalog_devices')->where('ra_shop_id', $this->shop)->delete();
+        $pages = EvaVoice::pages($this->owner);
+        foreach (['Price grid', 'Buy prices'] as $p) $this->assertArrayNotHasKey($p, $pages);
+        $this->assertStringContainsString('This shop has no price grid yet', $this->said($this->owner));
+        $all = EvaExam::requests(false); $this->assertLessThan(count(EvaExam::requests()), count($all));
+        foreach ($all as $q) foreach ($q['page'] ?? [] as $p) $this->assertTrue(isset($pages[$p]) || count($q['page']) > 1, $q['say']);
+        $this->assertSame(['Phone prices'], collect($all)->firstWhere('say', 'Change the price of iPhone 13 128GB grade A to £280.')['page']);
+        config(['ra_phone_layout.eva' => '0']); $this->assertArrayHasKey('Buy prices', EvaVoice::pages($this->owner));
     }
 
     public function test_her_marks(): void

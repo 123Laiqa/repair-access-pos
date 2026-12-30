@@ -21,7 +21,9 @@ class RaEvaExam extends Command
         if (!EvaPhones::knows($u)) { $this->error('That person is not an owner or manager of a shop with the phone trader menu.'); return self::FAILURE; }
         if (!EvaVoice::hasKey()) { $this->error('There is no Gemini key on this server.'); return self::FAILURE; }
         $right = $n = $lost = 0; $exam = app(EvaExam::class);
-        foreach (EvaExam::requests() as $i => $q) {
+        $pages = EvaVoice::pages($u);
+        foreach (EvaExam::requests(EvaPhones::grid($u)) as $i => $q) {
+            if (isset($q['needs']) && !isset($pages[$q['needs']])) continue;
             if ($this->option('only') && (int) $this->option('only') !== $i + 1) continue;
             $n++;
             try {

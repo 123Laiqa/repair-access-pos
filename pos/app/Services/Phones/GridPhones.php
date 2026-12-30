@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The price grid and the phones in stock (owner, 30 Dec 2026). A phone may have its own sale price beside its IMEI, and that one is used ahead
  * of the grid. This finds the phones whose own price is not the grid's, so the person can choose: use the grid price, or keep the phone's own.
- * It never changes a price by itself.
+ * A grid change never changes a phone's price by itself. A new price on the phones does reach the product's price: see lead().
  */
 final class GridPhones
 {
@@ -104,7 +104,41 @@ final class GridPhones
                 if ($x['web'] !== null) $web += self::follow($shop, (int) strtok((string) $k, '-'));
                 PhoneTrade::audit($shop, $user, 'phones.grid_price', ['kind' => trim($x['name'].' '.$x['colour']), 'pence' => $x['new'], 'phones' => $x['n'], 'website' => $x['web'] !== null]);
             }
+            self::lead($shop, $user, $ids);
             return ['phones' => $n, 'web' => $web];
+        }, 3);
+    }
+
+    /**
+     * The other way round: a new price on the phones reaches the product's own price too, which Products, the price lists, the price grid and the
+     * website show. Only when every phone of that product in stock, at every branch, has the one price. One phone priced by itself among others
+     * changes nothing but that phone. $kind: the whole kind was priced, so colours on the grid with none in stock that shared the old price move along.
+     * Returns how many products changed.
+     */
+    public static function lead(int $shop, int $user, array $products, bool $kind = false): int
+    {
+        if (!$products || !self::on($shop)) return 0;
+        return DB::transaction(function () use ($shop, $user, $products, $kind) {
+            $was = DB::table('ra_products')->where('ra_shop_id', $shop)->whereIn('id', $products)->orderBy('id')->lockForUpdate()->pluck('price_pence', 'id');
+            $places = $kind ? self::places($shop, self::kinds($shop, $products), false) : [];
+            $set = $cells = [];
+            foreach (self::units($shop, $was->keys()->all())->groupBy('ra_product_id') as $id => $all) {
+                $p = $all->pluck('price')->unique()->values();
+                if ($p->count() !== 1 || $p[0] <= 0) continue;
+                if ((int) $was[$id] !== (int) $p[0]) $set[(int) $id] = (int) $p[0];
+                if ($c = $places[$id]['cell'] ?? null) $cells[$c] = [$places[$id]['shared'], (int) $p[0]];
+            }
+            foreach ($cells as $c => [$old, $new]) {
+                if (!$old || $old === $new) continue;
+                [$d, $g, $key] = explode('|', $c, 3);
+                $ids = array_diff(Devices::cellProducts($shop, (int) $d, (int) $g, $key), $was->keys()->all());
+                foreach (DB::table('ra_products as p')->where('p.ra_shop_id', $shop)->whereIn('p.id', $ids)->where('p.price_pence', $old)->whereNotExists(fn ($q) => $q->from('ra_serial_units as u')->whereColumn('u.ra_product_id', 'p.id')->whereIn('u.status', PhoneMoves::owned()))->orderBy('p.id')->lockForUpdate()->pluck('p.id') as $id) { $set[(int) $id] = $new; $was[$id] = $old; }
+            }
+            foreach ($set as $id => $pence) {
+                DB::table('ra_products')->where('ra_shop_id', $shop)->where('id', $id)->update(['price_pence' => $pence, 'updated_at' => now()]);
+                PhoneTrade::audit($shop, $user, 'phones.product_price', ['product_id' => $id, 'was' => (int) $was[$id], 'pence' => $pence]);
+            }
+            return count($set);
         }, 3);
     }
 

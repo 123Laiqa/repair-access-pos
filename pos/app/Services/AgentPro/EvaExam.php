@@ -16,9 +16,11 @@ final class EvaExam
         $this->talk = $talk ?? fn (object $u, string $say) => $this->call($u, $say);
     }
 
-    public static function requests(): array
+    /** The requests, as they are right for a shop with a price grid or without one. */
+    public static function requests(bool $grid = true): array
     {
-        return json_decode((string) file_get_contents(resource_path('eva/exams/phone-trader.json')), true, 512, JSON_THROW_ON_ERROR)['requests'];
+        $all = json_decode((string) file_get_contents(resource_path('eva/exams/phone-trader.json')), true, 512, JSON_THROW_ON_ERROR)['requests'];
+        return $grid ? $all : array_values(array_map(fn ($q) => isset($q['without']) ? ['say' => $q['say']] + $q['without'] : $q, array_filter($all, fn ($q) => empty($q['grid']))));
     }
 
     /** @return array{pass: bool, why: string, did: string} */

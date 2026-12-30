@@ -252,6 +252,7 @@ final class EvaVoice
             }
         }
         $out = array_merge($out, EvaPhones::pages($u));
+        if (EvaPhones::knows($u) && !EvaPhones::grid($u)) unset($out['Price grid'], $out['Buy prices']); // empty pages there
         ksort($out);
         return $out;
     }

@@ -17,7 +17,7 @@ return [
     // Saves of stock and prices that Eva leaves to the person while eva_changes is off. Only shops on the phone trader menu.
     'eva_waits' => [
         // phones
-        '/pos/phones/(unit/[0-9]+|prices|grid-prices|add|move|checks|trade-in|costs(/[0-9]+)?|deliveries/[0-9]+(/(cost|margin|state))?|returns/new/[a-z]+|sale/add-phone)',
+        '/pos/phones/(unit/[0-9]+|prices|trade-price|levels|grid-prices|add|move|checks|trade-in|costs(/[0-9]+)?|deliveries/[0-9]+(/(cost|margin|state))?|returns/new/[a-z]+|sale/add-phone)',
         // prices
         '/pos/price-grid/(cell|fill|product)', '/pos/prices/[a-z0-9]+/(cell|fill|live|column|undo|words)', '/pos/prices/accessories/(item/[0-9]+|find|start)', '/pos/prices/manage/.*', '/pos/prices/search/[a-z]+(/stop)?',
         '/pos/grids/(repairs|devices|accessories)/(cell|price|fill|buy|conditions)', '/pos/repair-prices', '/pos/pricing/bulk',

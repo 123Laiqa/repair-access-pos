@@ -216,6 +216,62 @@ class RaPhoneGridTest extends TestCase
         $this->actingAs($this->cashier)->postJson('/pos/checkout/phone-prices', ['branch_id' => $this->branch->id, 'serials' => ['x']])->assertNotFound();
     }
 
+    private function price(int $n): int
+    {
+        return (int) DB::table('ra_products')->where('id', $this->product($n))->value('price_pence');
+    }
+
+    private function phonePrice(string $price, ?\App\Models\User $as = null)
+    {
+        $page = $this->actingAs($as ?? $this->owner)->get('/pos/phones/prices?q=iPhone+13')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/data-key="([0-9a-f]{20})" data-n="(\d+)"/', $page, $m));
+        return $this->postJson('/pos/phones/prices', ['key' => $m[1], 'count' => $m[2], 'price' => $price])->assertOk();
+    }
+
+    public function test_a_new_price_on_the_phones_reaches_the_products_price_too(): void
+    {
+        $this->stock(1, 2); $this->stock(3, 1, ['colour' => 'Blue', 'sale' => '320']);
+        $this->actingAs($this->owner)->postJson('/pos/prices/buy/cell', ['d' => $this->model, 'g' => 128, 'key' => $this->grade('Grade A'), 'price' => '300'])->assertOk();
+        // One phone by itself: only that phone, and the till still charges it.
+        $id = (int) DB::table('ra_serial_units')->where('serial', $this->imei(1))->value('id');
+        $this->postJson("/pos/phones/unit/$id", ['what' => 'sale', 'value' => '270'])->assertOk();
+        $this->assertSame([27000, 30000, 30000], [$this->own(1), $this->own(2), $this->price(1)]);
+        $this->till([$this->line(1)])->assertRedirect(); $this->assertSame(27000, $this->last());
+        // The last one of its kind: the product follows.
+        $id = (int) DB::table('ra_serial_units')->where('serial', $this->imei(2))->value('id');
+        $this->actingAs($this->owner)->postJson("/pos/phones/unit/$id", ['what' => 'sale', 'value' => '265'])->assertOk();
+        $this->assertSame([26500, 32000], [$this->price(2), $this->price(3)]);
+        // The whole kind from Phone prices: every colour, and nothing is left that differs from the grid.
+        $this->phonePrice('255');
+        $this->assertSame([25500, 25500, 25500, 25500], [$this->own(2), $this->own(3), $this->price(2), $this->price(3)]);
+        $this->assertSame(0, $this->check([])['phones']);
+        $this->assertGreaterThan(0, DB::table('ra_audit_logs')->where('ra_shop_id', $this->shop)->where('action', 'phones.product_price')->count());
+        // And the grid can still move them all afterwards.
+        $this->assertSame(2, $this->check(['cells' => $this->grid('245')])['phones']);
+    }
+
+    public function test_the_products_price_stays_when_another_branch_has_its_own_or_the_switch_is_off(): void
+    {
+        $this->stock(1, 1); $this->stock(2, 1, ['branch' => $this->second]);
+        $this->phonePrice('250', $this->manager);
+        $this->assertSame([25000, 30000, 30000], [$this->own(1), $this->own(2), $this->price(1)]);
+        $this->phonePrice('240'); $this->assertSame(24000, $this->price(1));
+        config(['ra_phone_layout.prices' => '0']);
+        $this->phonePrice('230'); $this->assertSame([23000, 24000], [$this->own(1), $this->price(1)]);
+        // Another shop's product is never touched, whatever number is sent.
+        config(['ra_phone_layout.prices' => 'all', 'ra_phone_trade.shops' => 'all']);
+        $this->assertSame(0, GridPhones::lead((int) $this->other->ra_shop_id, (int) $this->other->id, [$this->product(1)], true));
+        $this->assertSame(24000, $this->price(1));
+    }
+
+    public function test_a_phone_with_no_place_on_the_grid_updates_its_product_as_well(): void
+    {
+        $this->stock(1, 2, ['model' => 'iPhone 14', 'sale' => '400']);
+        $x = $this->check(['cells' => $this->grid('380', ['d' => $this->model('iPhone 14')])]);
+        $this->postJson('/pos/phones/grid-prices', ['keys' => [$x['rows'][0]['key']]])->assertOk();
+        $this->assertSame([38000, 38000], [$this->own(1), $this->price(1)]);
+    }
+
     public function test_the_tills_price_check_stays_in_its_shop_and_branch(): void
     {
         $this->stock(1, 1); $this->stock(2, 1, ['branch' => $this->second]);
