@@ -217,6 +217,23 @@ window.RaEvaHands = o => {
       const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them. Never open a different page instead without asking.', closest_names: nearest(a.page)};
       o.on.show(true); name = n; if (a.search) at = null; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); o.on.step('Open ' + n); return look({opened: n});
     },
+    // An address the POS itself made, such as Book Repair with the model filled in. Only the typed chat's server sends this.
+    async show_address(a) {
+      if (!/^\/pos\//.test(a.url || '')) return {error: 'That page can\'t be opened here.'};
+      o.on.show(true); name = a.name || 'POS page'; at = null; const wait = loaded(); eva = false; win().location.href = a.url; await wait; await nap(300); o.on.step('Open ' + name); return look({opened: name});
+    },
+    // The customer on Book Repair: picked from the shop's own list when they are in it, else typed in as new. Which one it was is never sent on.
+    async booking_customer(a) {
+      const d = doc(), $ = i => d && d.getElementById(i), box = $('existing-customer-search'); if (!box) return {error: 'Book Repair is not open. Call book_repair first.'};
+      const put = (e, v) => { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }, low = t => String(t || '').trim().toLowerCase(), num = t => String(t || '').replace(/\D/g, '').replace(/^(00)?44/, '0');
+      put(box, a.phone || a.name || ''); await nap(700); for (let i = 0; i < 25 && !$('customer-search-status').hidden && /^Searching/.test($('customer-search-status').textContent); i++) await nap(200); await nap(200);
+      const rows = [...$('customer-search-results').querySelectorAll('.rb-match')], who = r => low(r.querySelector('strong').textContent), has = r => num(a.phone) && num(r.querySelector('small').textContent.split(' · ')[0]) === num(a.phone);
+      const fit = rows.filter(r => a.phone ? has(r) && (!a.name || who(r) === low(a.name)) : who(r) === low(a.name));
+      if (fit.length === 1) { fit[0].click(); await nap(300); o.on.step('Pick the customer'); return {customer: 'They are in the shop\'s customer list, so that customer is on the booking.', ...look()}; }
+      if (rows.length) { o.on.show(true); return {choose: 'The shop already has customers like that. They are listed on the page now. Ask the person to tap the right one, or to give another number.'}; }
+      put(box, ''); if (!a.name) return {error: 'No customer like that. Ask for their name.'}; const next = [...d.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Next') && b.offsetParent); if (next && !$('customer-name').offsetParent) { next.click(); await nap(400); }
+      put($('customer-name'), a.name); if (a.phone) put($('customer-phone'), a.phone); o.on.step('Add the customer to the booking'); return {customer: 'They are new, so their details are typed in and will be kept with the booking.', ...look()};
+    },
     look: () => look(),
     async fill(a) {
       if (!main()) return look(); eva = true; agreed = said = ''; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1], found = BOOK.test(win().location.pathname) && main().querySelector('#repair-results'), old = found && found.innerHTML; unmark();
