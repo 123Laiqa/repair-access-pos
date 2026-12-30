@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
-import { Btn, C, Card, Fact, Grow, H2, Ic, Input, Mut, Note, Page, Row, SheetHead, Stat, T, Two, Wait, useGet, useGo } from './kit';
+import { Btn, C, Card, Chips, Fact, Grow, H2, Ic, Input, Mut, Note, Page, Row, SheetHead, Stat, T, Two, Wait, useGet, useGo } from './kit';
 import { addDays, count, say, today } from './sums';
 
 export const QUICK = [['New sale', 'cart', 'sale'], ['Bulk return', 'ret', 'return', 'customer'], ['Trade-in', 'swap', 'tradein'], ['New repair', 'tool', 'repairnew'], ['Receive payment', 'coin', 'pay', { way: 'in' }]];
@@ -59,13 +59,20 @@ export function Settings() {
 
 // One finished sale.
 export function Done({ a }) {
-  const go = useGo(), x = useGet('sales', { 'f[id]': a.id }), s = x.d && x.d.rows.find(r => r.id === a.id), web = '/pos/sales/' + a.id;
+  const go = useGo(), x = useGet('sales', { 'f[id]': a.id }), s = x.d && x.d.rows.find(r => r.id === a.id), web = '/pos/sales/' + a.id + '?web=1';
   return <Page><Card style={{ alignItems: 'center', paddingVertical: 20 }}>{a.fresh ? <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: C.okB, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}><Ic n="tick" size={32} color={C.ok} w={3} /></View> : null}<T b size={20}>{a.fresh ? 'Sale saved' : 'Sale ' + a.id}</T>{s ? <><T b size={30}>{say(s.total)}</T><Mut>{[a.fresh ? 'Sale ' + a.id : null, s.company || 'Walk-in', count(Number(s.items), 'item')].filter(Boolean).join(' · ')}</Mut></> : null}</Card>
     {s ? <Card><Fact first l="Paid by" v={s.pay} /><Fact l="Left to pay" v={say(s.due)} />{s.discount ? <Fact l="Discount" v={say(s.discount)} /> : null}<Fact l="Sale type" v={s.type || 'Shop'} /><Fact l="Sold by" v={s.person || ''} />{s.note ? <Fact l="Note" v={s.note} /> : null}</Card> : <Wait x={x} />}
     <Two style={{ marginBottom: 10 }}><Btn t="Receipt" kind="soft" on={() => go.open(web, 'Sale ' + a.id)} /><Btn t="A4 invoice" kind="soft" on={() => go.open(`/pos/accounts/sales/${a.id}/pdf`, 'Invoice')} /></Two>
-    <Two style={{ marginBottom: 10 }}><Btn t="Email" kind="soft" on={() => go.open(web, 'Sale ' + a.id)} /><Btn t="WhatsApp" kind="soft" on={() => go.sheet(WhatsApp, { id: a.id, phone: (s && s.phone) || '' })} /></Two>
-    <Mut style={{ marginBottom: 12 }}>Receipt and Email open the sale's own page, which lists every phone and has the Excel file.</Mut>
+    <Two style={{ marginBottom: 10 }}><Btn t="Email" kind="soft" on={() => go.sheet(Email, { id: a.id, to: (s && s.email) || '', es: !!s && s.language === 'es' })} /><Btn t="WhatsApp" kind="soft" on={() => go.sheet(WhatsApp, { id: a.id, phone: (s && s.phone) || '' })} /></Two>
+    <Mut style={{ marginBottom: 12 }}>Receipt lists every phone. Email sends the invoice, the Excel file with the IMEIs, or both.</Mut>
     {a.fresh ? <Btn t="Start another sale" on={() => go.swap('sale')} /> : go.may.returns ? <Btn t="Return phones" kind="light" on={() => go.to('return', 'customer')} /> : null}</Page>;
+}
+// The same words the web's box starts with.
+function Email({ id, to, es }) {
+  const go = useGo(), [n, setN] = useState(to), [f, setF] = useState('pdf'), [err, setErr] = useState(null), [key] = useState(go.key);
+  const [w, setW] = useState((es ? `Hola:\n\nLe enviamos su factura #${id}.\n\nGracias,\n` : `Hello,\n\nHere is your invoice #${id}.\n\nThank you,\n`) + go.ctx.shop.name);
+  const send = async () => { setErr(null); try { const j = await go.send('email/' + id, { to: n.trim(), words: w, files: f, request_key: key }, { quiet: true }); go.shut(); go.say(j.message || 'Invoice emailed.'); } catch (e) { setErr(e.message); } };
+  return <View><SheetHead t="Send by email" s={'Invoice for sale ' + id} /><Note tone="b" t={err} /><Input label="Email to" value={n} set={setN} inputMode="email" autoCapitalize="none" /><Chips list={[['pdf', 'PDF invoice'], ['excel', 'Excel with IMEIs'], ['both', 'Both']]} on={f} pick={setF} /><Input label="Message" value={w} set={setW} long /><Btn t="Send email" busy={go.busy} off={!n.trim() || !w.trim()} on={send} /></View>;
 }
 function WhatsApp({ id, phone }) {
   const go = useGo(), [n, setN] = useState(phone), [err, setErr] = useState(null), [key] = useState(go.key);

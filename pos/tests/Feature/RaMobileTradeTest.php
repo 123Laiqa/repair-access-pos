@@ -167,6 +167,13 @@ class RaMobileTradeTest extends TestCase
         $w = $this->send('whatsapp/'.basename($to), ['phone' => '07700900121', 'request_key' => (string) Str::uuid()])->assertOk();
         $this->assertStringStartsWith('https://wa.me/447700900121', $w->json('open'));
         $this->assertNull($w->json('to'));
+        // The invoice by email, once for one tap, and never for another shop's sale.
+        config(['mail.default' => 'array']); \Illuminate\Support\Facades\Mail::swap(new \Illuminate\Mail\MailManager($this->app));
+        $mail = ['to' => 'buyer@example.test', 'words' => 'Here is your invoice.', 'files' => 'both', 'request_key' => (string) Str::uuid()];
+        foreach ([1, 2] as $_) $this->send('email/'.basename($to), $mail)->assertOk()->assertJsonPath('message', 'Invoice emailed to buyer@example.test.');
+        $sent = \Illuminate\Support\Facades\Mail::mailer('array')->getSymfonyTransport()->messages(); $this->assertCount(1, $sent);
+        $this->assertCount(2, $sent[0]->getOriginalMessage()->getAttachments());
+        $this->send('email/'.basename($to), ['to' => 'nobody'] + $mail)->assertStatus(422); $this->send('email/'.basename($to), $mail, $this->other)->assertNotFound();
     }
 
     public function test_returns_come_back_once_and_name_what_cannot(): void
