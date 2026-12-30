@@ -16,5 +16,12 @@ foreach (DB::table('ra_storefront_requests')->where('ra_shop_id', $shop)->where(
     $flat = []; array_walk_recursive($d, function ($v, $k) use (&$flat) { if (in_array((string) $k, ['device', 'model', 'brand', 'repair', 'service', 'issue', 'quality', 'method', 'price_pence', 'pricePence', 'total_pence', 'total', 'price', 'title', 'fulfilment', 'paymentChoice', 'payment_choice'], true) && is_scalar($v)) $flat["$k=".mb_substr((string) $v, 0, 60)] = 1; });
     echo ' | '.$hide(implode(', ', array_keys($flat)))."\n";
 }
-foreach (glob('/home/phonelabs/access-logs/*testweb*') + glob('/home/phonelabs/logs/*testweb*') as $f) echo 'access log here: '.basename($f)."\n";
-$ip = gethostbyname('testweb.phonelabs.co.uk'); echo "test website served from this server: ".($ip === '68.66.200.207' ? 'yes' : 'no')."\n";
+// Web server log: when, which address, the answer number and size. No visitor addresses, no query strings.
+foreach (array_merge(glob('/home/phonelabs/access-logs/*') ?: [], glob('/home/phonelabs/logs/*Dec-2026*') ?: []) as $f) {
+    if (!is_file($f) || filemtime($f) < $t($from)) continue;
+    $h = @gzopen($f, 'r'); if (!$h) continue; $k = 0; $x = [];
+    while (($l = gzgets($h)) !== false) if (preg_match('/\[(\d\d)\/Dec\/2026:(\d\d:\d\d:\d\d) ([+-]\d{4})\] "(\w+) ([^ ?"]*)[^"]*" (\d{3}) (\S+)/', $l, $m) && ($w = strtotime("2026-12-$m[1] $m[2] $m[3]")) >= $t($from) && $w <= $t($to)) {
+        $k++; if (preg_match('/shop-request|shop-paid/', $m[5]) || $m[6] >= 500) $x[] = gmdate('H:i:s', $w)." $m[4] ".mb_substr($hide($m[5]), 0, 60)." $m[6] $m[7]";
+    }
+    gzclose($h); if ($k) echo 'web log '.basename($f).": $k requests\n  ".implode("\n  ", array_slice($x, -60))."\n";
+}
