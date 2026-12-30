@@ -3,11 +3,10 @@
 // Usage: php setup-one.php /path/to/app /path/to/domain-file look|run     Prints no keys and no people.
 require $argv[1].'/vendor/autoload.php'; $app = require $argv[1].'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\{RaExistingDomainSetup, RaHostingAutoSetup};
-use App\Services\Hosting\RaNetProbe;
 use Illuminate\Support\Facades\DB;
 $d = trim((string) @file_get_contents($argv[2])); if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) exit("FAIL: no domain\n");
 $rows = DB::table('ra_hosting_setups')->where('domain', $d)->get(); if ($rows->count() !== 1) exit("FAIL: {$rows->count()} setups for this domain\n");
-$s = $rows[0]; $hosting = app(RaHostingAutoSetup::class); $cp = $hosting->driver(); $p = app(RaNetProbe::class);
+$s = $rows[0]; $hosting = app(RaHostingAutoSetup::class); $cp = $hosting->driver(); $p = new App\Services\Hosting\PublicNetProbe();
 echo "setup $s->id shop $s->ra_shop_id: $s->status, checked by the timer ".(RaHostingAutoSetup::enabled() ? 'yes' : 'no').", tries $s->attempts\n";
 if (($argv[3] ?? '') === 'run') {
     if ($s->status === 'done') exit("already done\n");
