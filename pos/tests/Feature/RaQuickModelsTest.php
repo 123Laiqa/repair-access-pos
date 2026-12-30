@@ -21,7 +21,14 @@ final class RaQuickModelsTest extends TestCase
     {
         $valid = 'testweb.mobileboothsheffield.co.uk=27:31';
         $this->assertSame(['testweb.mobileboothsheffield.co.uk'=>[27,31]],RaQuickModels::targets($valid));
+        $new = ['testweb.houseofrepairs.co.uk'=>[44,49],'testweb.houseofrepairs.uk'=>[44,49],'testweb.westendrepairs.co.uk'=>[45,50]];
+        $this->assertSame($new,RaQuickModels::targets(implode(',',array_map(
+            fn($name,$scope)=>$name.'='.implode(':',$scope),array_keys($new),$new
+        ))));
         foreach (['','*','other.example=27:31','testweb.mobileboothsheffield.co.uk:443=27:31','TESTWEB.other.example=27:31',
+            'houseofrepairs.co.uk=44:49','houseofrepairs.uk=44:49','westendrepairs.co.uk=45:50',
+            'testweb.houseofrepairs.com=44:49','testweb.houseofrepairs.co.uk=45:50','testweb.houseofrepairs.uk=44:50',
+            'testweb.westendrepairs.co.uk=44:49','testweb.houseofrepairs.co.uk=44:49,testweb.houseofrepairs.co.uk=44:49',
             'testweb.mobileboothsheffield.co.uk=27','testweb.mobileboothsheffield.co.uk=0:93','testweb.mobileboothsheffield.co.uk=27:0',
             'testweb.mobileboothsheffield.co.uk=27:31,'.$valid,$valid.',testweb.mobileboothsheffield.co.uk=28:93',
             'testweb.phonelabsburnley.co.uk=27:31','testweb.phonelabs.co.uk=99:4','testweb.alias.co.uk=3:4'] as $bad) {
@@ -49,12 +56,19 @@ final class RaQuickModelsTest extends TestCase
         $alias = 'testweb.alias.example';
         $secret = 'fixture-only';
         foreach (RaQuickModels::VERIFIED as [$id,$branchId]) {
+            // House has two independently signed preview hosts, not two shops/branches.
+            if (isset($branch[$id])) {
+                $this->assertSame($branchId,$branch[$id]);
+                continue;
+            }
             RaShop::query()->forceCreate(['id'=>$id,'name'=>'Fixture '.$id,'slug'=>'fixture-'.$id,
                 'contact_email'=>'shop'.$id.'@example.test','status'=>'approved']);
             $branch[$id] = RaBranch::query()->forceCreate(['id'=>$branchId,'ra_shop_id'=>$id,'name'=>'Main','is_active'=>true])->id;
         }
         $targets = [];
-        $sites = [$alias=>3,$main=>3,'topmobilerepair.co.uk'=>26];
+        $sites = [$alias=>3,$main=>3,'topmobilerepair.co.uk'=>26,
+            'houseofrepairs.co.uk'=>44,'houseofrepairs.uk'=>44,'testweb.houseofrepairs.com'=>44,
+            'westendrepairs.co.uk'=>45,'testweb.westendrepairs.uk'=>45];
         foreach (RaQuickModels::VERIFIED as $name=>[$id,$bid]) {
             $sites[$name]=$id;
             $targets[]=$name.'='.$id.':'.$bid;
@@ -78,7 +92,8 @@ final class RaQuickModelsTest extends TestCase
         $get($host)->assertOk()->assertDontSee('raq-picker',false);
         config(['ra_quick_models.phonelabs'=>true]);
         $get($host)->assertOk()->assertSee('raq-picker',false)->assertDontSee('__RA_MARKS__',false);
-        foreach ([$other,$main,$alias] as $name) $get($name)->assertOk()->assertDontSee('raq-picker',false);
+        foreach ([$other,$main,$alias,'testweb.houseofrepairs.co.uk','testweb.houseofrepairs.uk','testweb.westendrepairs.co.uk'] as $name)
+            $get($name)->assertOk()->assertDontSee('raq-picker',false);
         config(['ra_postcode.collection_rollout_pairs'=>'','ra_quick_models.full_name'=>true,
             'ra_quick_models.targets'=>$other.'=27:'.$branch[3]]);
         $get($other)->assertOk()->assertDontSee('raq-picker',false);
@@ -93,6 +108,33 @@ final class RaQuickModelsTest extends TestCase
         foreach (RaQuickModels::VERIFIED as $name=>[$id,$bid]) {
             $get($name)->assertOk()->assertSee('raq-picker',false)->assertSee('Full name',false);
         }
+        foreach (['houseofrepairs.co.uk','houseofrepairs.uk','testweb.houseofrepairs.com',
+            'westendrepairs.co.uk','testweb.westendrepairs.uk'] as $name) $get($name)->assertOk()->assertDontSee('raq-picker',false);
+        foreach (['testweb.houseofrepairs.co.uk','testweb.houseofrepairs.uk','testweb.westendrepairs.co.uk'] as $name) {
+            $get($name,false)->assertDontSee('raq-picker',false);
+        }
+        // Enrollment stays per hostname even where two hosts share shop/branch.
+        config(['ra_quick_models.targets'=>'testweb.houseofrepairs.co.uk=44:49']);
+        $get('testweb.houseofrepairs.co.uk')->assertOk()->assertSee('raq-picker',false);
+        $get('testweb.houseofrepairs.uk')->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_quick_models.targets'=>'testweb.houseofrepairs.uk=44:49']);
+        $get('testweb.houseofrepairs.uk')->assertOk()->assertSee('raq-picker',false);
+        $get('testweb.houseofrepairs.co.uk')->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_quick_models.targets'=>implode(',',$targets)]);
+        DB::table('ra_frontend_sites')->where('host','testweb.westendrepairs.co.uk')->update(['storefront_enabled'=>false]);
+        $get('testweb.westendrepairs.co.uk')->assertDontSee('raq-picker',false);
+        DB::table('ra_frontend_sites')->where('host','testweb.westendrepairs.co.uk')->update(['storefront_enabled'=>true]);
+        $get('testweb.westendrepairs.co.uk')->assertOk()->assertSee('raq-picker',false);
+        // A matching configured host cannot borrow another tenant/branch or activate a preview-only row.
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['default_branch_id'=>50]);
+        $get('testweb.houseofrepairs.uk')->assertStatus(503)->assertDontSee('raq-picker',false);
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['default_branch_id'=>49,'preview_only'=>true]);
+        $get('testweb.houseofrepairs.uk')->assertOk()->assertDontSee('raq-picker',false);
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['preview_only'=>false]);
+        DB::table('ra_storefront_domains')->insert(['domain'=>'testweb.houseofrepairs.uk','ra_shop_id'=>45,'default_branch_id'=>50,'created_at'=>now(),'updated_at'=>now()]);
+        $get('testweb.houseofrepairs.uk')->assertDontSee('raq-picker',false);
+        DB::table('ra_storefront_domains')->where('domain','testweb.houseofrepairs.uk')->delete();
+        $get('testweb.houseofrepairs.uk')->assertOk()->assertSee('raq-picker',false);
         // Same generic retail permissions, but only Top Mobile's online marks are on hold.
         $top='testweb.topmobilerepair.co.uk';
         config(['app.url'=>'https://pos.example.test','ra_stripe.mode'=>'test','ra_stripe.checkout_enabled'=>true,

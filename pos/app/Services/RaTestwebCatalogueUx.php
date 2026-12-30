@@ -40,7 +40,15 @@ OLD;
 // Native signed storefronts currently post purchases and Sell requests separately.
 function raTestwebPricedSell(){return catalogueLoaded&&navTabs.includes('sell')&&storeList.some((b,i)=>acceptsTrade(i))&&products.some(p=>p.channel==='sell'&&p.modelId&&p.conditionId&&p.condition&&p.offerVersion&&Number.isFinite(p.price)&&p.price>0&&p.raw?.cat&&![p.enabled,p.active,p.publish_website,p.categoryEnabled].some(v=>v===false||v===0||v==='0'))}
 function raTestwebStatusLink(){return section('Already sold a device to us?',`<div class="card row between"><p>Track your device inspection, valuation and payment.</p>${btn('Check sell order status','status','outline')}</div>`)}
+// A model with an actual fixed service or quote-only service is actionable.
+// An empty feed is not permission to fabricate a repair or advertise a quote.
+function raTestwebHasRepairRows(){return products.some(p=>p.channel==='repair'&&p.raw?.cat&&![p.enabled,p.active,p.publish_website,p.categoryEnabled].some(v=>v===false||v===0||v==='0')&&(p.services?.some(s=>s[0])||(Array.isArray(p.askQuote)&&p.askQuote.some(n=>typeof n==='string'&&n.trim()))))}
+function raTestwebEmptyRepair(){if(!catalogueLoaded||S.section!=='repair'||!navTabs.includes('repair')||raTestwebHasRepairRows())return null;
+ const contact=storeList.length?btn('Contact our store','stores','dark'):'';
+ return '<section class="hero" data-ra-testweb-empty-repair><div class="wrap"><div><div class="eyebrow">Repair enquiries</div><h1>Online repair prices are not listed yet</h1><p>Contact the shop to ask what repairs are available.</p>'+contact+'</div><div class="heroart">'+heroArt('repair')+'</div></div></section>'+giveawayBanner()+section('Already booked a repair?',`<div class="card row between"><p>Check your existing repair request.</p>${btn('Check repair status','status','outline')}</div>`)+shopLocal();
+}
 function raTestwebEmptyHome(){const s=S.section;
+if(s==='repair')return raTestwebEmptyRepair();
 if(catalogueLoaded&&['buy','sell','accessories'].includes(s)&&navTabs.includes(s)&&!sourceProducts().length){
  const quoteOnly=quoteItems.some(item=>item.channel===s),valuation=s==='sell',accepting=valuation&&storeList.some((b,i)=>acceptsTrade(i));
  const heading=valuation?'Online trade-in prices are not listed yet':'No products are listed online yet';
@@ -53,10 +61,10 @@ return null;
 function home(){const s=S.section,heads=
 NEW;
         $dispatch = <<<'OLD'
-function render(){let html=S.view==='home'?home():
+function render(){let html=S.view==='home'?home():S.view==='accessory-devices'?fitPicker():S.view==='repair-devices'?repairDevices():
 OLD;
         $safeDispatch = <<<'NEW'
-function render(){let html=S.view==='home'?(raTestwebEmptyHome()??home()):
+function render(){let html=S.view==='home'?(raTestwebEmptyHome()??home()):S.view==='accessory-devices'?fitPicker():S.view==='repair-devices'?(raTestwebEmptyRepair()??repairDevices()):
 NEW;
         $catalogHeading = <<<'OLD'
 ${S.section==='sell'?'Get an online valuation':'Explore the collection'}

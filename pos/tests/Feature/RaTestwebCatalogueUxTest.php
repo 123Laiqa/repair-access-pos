@@ -15,6 +15,10 @@ final class RaTestwebCatalogueUxTest extends TestCase
         $this->assertStringContainsString('data-ra-testweb-empty',$patched);
         $this->assertStringContainsString('data-ra-testweb-empty-home',$patched);
         $this->assertStringContainsString('raTestwebEmptyHome()??home()', $patched);
+        $this->assertStringContainsString('raTestwebEmptyRepair()??repairDevices()', $patched);
+        $this->assertStringContainsString('data-ra-testweb-empty-repair', $patched);
+        $this->assertStringContainsString('Online repair prices are not listed yet', $patched);
+        $this->assertStringContainsString('Array.isArray(p.askQuote)', $patched);
         $this->assertStringContainsString('catalogueLoaded&&', $patched);
         $this->assertStringContainsString('Browse items for enquiry', $patched);
         $this->assertStringContainsString('raTestwebStatusLink()', $patched);
