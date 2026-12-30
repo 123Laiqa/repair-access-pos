@@ -279,7 +279,11 @@ final class RaWebsiteHome
             $out['paymentMode']=config('ra_stripe.mode');
             $out['paymentOptions']=$paymentOptions;
             $out['retailPayment']=app(RaCollectionOnlinePay::class)->retailOptions($shop);
-            $out['inlineRepair']=app(RaInlineRepairCheckout::class)->canOffer($shop);
+            $checkout=app(RaInlineRepairCheckout::class);
+            $out['inlineRepair']=$checkout->canOffer($shop);
+            foreach (['repair','buy'] as $workflow) {
+                if ($checkout->canOfferKlarna($shop,$workflow)) $out['hostedKlarna'][$workflow]=true;
+            }
         }
         $postal = $base('postal');
         $postal['standard'] = ['enabled' => $postal['enabled']] + $fee('postal') + ($postal['publicEta'] ?? null ? ['eta' => $postal['publicEta']] : []);

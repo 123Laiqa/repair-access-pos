@@ -335,7 +335,7 @@ final class RaDedicatedStorefrontController extends Controller
                     $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
                     if ($d['status']==='paid') return response()->json($result+['paid'=>true]);
                     $inline=app(\App\Services\RaInlineRepairCheckout::class)->attempt(StorefrontTenant::shop(),(string)$result['ref'],($data['inline_elements']??false)===true);
-                    if ($inline['kind']==='fallback') return response()->json($result+['payUrl'=>$inline['url'],'paymentRequired'=>true])
+                    if (in_array($inline['kind'],['fallback','klarna'],true)) return response()->json($result+['payUrl'=>$inline['url'],'paymentRequired'=>true])
                         ->header('Cache-Control','private, no-store');
                     if ($inline['kind']==='elements') return response()->json($result+['payElements'=>$inline['payment'],'paymentRequired'=>true])
                         ->header('Cache-Control','private, no-store');

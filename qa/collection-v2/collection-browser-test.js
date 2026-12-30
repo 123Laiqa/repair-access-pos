@@ -31,6 +31,7 @@ async function setup(browser,opts={}){
        data.items.push({id:'stock-3',channel:opts.retail,name:'Example',cat:'Mobile Phones',brand:'Sample',stock:5,price:12,branchStock:{4:5}});
        data.shop.websiteFulfilment.repair.retailPayment={online:true,payAtStore:true};
      }
+     if(opts.klarna)Object.assign(data.shop.websiteFulfilment.repair,{paymentMode:'live',hostedKlarna:{repair:true,buy:true}});
      if(opts.inline)Object.assign(data.shop.websiteFulfilment.repair,{inlineRepair:true,collectReturn:{...data.shop.websiteFulfilment.repair.collectReturn,inlineElements:true}});
      if(opts.paymentOff)delete data.shop.websiteFulfilment.repair.collectReturn.paymentRequired;
      if(opts.paymentUnavailable)data.shop.websiteFulfilment.repair.collectReturn.onlinePaymentAvailable=false;
@@ -50,7 +51,7 @@ async function setup(browser,opts={}){
      state.submits.push(payload);state.paymentAttempts++;
      if(opts.submitRetry&&state.paymentAttempts===1)return j(route,{error:'Secure payment link unavailable. Retry with the same details.'},503);
      if(opts.badRedirect)return j(route,{ref:'REP-SYNTHETIC',type:'repair',method:'collect',total:payload.total,payUrl:'https://evil.invalid/pay'});
-     return j(route,{ref:'REP-SYNTHETIC',type:'repair',method:'collect',total:payload.total,payUrl:'https://checkout.stripe.com/c/pay/synthetic-fixture'});
+     return j(route,{ref:payload.type==='buy'?'ORD-SYNTHETIC':'REP-SYNTHETIC',type:payload.type,method:payload.method,total:payload.total,payUrl:'https://checkout.stripe.com/c/pay/synthetic-fixture'});
    }
    if(u.pathname==='/retail-account.js')return route.fulfill({contentType:'application/javascript',body:''});
    if(u.pathname==='/'||u.pathname==='/storefront-pos.html')return route.fulfill({contentType:'text/html',body:html});
@@ -90,8 +91,8 @@ async function addressTimeContact(page,state,pc,manual=false){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
-  for(const channel of ['buy','accessories']){
-   const {page,state,context}=await setup(browser,{retail:channel});
+  for(const channel of ['buy','accessories'])for(const klarna of [false,true]){
+   const {page,state,context}=await setup(browser,{retail:channel,klarna,inline:klarna});
    // Add a catalogue fixture, then navigate through the native checkout route.
    await page.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});
    await page.waitForURL('**/checkout/4');
@@ -99,7 +100,16 @@ async function addressTimeContact(page,state,pc,manual=false){
    assert.equal(await page.locator('[data-field="last"]').count(),0);
    await page.locator('[data-action="details-next"]').click();await page.waitForURL('**/checkout/5');
    const methods=await page.locator('[data-action="ra-retail-store"],[data-action="ra-online"]').allTextContents();
-   assert.match(methods[0],/Pay at Store/);assert.match(methods[1],/Pay online/);
+   assert.match(methods[0],/Pay at Store/);assert.match(methods[1],klarna?/Card or wallet/:/Pay online/);
+   if(klarna){
+    await page.locator('[data-action="ra-klarna"]').click();
+    await page.locator('[data-check="terms"]').check();await page.locator('[data-action="submitbuy"]').click();
+    await page.waitForURL('https://checkout.stripe.com/c/pay/synthetic-fixture');
+    assert.equal(state.submits.length,1);assert.equal(state.submits[0].hosted_klarna,true);
+    assert.equal(state.submits[0].retail_payment,'online');assert.equal(state.submits[0].total,1200);
+    assert.deepEqual(state.errors,[]);await context.close();console.log('PASS '+channel+' explicit hosted Klarna');continue;
+   }
+   assert.equal(await page.locator('[data-action="ra-klarna"]').count(),0);
    await page.locator('[data-action="ra-online"]').click();
    await page.locator('[data-check="terms"]').check();await page.locator('[data-action="submitbuy"]').click();
    await page.getByText(/Stripe could not load/).waitFor();
@@ -116,6 +126,20 @@ async function addressTimeContact(page,state,pc,manual=false){
   await inline.page.getByText(/Stripe could not load/).waitFor();
   assert.equal(inline.state.submits.length,0);
   assert.deepEqual(inline.state.errors,[]);await inline.context.close();console.log('PASS mobile amount tabs and missing Stripe SDK fail closed');
+  const hosted=await setup(browser,{inline:true,klarna:true,mobile:true});
+  await checkPopup(hosted.page,'BB11 2AA',1000);
+  await addressTimeContact(hosted.page,hosted.state,'BB11 2AA');
+  await hosted.page.locator('[data-action="ra-collection-payment"][data-value="deposit"]').click();
+  await hosted.page.locator('[data-action="ra-klarna"]').click();
+  await hosted.page.locator('[data-action="ra-klarna"][aria-pressed="true"]').waitFor();
+  await hosted.page.locator('[data-check="terms"]').check();
+  await hosted.page.locator('[data-action="submitrepair"]').click();
+  await hosted.page.waitForURL('https://checkout.stripe.com/c/pay/synthetic-fixture');
+  assert.equal(hosted.state.submits.length,1);
+  assert.equal(hosted.state.submits[0].hosted_klarna,true);
+  assert.equal(hosted.state.submits[0].inline_elements,true);
+  assert.equal(hosted.state.submits[0].collection_payment,'deposit');
+  assert.deepEqual(hosted.state.errors,[]);await hosted.context.close();console.log('PASS explicit mobile Klarna deposit via intercepted hosted Stripe handoff');
   // Immediate popup, invalid/outside checks, three separate screens, secure deposit, retry idempotence.
   const a=await setup(browser,{submitRetry:true});
   await a.page.locator('[data-action="method"][data-value="collect"]').click();

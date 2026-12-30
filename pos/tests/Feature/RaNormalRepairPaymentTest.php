@@ -76,10 +76,11 @@ class RaNormalRepairPaymentTest extends TestCase
             if (config('ra_stripe.mode')==='live') {
                 $inline=isset($params['ui_mode']);
                 if ($inline && $this->failure==='timeout') throw new \RuntimeException('Synthetic provider timeout');
-                if ($inline && $this->failure==='rejected') throw \Stripe\Exception\InvalidRequestException::factory(
+                if (($inline || ($params['allowed_payment_method_types']??[])===['klarna']) && $this->failure==='rejected') throw \Stripe\Exception\InvalidRequestException::factory(
                     'Synthetic unsupported parameter',400,null,null,['Request-Id'=>'req_fixture'],'parameter_unknown','allowed_payment_method_types');
                 return $this->retrieved=\Stripe\Checkout\Session::constructFrom([
                     'id'=>'cs_live_fixture','object'=>'checkout.session','ui_mode'=>$inline?'elements':'hosted_page','status'=>'open',
+                    'payment_method_types'=>$params['allowed_payment_method_types']??[],
                     'client_secret'=>$inline?'cs_live_fixture_secret_fixture':null,'payment_status'=>'unpaid','currency'=>'gbp','livemode'=>true,
                     'url'=>$inline?null:'https://checkout.stripe.com/c/pay/cs_live_fixture',
                     'mode'=>'payment','amount_total'=>$params['line_items'][0]['price_data']['unit_amount'],
@@ -417,6 +418,89 @@ class RaNormalRepairPaymentTest extends TestCase
         return $this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
     }
 
+    public function test_signed_klarna_deposit_retry_cancel_and_verified_return(): void
+    {
+        $input=$this->liveFixture()+['hosted_klarna'=>true];
+        $r=$this->signedPost($input)->assertOk()->assertJsonPath('status','awaiting_payment')
+            ->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixture')->assertJsonMissingPath('payElements');
+        $ref=$r->json('ref');
+        [$params,$opts]=$this->created[0];
+        $this->assertSame(['klarna'],$params['allowed_payment_method_types']);
+        $this->assertSame(false,$params['adaptive_pricing']['enabled']);
+        $this->assertSame(\App\Services\RaInlineRepairCheckout::API,$opts['stripe_version']);
+        foreach (['ui_mode','return_url','payment_method_types','payment_method_configuration'] as $k) $this->assertArrayNotHasKey($k,$params);
+        $this->assertSame(900,$params['line_items'][0]['price_data']['unit_amount']);
+        $this->assertSame('gbp',$params['line_items'][0]['price_data']['currency']);
+        $this->assertSame('acct_merchant3',$params['metadata']['ra_account']);
+        $this->assertStringEndsWith('-hosted-klarna',$opts['idempotency_key']);
+        $base='/shop-paid.php?ref='.$ref;
+        $this->assertSame('https://'.self::HOST.$base.'&session_id={CHECKOUT_SESSION_ID}',$params['success_url']);
+        $this->assertSame('https://'.self::HOST.$base.'&cancelled=1',$params['cancel_url']);
+        $this->withCredentials()->withCookie('__Host-repair_access_storefront',session()->getId());
+        $this->signedPost($input)->assertOk()->assertJsonPath('payUrl',$r->json('payUrl'));
+        $this->assertCount(1,$this->created);
+        $return=function($suffix) use ($base) {
+            StorefrontTenant::reset();$this->flushHeaders();$uri=$base.$suffix;
+            return $this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri);
+        };
+        $return('&cancelled=1')->assertOk()->assertDontSee('Payment received');
+        $return('&session_id=cs_live_fixture')->assertOk()->assertDontSee('Payment received');
+        $this->assertSame('awaiting_payment',$this->publicRequest($ref)->status);
+        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
+        $this->retrieved->payment_method_types=['card'];
+        $this->assertSame('unknown',$this->service()->confirm(3,'cs_live_fixture',$ref));
+        $this->retrieved->payment_method_types=['klarna'];
+        $this->retrieved->amount_total=9000;
+        $this->assertSame('unknown',$this->service()->confirm(3,'cs_live_fixture',$ref));
+        $this->retrieved->amount_total=900;
+        Mail::assertNothingSent();
+        $return('&session_id=cs_live_fixture')->assertOk()->assertSee('Payment received');
+        $this->assertSame(900,$this->service()::snapshot($this->saved($ref))['paid_pence']);
+        $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
+    }
+
+    public function test_hosted_klarna_full_is_reconciled_only_on_saved_account(): void
+    {
+        $input=$this->liveFixture()+['hosted_klarna'=>true];$input['collection_payment']='full';
+        $ref=$this->signedPost($input)->assertOk()->json('ref');
+        $this->assertSame(9000,$this->created[0][0]['line_items'][0]['price_data']['unit_amount']);
+        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
+        config(['ra_postcode.phonelabs_live_elements_account'=>'']);
+        $this->account='acct_wrong';
+        $this->assertSame(1,$this->service()->reconcileExpired()['unknown']);
+        Mail::assertNothingSent();
+        $this->account='acct_merchant3';
+        $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
+        $this->assertSame(9000,$this->service()::snapshot($this->saved($ref))['paid_pence']);
+    }
+
+    public function test_hosted_klarna_never_downgrades_or_ignores_workflow(): void
+    {
+        $input=$this->liveFixture()+['hosted_klarna'=>true];
+        $this->failure='rejected';
+        $this->signedPost($input)->assertStatus(503)->assertJsonMissingPath('payUrl');
+        $this->assertCount(1,$this->created);
+        DB::table('ra_workflow_payment_methods')->where(['ra_shop_id'=>3,'method'=>'klarna','workflow'=>'repair'])->update(['allowed'=>false]);
+        $input['key']=(string)Str::uuid();
+        $this->signedPost($input)->assertStatus(422);
+        $this->assertCount(1,$this->created);
+        Mail::assertNothingSent();
+    }
+
+    public function test_hosted_klarna_postal_repair_and_expiry(): void
+    {
+        $input=$this->liveFixture()+['hosted_klarna'=>true,'repair_payment'=>'online'];
+        unset($input['visit'],$input['collection_payment'],$input['collection_window']);
+        $input['method']='postal';$input['fulfilment']=['mode'=>'postal','serviceKey'=>'standard'];
+        $ref=$this->signedPost($input)->assertOk()->assertJsonMissingPath('payElements')->json('ref');
+        $this->assertSame('1',$this->created[0][0]['metadata']['ra_repair_payment']);
+        $this->assertSame(9000,$this->created[0][0]['line_items'][0]['price_data']['unit_amount']);
+        $this->retrieved->status='expired';
+        $this->assertSame(1,$this->service()->reconcileExpired()['expired']);
+        $this->assertSame('cancelled',$this->publicRequest($ref)->status);
+        Mail::assertNothingSent();
+    }
+
     public function test_live_signed_account_pin_and_unpaid_reconciliation(): void
     {
         $input=$this->liveFixture();
@@ -460,7 +544,7 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertCount(2,$this->created);
         $this->assertSame(9000,$this->created[1][0]['line_items'][0]['price_data']['unit_amount']);
         $this->assertArrayNotHasKey('return_url',$this->created[1][0]);
-        $this->assertArrayNotHasKey('payment_method_types',$this->created[1][0]);
+        $this->assertSame(['card'],$this->created[1][0]['allowed_payment_method_types']);
         $this->assertSame('pending',$this->service()->confirm(3,'cs_live_fixture',$r->json('ref')));
         Mail::assertNothingSent();
     }
@@ -484,7 +568,7 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertSame('acct_merchant3',$params['metadata']['ra_account']);
         $this->assertSame('gbp',$params['line_items'][0]['price_data']['currency']);
         $this->assertSame('https://testweb.phonelabs.co.uk/shop-paid.php?ref='.$res->json('ref').'&session_id={CHECKOUT_SESSION_ID}',$params['return_url']);
-        $this->assertSame(['card','klarna'],$params['allowed_payment_method_types']);
+        $this->assertSame(['card'],$params['allowed_payment_method_types']);
         $this->assertArrayNotHasKey('payment_method_configuration',$params);
         $this->assertArrayNotHasKey('success_url',$params);
         $this->assertStringContainsString('-live-3-',$opts['idempotency_key']);
