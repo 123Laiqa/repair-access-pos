@@ -44,3 +44,9 @@ details.raq-item a{padding-left:24px;font-size:13px}
 .raq-rail{position:relative;z-index:19;background:var(--surface,#fff);color:var(--ink)}
 .raq-quote{padding-top:8px;font-size:14px}
 .raq-panel:has(.raq-quote) .raq-grid{max-height:min(52dvh,max(80px,calc(100dvh - 405px)))}
+@media(max-width:700px){
+ #mobilemenu .raq-services{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+ #mobilemenu .raq-services button{min-height:46px;padding:8px 4px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink);font-weight:700}
+ #mobilemenu .raq-services .active{background:var(--ink);border-color:var(--ink);color:white}
+ #mobilemenu .raq-services button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+}
