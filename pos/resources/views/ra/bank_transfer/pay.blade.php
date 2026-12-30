@@ -24,6 +24,7 @@
 @if($p->vat_pence)<p class="muted">{{ $B::money((int) $p->net_pence) }} plus {{ $B::money((int) $p->vat_pence) }} VAT.</p>@endif
 @if($p->covers_from)<p class="muted">Pays for {{ $day($p->covers_from) }} to {{ $day(\Carbon\Carbon::parse($p->covers_to)->subDay()) }}.</p>@endif
 <p class="muted">Use this reference for this payment only. Your next payment gets a new one.</p>
+@if(\App\Services\AgentChat\RaAgentChat::for(auth()->user()) && in_array($p->id, array_column($B::provable(auth()->user()), 'id')))<p>@if($proof)You sent a screenshot on {{ \Carbon\Carbon::parse($proof)->timezone('Europe/London')->format('j M Y H:i') }}. @else Paid it? Send Eva a screenshot so we can find it faster. In the chat, press Add file and pick the picture. @endif <a href="{{ route('ra.agent') }}">Open the chat</a></p>@endif
 @if($p->status === 'waiting' && $p->period_no < 2)<form method="POST" action="{{ route('ra.billing.bank.cancel', $p->id) }}" onsubmit="return confirm('Cancel this payment? Only do this if you have not sent the money.')">@csrf<button class="btn light small">Cancel this payment</button></form>@endif
 <script>
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
