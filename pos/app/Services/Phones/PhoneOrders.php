@@ -111,12 +111,13 @@ final class PhoneOrders
         if ($o->status !== 'open') PhoneTrade::no('This order is finished. Open it again first.', 'order');
         $ids = self::answers($shop, $o->lines);
         $first = !$o->lines->sum('picked');
-        $other = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $o->ra_branch_id))->where('p.ra_shop_id', $shop)->where('p.serialized', 0)->where('s.quantity', '>', 0)->whereIn('p.id', $o->lines->pluck('ra_product_id'))->get(['p.id', 'p.cost_pence', 's.quantity'])->keyBy('id');
+        $other = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $o->ra_branch_id))->where('p.ra_shop_id', $shop)->where('p.serialized', 0)->where('s.quantity', '>', 0)->whereIn('p.id', $o->lines->pluck('ra_product_id'))->get(['p.id', 'p.cost_pence', 's.quantity', 's.box_number', 's.row_number'])->keyBy('id');
+        $at = (string) DB::table('ra_branches')->where('id', $o->ra_branch_id)->value('name');
         return (\App\Services\TradeSite\Orders::forSale($shop, $id) ?? []) + ['id' => (int) $o->id, 'branch' => (int) $o->ra_branch_id, 'customer' => $o->ra_customer_id, 'note' => $o->note, 'sale_type' => $o->sale_type, 'currency' => $o->currency, 'rate' => Currency::rate((int) $o->rate_micro),
             'discount' => $first || $o->discount_type === 'percent' ? $o->discount : null, 'discount_type' => $o->discount_type,
             'lines' => $o->lines->map(fn ($l) => ['name' => $l->name, 'left' => max(0, $l->quantity - $l->picked), 'p' => (int) $l->price_minor, 'g' => Currency::pence((int) $l->price_minor, $o->cur), 'tax' => $l->tax, 'ids' => $ids[$l->id]])->all(),
             // Things without an IMEI go straight on the sale, as many as there are.
-            'ready' => $o->lines->filter(fn ($l) => $l->quantity > $l->picked && isset($other[$l->ra_product_id]))->map(fn ($l) => ['i' => (int) $l->ra_product_id, 'name' => $l->name, 'detail' => '', 'info' => '', 'max' => (int) $other[$l->ra_product_id]->quantity,
+            'ready' => $o->lines->filter(fn ($l) => $l->quantity > $l->picked && isset($other[$l->ra_product_id]))->map(fn ($l) => ['i' => (int) $l->ra_product_id, 'name' => $l->name, 'detail' => '', 'info' => '', 'at' => PhoneSale::spot($at, $other[$l->ra_product_id]->box_number, $other[$l->ra_product_id]->row_number), 'max' => (int) $other[$l->ra_product_id]->quantity,
                 'q' => min($l->quantity - $l->picked, (int) $other[$l->ra_product_id]->quantity), 'p' => (int) $l->price_minor, 'cost' => $other[$l->ra_product_id]->cost_pence === null ? null : (int) $other[$l->ra_product_id]->cost_pence, 'tax' => $l->tax ?? 'standard'])->values()->all()];
     }
 

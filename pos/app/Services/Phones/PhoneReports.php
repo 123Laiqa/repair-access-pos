@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
 final class PhoneReports
 {
     public const LEVELS = ['make' => 'Make', 'model' => 'Model', 'capacity' => 'Capacity', 'grade' => 'Grade', 'colour' => 'Colour'];
+    /** Only when asked for, because they split one kind of phone into several lines. */
+    public const MORE_LEVELS = ['tax' => 'VAT type', 'supplier' => 'Supplier'];
+    public const TAX = ['margin' => 'Margin', 'standard' => 'Standard'];
     public const FORMS = ['imeis' => 'IMEIs sold', 'sales' => 'Sales', 'models' => 'Sold and bought by model', 'days' => 'Day by day', 'bought' => 'Phones bought', 'returns' => 'Returns', 'types' => 'By sale type', 'customers' => 'Best customers'];
 
     public const ABOUT = ['imeis' => 'Every phone sold, with its price, cost and profit.', 'sales' => 'One line for each sale.', 'models' => 'How many of each model came in and went out.', 'days' => 'Sales and profit for each day.',
@@ -20,17 +23,19 @@ final class PhoneReports
     // ---------------------------------------------------------------- stock list
 
     /** One row for each kind of phone in stock. $price: '' none, 'own' sale price, or a price list number. */
-    public static function kinds(int $shop, array $branches, string $price = ''): Collection
+    public static function kinds(int $shop, array $branches, string $price = '', array $order = []): Collection
     {
         $units = PhoneStock::dress($shop, PhoneStock::query($shop, $branches)->addSelect(['p.trade_price_pence', 'p.category'])->whereIn('u.status', PhoneMoves::owned())->limit(20000)->get());
         $web = DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->where('status', 'reserved')->whereNotNull('serial')->pluck('serial')->flip();
         $list = ctype_digit($price) ? RaPriceLists::find($shop, (int) $price) : null;
         $prices = $list ? RaPriceLists::prices($shop, $list, $units->unique('ra_product_id')->map(fn ($u) => (object) ['id' => (int) $u->ra_product_id, 'price_pence' => $u->price_pence, 'trade_price_pence' => $u->trade_price_pence, 'category' => $u->category])->values()) : [];
-        return $units->groupBy(fn ($u) => mb_strtolower(implode('|', array_map(fn ($k) => $u->$k, array_keys(self::LEVELS)))))->map(function ($g) use ($web, $price, $prices) {
+        foreach ($units as $u) $u->tax = self::TAX[$u->tax] ?? 'Not set';
+        $by = array_keys(self::LEVELS + array_intersect_key(self::MORE_LEVELS, array_flip($order)));
+        return $units->groupBy(fn ($u) => mb_strtolower(implode('|', array_map(fn ($k) => $u->$k, $by))))->map(function ($g) use ($web, $price, $prices, $by) {
             $u = $g->first();
             $ready = $g->filter(fn ($x) => $x->status === 'in_stock' && !isset($web[$x->serial]));
             $p = $price === '' ? collect() : $g->map(fn ($x) => $price === 'own' ? $x->price : ($prices[$x->ra_product_id] ?? null))->filter(fn ($v) => $v !== null);
-            return ['have' => $g->count(), 'ready' => $ready->count(), 'low' => $p->min(), 'high' => $p->max()] + array_map(fn ($k) => (string) $u->$k, array_combine(array_keys(self::LEVELS), array_keys(self::LEVELS)));
+            return ['have' => $g->count(), 'ready' => $ready->count(), 'low' => $p->min(), 'high' => $p->max()] + array_map(fn ($k) => (string) $u->$k, array_combine($by, $by));
         })->values();
     }
 
@@ -78,7 +83,8 @@ final class PhoneReports
         $lines = fn () => self::lines($shop, $branches, $a, $b);
         $bought = fn () => PhoneStock::query($shop, $branches)->whereNotNull('i.ra_phone_batch_id')->where('i.received_on', '>=', $from)->where('i.received_on', '<=', $to);
         return match ($form) {
-            'imeis' => self::out(['Date', 'Sale', 'Customer', 'Type', 'IMEI', 'Item', 'Price', 'Cost', 'Profit'], $lines()->whereNotNull('serial')->map(fn ($l) => [$day($l->at), '#'.$l->sale, (string) $l->customer, (string) $l->type, $l->serial, $l->name, $l->gross, $l->cost, $l->profit]), [6, 7, 8], 'Profit is after VAT and before returns.'),
+            // VAT stays last: the check on copied old records reads these columns by their place.
+            'imeis' => self::out(['Date', 'Sale', 'Customer', 'Type', 'IMEI', 'Item', 'Price', 'Cost', 'Profit', 'VAT'], $lines()->whereNotNull('serial')->map(fn ($l) => [$day($l->at), '#'.$l->sale, (string) $l->customer, (string) $l->type, $l->serial, $l->name, $l->gross, $l->cost, $l->profit, $l->vat]), [6, 7, 8, 9], 'Profit is after VAT and before returns.'),
             'sales' => self::out(['Date', 'Sale', 'Customer', 'Type', 'Items', 'Total', 'VAT', 'Cost', 'Profit'], $lines()->groupBy('sale')->map(fn ($g) => [$day($g[0]->at), '#'.$g[0]->sale, (string) $g[0]->customer, (string) $g[0]->type, (string) $g->sum('qty'), $g->sum('gross'), $g->sum('vat'), $g->sum('cost'), $g->sum('profit')])->values(), [4, 5, 6, 7, 8], 'Profit is after VAT and before returns.'),
             'types' => self::out(['Sale type', 'Sales', 'Items', 'Total', 'Cost', 'Profit'], $lines()->groupBy(fn ($l) => $l->type ?: 'Till sale')->map(fn ($g, $t) => [(string) $t, (string) $g->pluck('sale')->unique()->count(), (string) $g->sum('qty'), $g->sum('gross'), $g->sum('cost'), $g->sum('profit')])->sortByDesc(fn ($r) => $r[3])->values(), [1, 2, 3, 4, 5], 'Till sale means a sale made at the normal till. Profit is after VAT and before returns.'),
             'customers' => self::out(['Customer', 'Sales', 'Items kept', 'Total after returns', 'Cost', 'Profit', 'Last sale'], self::facts($shop, $branches, $from, $to)->whereNotNull('customer_id')->groupBy('customer_id')

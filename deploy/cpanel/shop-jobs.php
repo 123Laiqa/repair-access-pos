@@ -38,6 +38,8 @@ if (in_array($do, ['apply', 'undo'], true)) {
             'reviews' => ['hours' => 0, 'link' => R::reviewSettings($id)->review_url ?: (R::reviewUrl($id, $branch) ? null : 'https://www.google.com/maps')]] as $job => $d) J::save($u, $job, $d + ['enabled' => $on]);
     });
 }
+echo 'other shops with a job already saved as on: '.(DB::table('ra_shop_jobs')->where('enabled', true)->where('ra_shop_id', '!=', $id)->selectRaw("ra_shop_id as s, job as j")->get()->map(fn ($r) => "$r->s $r->j")->implode(', ') ?: 'none')."\n";
+echo 'approved shops that can see the jobs page: '.DB::table('ra_shops')->where('status', 'approved')->pluck('id')->filter(fn ($i) => count(J::allowed((int) $i)) === count(J::JOBS))->count().' of '.DB::table('ra_shops')->where('status', 'approved')->count()."\n";
 foreach (J::JOBS as $k => $x) echo "$k: ".(J::on($id, $k) ? 'on' : 'off')."\n";
 echo 'done so far: '.json_encode(DB::table('ra_shop_job_runs')->where('ra_shop_id', $id)->selectRaw('job as j, status, count(*) as n')->groupBy('job', 'status')->get()->map(fn ($r) => "$r->j $r->status $r->n"))."\n";
 echo 'runs for other shops: '.DB::table('ra_shop_job_runs')->where('ra_shop_id', '!=', $id)->count()."\n";

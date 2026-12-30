@@ -7,22 +7,33 @@ use Illuminate\Support\Facades\{DB, Schema};
 /** How this shop works with phones, and what each manager may do. The owner may always do everything. */
 final class PhoneRules
 {
-    public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade'];
+    public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade', 'labels' => 'yes', 'label_size' => 'roll_50x25',
+        'trade_place' => '', 'customer' => 0, 'country' => '', 'hide_cost' => 'no', 'exact' => 'no', 'parts' => 'no', 'receipt_customer' => 'yes', 'logo' => ''] + self::WORDS_NONE;
+    /** The shop's own words, kept with the rules and changed on the Invoice wording page. */
+    public const WORDS = ['invoice_title' => 60, 'bank_usd' => 600, 'bank_eur' => 600, 'order_to' => 400, 'order_terms' => 3000, 'repair_terms' => 3000, 'seller_words' => 1500];
+    private const WORDS_NONE = ['invoice_title' => '', 'bank_usd' => '', 'bank_eur' => '', 'order_to' => '', 'order_terms' => '', 'repair_terms' => '', 'seller_words' => ''];
     public const CHOICES = [
         'note' => ['Note on a bulk sale', ['no' => 'Up to the person selling', 'yes' => 'Always needed']],
         'place' => ['New stock goes to', ['in_stock' => 'Stock', 'qc' => 'QC', 'unprocessed' => 'Unprocessed']],
-        'return_place' => ['Customer returns go to', ['in_stock' => 'Stock', 'qc' => 'QC']],
+        'return_place' => ['Customer returns go to', ['in_stock' => 'Stock', 'qc' => 'QC', 'unprocessed' => 'Unprocessed']],
         'pay' => ['Payment shown first', ['cash' => 'Cash', 'card' => 'Card', 'bank' => 'Bank', 'account' => 'On account']],
         'menu' => ['Menu for owners and managers', ['trade' => 'Phone trader menu', 'usual' => 'Usual menu']],
         'below_cost' => ['Selling below cost', ['yes' => 'Allowed', 'no' => 'Only the owner']],
     ];
+    public const MORE = [
+        'trade_place' => ['Trade-ins go to', ['' => 'The same as new stock', 'in_stock' => 'Stock', 'qc' => 'QC', 'unprocessed' => 'Unprocessed']],
+        'hide_cost' => ['Purchase prices while adding stock', ['no' => 'Shown', 'yes' => 'Hidden behind dots']],
+        'exact' => ['Searching accessories on a bulk sale', ['no' => 'Part of the name is enough', 'yes' => 'Only the exact name, SKU or barcode']],
+        'parts' => ['Handing over a repaired device', ['no' => 'Parts are up to you', 'yes' => 'Only when its parts are recorded']],
+        'receipt_customer' => ['Customer name on receipts', ['yes' => 'Shown', 'no' => 'Left out']],
+    ];
     public const TICKS = [
-        'prices' => 'Change costs and sale prices', 'correct' => 'Correct a finished sale, or date it earlier', 'returns' => 'Take returns and send phones back', 'delete' => 'Take off costs, payments and account lines',
+        'prices' => 'Change costs and sale prices', 'correct' => 'Correct a finished sale, or date it earlier', 'returns' => 'Take returns and send phones back', 'delete' => 'Take off costs, payments, account lines and deliveries',
         'accounts' => 'See accounts and record payments', 'reports' => 'See the Activity and Ask reports', 'checks' => 'Run stock checks',
     ];
     /** route name => tick. A name ending with a dot covers everything under it. */
     private const ROUTES = [
-        'ra.phones.costs.delete' => 'delete', 'ra.accounts.money.delete' => 'delete', 'ra.accounts.entry.delete' => 'delete',
+        'ra.phones.costs.delete' => 'delete', 'ra.phones.delivery.delete' => 'delete', 'ra.accounts.money.delete' => 'delete', 'ra.accounts.entry.delete' => 'delete',
         'ra.phones.rates' => 'prices', 'ra.phones.rates.save' => 'prices', 'ra.phones.edit' => 'prices', 'ra.phones.costs.save' => 'prices', 'ra.phones.delivery.cost' => 'prices', 'ra.phones.delivery.save' => 'prices',
         'ra.phones.correct' => 'correct', 'ra.phones.correct.save' => 'correct',
         'ra.phones.return' => 'returns', 'ra.phones.return.check' => 'returns', 'ra.phones.return.save' => 'returns',
@@ -59,13 +70,23 @@ final class PhoneRules
         abort_if($tick && !self::may($u, $tick), 403, 'The shop owner has not given you this. It is under Phone settings.');
     }
 
+    /** Changes some of the rules and leaves the rest as they are. */
+    public static function put(int $shop, int $user, array $some): void
+    {
+        if (!self::on()) return;
+        DB::transaction(function () use ($shop, $user, $some) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
+            DB::table('ra_trade_settings')->updateOrInsert(['ra_shop_id' => $shop], ['rules' => json_encode(array_intersect_key($some, self::DEFAULTS) + self::shop($shop)), 'updated_by' => $user, 'updated_at' => now()]);
+        }, 3);
+    }
+
     public static function save(int $shop, int $user, array $rules, array $off): void
     {
         DB::transaction(function () use ($shop, $user, $rules, $off) {
             DB::table('ra_trade_settings')->updateOrInsert(['ra_shop_id' => $shop], ['rules' => json_encode(array_intersect_key($rules, self::DEFAULTS)), 'updated_by' => $user, 'updated_at' => now()]);
             foreach (DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'manager')->pluck('id') as $id)
                 DB::table('ra_phone_people')->updateOrInsert(['user_id' => $id], ['ra_shop_id' => $shop, 'off' => json_encode(array_values(array_intersect(array_keys(self::TICKS), $off[$id] ?? []))), 'updated_by' => $user, 'updated_at' => now()]);
-            PhoneTrade::audit($shop, $user, 'phones.settings', ['rules' => $rules, 'off' => $off]);
+            PhoneTrade::audit($shop, $user, 'phones.settings', ['rules' => array_diff_key($rules, self::WORDS), 'off' => $off]); // never the bank details
         }, 3);
     }
 }
