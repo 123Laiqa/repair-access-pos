@@ -48,6 +48,7 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
             ['items.*.due.after_or_equal' => 'The ready day must be today or later.']);
         $id = PhoneRepairs::book($r, $shop, $this->at($r, $branches), $d);
         $r->session()->flash('message', 'Booked in.');
+        $r->session()->flash('print_repairs', DB::table('ra_phone_repairs')->where('ra_shop_id', $shop)->where('ra_phone_repair_booking_id', $id)->orderBy('ra_repair_id')->pluck('ra_repair_id')->all());
         return response()->json(['url' => route('ra.phones.repairs.booking', $id)]);
     }
 
@@ -69,16 +70,19 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
     {
         [$shop, $b, $rows, $who] = $this->bookingRow($r, $id);
         $p = new PhonePdf('Repair booking '.$id, Words::paper($shop, $b->ra_customer_id));
-        $p->text(40, 790, 'Repair booking '.$id, 20, true);
-        $p->text(555, 794, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
-        $p->text(555, 778, CarbonImmutable::parse($b->created_at, 'UTC')->setTimezone('Europe/London')->format('d M Y, H:i'), 9, false, 'r');
-        $p->y = 752;
+        $top = \App\Services\Phones\Papers::top($p, $shop);
+        $p->text(40, 790 - $top, 'Repair booking '.$id, 20, true);
+        $p->text(555, 794 - $top, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
+        $p->text(555, 778 - $top, CarbonImmutable::parse($b->created_at, 'UTC')->setTimezone('Europe/London')->format('d M Y, H:i'), 9, false, 'r');
+        $p->y = 752 - $top;
         $p->para('For '.($who->name ?? '').(($who->phone ?? '') ? ', '.$who->phone : ''), 11, true);
         if ($b->note) $p->para($b->note);
         $p->y -= 8;
         $p->table([['Repair', 55], ['Device', 150], ['IMEI', 95], ['Fault', 105], ['Ready by', 55], ['Charge', 55, 'r']], $rows->map(fn ($t) => [PhoneRepairs::code((int) $t->id), trim($t->device_brand.' '.$t->device_model), (string) $t->imei_serial, Str::limit($t->fault, 60), $t->due_date ? CarbonImmutable::parse($t->due_date)->format('d M') : '', $t->quote_pence ? T::money((int) $t->quote_pence) : 'To quote'])->all());
         $p->room(30);
         $p->text(555, $p->y, $rows->count().($rows->count() === 1 ? ' device, ' : ' devices, ').T::money((int) $rows->sum('quote_pence')), 12, true, 'r');
+        $p->y -= 18;
+        \App\Services\Phones\Papers::end($p, $shop, 'repair_terms');
         return response($p->out(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="repair-booking-'.$id.'.pdf"', 'Cache-Control' => 'private, no-store']);
     }
 

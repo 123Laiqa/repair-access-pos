@@ -105,6 +105,22 @@ class RaPhoneDeskController extends RaPhoneTradeController
 
     // ---------------------------------------------------------------- end of day
 
+    /** Cash, card, bank and other for one branch on one day: sales, account payments, refunds, paid out. */
+    private function taken(int $shop, int $branch, string $day): array
+    {
+        $a = CarbonImmutable::parse($day, 'Europe/London')->startOfDay();
+        $in = fn ($q, string $c) => $q->where($c, '>=', $a->utc()->format('Y-m-d H:i:s'))->where($c, '<', $a->addDay()->utc()->format('Y-m-d H:i:s'));
+        $rows = array_fill_keys(['Cash', 'Card', 'Bank transfer', 'Other'], [0, 0, 0, 0]);
+        $way = fn (string $m) => ['cash' => 'Cash', 'card' => 'Card', 'card_recorded' => 'Card', 'bank' => 'Bank transfer', 'bank_transfer_recorded' => 'Bank transfer'][$m] ?? 'Other';
+        $sales = fn () => DB::table('ra_sales as s')->where('s.ra_shop_id', $shop)->where('s.ra_branch_id', $branch)->where('s.status', 'completed');
+        // Money already counted when the customer paid it on account is not counted again when it is used on a sale.
+        foreach ($in($sales()->join('ra_payments as p', 'p.ra_sale_id', '=', 's.id'), 'p.created_at')->whereNotIn('p.method', ['on_account', 'store_credit', 'loyalty_points', 'gift_card'])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_retail_payment_event_lines as v')->whereColumn('v.ra_payment_id', 'p.id')->where('v.reference', 'like', 'Account payment #%'))->groupBy('p.method')->selectRaw('p.method, SUM(p.amount_pence) as n')->pluck('n', 'method') as $m => $n) $rows[$way($m)][0] += (int) $n;
+        foreach ($in($sales()->join('ra_sale_refunds as f', 'f.ra_sale_id', '=', 's.id')->where('f.status', 'completed'), 'f.completed_at')->groupBy('f.method')->selectRaw('f.method, SUM(f.amount_pence) as n')->pluck('n', 'method') as $m => $n) $rows[$way($m)][2] += (int) $n;
+        if (\App\Services\Phones\Accounts::on($shop)) foreach (DB::table('ra_account_money')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->whereNull('removed_at')->where('paid_on', $day)->groupBy('direction', 'method')->selectRaw('direction, method, SUM(pence) as n')->get() as $m) $rows[$way($m->method)][$m->direction === 'in' ? 1 : 3] += (int) $m->n;
+        return $rows;
+    }
+
     /** What one branch took on one day, the drawer count, and who worked. */
     public function day(Request $r)
     {
@@ -117,16 +133,9 @@ class RaPhoneDeskController extends RaPhoneTradeController
         $a = CarbonImmutable::parse($day, 'Europe/London')->startOfDay();
         $in = fn ($q, string $c) => $q->where($c, '>=', $a->utc()->format('Y-m-d H:i:s'))->where($c, '<', $a->addDay()->utc()->format('Y-m-d H:i:s'));
 
-        $rows = array_fill_keys(['Cash', 'Card', 'Bank transfer', 'Other'], [0, 0, 0, 0]);
-        $way = fn (string $m) => ['cash' => 'Cash', 'card' => 'Card', 'card_recorded' => 'Card', 'bank' => 'Bank transfer', 'bank_transfer_recorded' => 'Bank transfer'][$m] ?? 'Other';
-        $sales = fn () => DB::table('ra_sales as s')->where('s.ra_shop_id', $shop)->where('s.ra_branch_id', $branch->id)->where('s.status', 'completed');
-        // Money already counted when the customer paid it on account is not counted again when it is used on a sale.
-        foreach ($in($sales()->join('ra_payments as p', 'p.ra_sale_id', '=', 's.id'), 'p.created_at')->whereNotIn('p.method', ['on_account', 'store_credit', 'loyalty_points', 'gift_card'])
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_retail_payment_event_lines as v')->whereColumn('v.ra_payment_id', 'p.id')->where('v.reference', 'like', 'Account payment #%'))->groupBy('p.method')->selectRaw('p.method, SUM(p.amount_pence) as n')->pluck('n', 'method') as $m => $n) $rows[$way($m)][0] += (int) $n;
-        foreach ($in($sales()->join('ra_sale_refunds as f', 'f.ra_sale_id', '=', 's.id')->where('f.status', 'completed'), 'f.completed_at')->groupBy('f.method')->selectRaw('f.method, SUM(f.amount_pence) as n')->pluck('n', 'method') as $m => $n) $rows[$way($m)][2] += (int) $n;
-        if (\App\Services\Phones\Accounts::on($shop)) foreach (DB::table('ra_account_money')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id)->whereNull('removed_at')->where('paid_on', $day)->groupBy('direction', 'method')->selectRaw('direction, method, SUM(pence) as n')->get() as $m) $rows[$way($m->method)][$m->direction === 'in' ? 1 : 3] += (int) $m->n;
+        $rows = $this->taken($shop, (int) $branch->id, $day);
         if (!array_filter($rows['Other'])) unset($rows['Other']);
-        $sold = $in($sales(), 's.created_at')->selectRaw('COUNT(*) as n, COALESCE(SUM(s.total_pence), 0) as p')->first();
+        $sold = $in(DB::table('ra_sales as s')->where('s.ra_shop_id', $shop)->where('s.ra_branch_id', $branch->id)->where('s.status', 'completed'), 's.created_at')->selectRaw('COUNT(*) as n, COALESCE(SUM(s.total_pence), 0) as p')->first();
 
         $till = $r->user()->ra_role === 'owner' || $r->user()->ra_role === 'manager' ? DB::table('ra_cash_sessions')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id) : null;
         $open = $till && $day === $today ? (clone $till)->where('status', 'open')->orderByDesc('id')->first() : null;
@@ -134,8 +143,37 @@ class RaPhoneDeskController extends RaPhoneTradeController
 
         $H = \App\Services\RaStaffHours::class;
         $shifts = $H::enabled($shop) ? app($H)->shifts($shop, $day, $day, null, [(int) $branch->id]) : null;
-        return view('ra.phones.day', compact('branches', 'branch', 'day', 'today', 'rows', 'sold', 'open', 'closed', 'shifts') + ['expected' => $open ? (int) \App\Support\RaRetailCashLedger::summary($open)['expected_pence'] : null,
+        $more = \App\Services\Phones\Accounts::more();
+        // The times of each break, for shifts whose breaks were clocked or typed with times.
+        $breaks = $more && $shifts?->isNotEmpty() ? DB::table('ra_staff_shift_breaks')->where('ra_shop_id', $shop)->whereIn('ra_staff_shift_id', $shifts->pluck('id'))->orderBy('started_at')->get()->groupBy('ra_staff_shift_id') : collect();
+        $counts = $more ? DB::table('ra_day_counts as c')->leftJoin('users as u', 'u.id', '=', 'c.created_by')->where('c.ra_shop_id', $shop)->where('c.ra_branch_id', $branch->id)->where('c.day', $day)->orderBy('c.id')->get(['c.*', 'u.name as person']) : collect();
+        $name = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
+        $words = [trim($name.', '.$branch->name), $a->format('l j F Y'), ''];
+        foreach ($rows as $n => $x) $words[] = $n.': '.T::money($x[0] + $x[1] - $x[2] - $x[3]);
+        $words[] = 'Total: '.T::money(array_sum(array_map(fn ($x) => $x[0] + $x[1] - $x[2] - $x[3], $rows)));
+        $words[] = $sold->n.((int) $sold->n === 1 ? ' sale' : ' sales').' worth '.T::money((int) $sold->p);
+        foreach ($closed as $c) $words[] = 'Till '.$c->id.' counted '.T::money((int) $c->counted_pence).', difference '.T::money((int) $c->variance_pence);
+        foreach ($counts as $c) $words[] = 'Cash counted '.T::money((int) $c->counted_pence).', difference '.T::money($c->counted_pence - $c->expected_pence);
+        return view('ra.phones.day', ['more' => $more, 'breaks' => $breaks, 'counts' => $counts, 'cashIn' => $rows['Cash'][0] + $rows['Cash'][1] - $rows['Cash'][2] - $rows['Cash'][3], 'whatsapp' => 'https://wa.me/?text='.rawurlencode(implode("\n", $words))] + compact('branches', 'branch', 'day', 'today', 'rows', 'sold', 'open', 'closed', 'shifts') + ['expected' => $open ? (int) \App\Support\RaRetailCashLedger::summary($open)['expected_pence'] : null,
             'can' => (bool) config('ra_financial.actions_enabled', false), 'shopName' => (string) DB::table('ra_shops')->where('id', $shop)->value('name')]);
+    }
+
+    /** Writes down a drawer count for a day when no till was open. Nothing is moved or closed. */
+    public function dayCount(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        abort_unless(\App\Services\Phones\Accounts::more(), 404);
+        $d = $r->validate(['branch_id' => 'required|integer', 'day' => 'required|date_format:Y-m-d|after:2010-01-01|before_or_equal:'.CarbonImmutable::now('Europe/London')->format('Y-m-d'), 'counted' => 'required|string|max:20', 'envelope' => 'nullable|string|max:20', 'note' => 'nullable|string|max:600', 'counts' => 'nullable|array:'.implode(',', array_keys(\App\Services\Till\RaTillCare::CASH)), 'counts.*' => 'nullable|integer|min:0|max:100000', 'request_key' => 'required|uuid'], ['counted.required' => 'Count the drawer first.']);
+        $branch = $this->at($r, $branches);
+        $n = T::pence($d['counted'], 'the drawer total', 'counted') ?? T::no('Count the drawer first.', 'counted');
+        $out = T::pence($d['envelope'] ?? '', 'the envelope', 'envelope') ?? 0;
+        if ($out > $n) T::no('The envelope can\'t hold more than was counted.', 'envelope');
+        if ($d['day'] === CarbonImmutable::now('Europe/London')->format('Y-m-d') && DB::table('ra_cash_sessions')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->where('status', 'open')->exists()) T::no('A till is open now. Close it with this count instead.', 'counted');
+        $cash = $this->taken($shop, $branch, $d['day'])['Cash'];
+        // Pressed twice is one count.
+        if (DB::table('ra_day_counts')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'day' => $d['day'], 'counted_pence' => $n, 'expected_pence' => $cash[0] + $cash[1] - $cash[2] - $cash[3], 'envelope_pence' => $out ?: null, 'note' => T::clean($d['note'] ?? '', 600) ?: null,
+            'counts' => json_encode(array_filter($d['counts'] ?? [])) ?: null, 'request_key' => $d['request_key'], 'created_by' => $r->user()->id, 'created_at' => now(), 'updated_at' => now()])) T::audit($shop, (int) $r->user()->id, 'phones.day_counted', ['branch_id' => $branch, 'day' => $d['day'], 'counted_pence' => $n]);
+        return redirect()->route('ra.phones.day', ['branch' => $branch, 'day' => $d['day']])->with('message', 'Count saved.');
     }
 
     /** Closes the open till with what was counted. The envelope and the float are kept in its closing note. */

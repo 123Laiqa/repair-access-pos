@@ -14,6 +14,8 @@
 </div>
 @endif
 <div class="card ra-sale-receipt" style="max-width:760px;margin:auto">
+@php $raPaper = \App\Services\Phones\Accounts::on((int) $sale->ra_shop_id) ? \App\Services\Phones\PhoneRules::shop((int) $sale->ra_shop_id) : null; $raLogo = $raPaper ? \App\Services\Phones\Papers::dataUri((int) $sale->ra_shop_id) : null; @endphp
+@if($raLogo)<img src="{{ $raLogo }}" alt="{{ $document['seller']['name'] }}" style="display:block;max-width:min(260px,100%);max-height:90px;margin:0 0 12px">@endif
 <h1>{{ $document['seller']['name'] }}</h1>
 <h2>{{ $document['has_margin'] && $document['source']==='issued_snapshot' ? 'Margin scheme sales invoice' : 'Sale receipt' }} #{{ $document['document_number'] }}</h2>
 <p>Date: {{ $document['issued_at'] }}</p>
@@ -25,7 +27,7 @@
 {{ $document['seller']['branch_name'] }}
 {{ $document['seller']['address'] }}@if($document['seller']['phone'])<br>{{ $document['seller']['phone'] }}@endif</p>
 @if($document['seller']['vat_number'])<p>VAT registration: {{ $document['seller']['vat_number'] }}</p>@endif</div>
-<div><strong>Customer</strong><p>{{ $document['buyer']['name'] ?: 'Walk-in' }}@if($document['buyer']['address'])<br>{{ $document['buyer']['address'] }}@endif</p></div>
+@if(!$raPaper || $raPaper['receipt_customer'] === 'yes')<div><strong>Customer</strong><p>{{ $document['buyer']['name'] ?: 'Walk-in' }}@if($document['buyer']['address'])<br>{{ $document['buyer']['address'] }}@endif</p></div>@endif
 </div>
 <div class="table-wrap"><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Line total</th></tr></thead><tbody>
 @foreach($document['lines'] as $line)

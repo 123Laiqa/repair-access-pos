@@ -12,6 +12,7 @@
 <div class="field"><label for="sh-a">Start</label><input id="sh-a" type="datetime-local" name="start" required value="{{ old('start', $at($s?->started_at)) }}"></div>
 <div class="field"><label for="sh-z">Finish</label><input id="sh-z" type="datetime-local" name="end" required value="{{ old('end', $at($s?->ended_at)) }}"></div>
 <div class="field"><label for="sh-k">Break in minutes</label><input id="sh-k" type="number" min="0" max="720" name="break_minutes" value="{{ old('break_minutes', $s ? intdiv((int) $s->break_seconds, 60) : 0) }}"></div>
+@if($times)<div class="field"><label for="sh-bf">Or break from</label><input id="sh-bf" type="time" name="break_from" value="{{ old('break_from') }}"></div><div class="field"><label for="sh-bt">Break to</label><input id="sh-bt" type="time" name="break_to" value="{{ old('break_to') }}"></div>@endif
 <div class="field"><label for="sh-r">Why</label><input id="sh-r" name="reason" maxlength="200" required value="{{ old('reason') }}" placeholder="E.g. forgot to clock out"></div>
 <div class="field"><label>&nbsp;</label><button class="btn">{{ $s ? 'Save times' : 'Add shift' }}</button></div></form>
 </div>

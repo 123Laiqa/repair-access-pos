@@ -96,7 +96,8 @@ final class RaCustomerErasure
             };
             $null('ra_customer_devices', ['imei_serial' => null, 'notes' => null]);
             $gone = ['name' => 'Erased customer', 'phone' => null, 'email' => null];
-            $null('ra_trade_accounts', $gone + ['contact' => null, 'address' => null, 'company_number' => null, 'vat_number' => null, 'note' => null, 'active' => false] + (Schema::hasColumn('ra_trade_accounts', 'whatsapp_group') ? ['whatsapp_group' => null] : []));
+            $null('ra_trade_accounts', $gone + ['contact' => null, 'address' => null, 'company_number' => null, 'vat_number' => null, 'note' => null, 'active' => false] + (Schema::hasColumn('ra_trade_accounts', 'whatsapp_group') ? ['whatsapp_group' => null] : [])
+                + (Schema::hasColumn('ra_trade_accounts', 'mobile') ? array_fill_keys(['mobile', 'address_1', 'address_2', 'city', 'postcode', 'country'], null) : []));
             if (Schema::hasTable('ra_phone_drafts')) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->delete();
             if (Schema::hasTable('ra_phone_handovers')) { DB::table('ra_phone_handovers')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->update(['receiver' => 'Erased customer', 'note' => null, 'updated_at' => now()]); DB::table('ra_phone_repair_bookings')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->update(['note' => null, 'updated_at' => now()]); }
             if (Schema::hasTable('ra_phone_orders')) DB::table('ra_phone_orders')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->update(['note' => null, 'updated_at' => now()]);

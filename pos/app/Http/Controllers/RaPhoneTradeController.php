@@ -113,7 +113,7 @@ class RaPhoneTradeController extends RaOperationsController
     {
         return $r->validate(['branch_id' => 'required|integer', 'supplier_id' => 'nullable|integer', 'new_supplier' => 'nullable|string|max:180', 'reference' => 'nullable|string|max:100', 'received_on' => 'required|date_format:Y-m-d|before_or_equal:'.now('Europe/London')->format('Y-m-d').'|after:2010-01-01',
             'note' => 'nullable|string|max:500', 'supplier_type' => 'nullable|in:'.implode(',', array_keys(PhoneStock::SUPPLIER_TYPES)),
-            'expected' => 'nullable|integer|min:1|max:100000', 'place' => 'nullable|in:in_stock,qc,unprocessed', 'delivery_id' => 'nullable|integer'] + Currency::FIELDS);
+            'expected' => 'nullable|integer|min:1|max:100000', 'other' => 'nullable|integer|min:0|max:100000', 'place' => 'nullable|in:in_stock,qc,unprocessed', 'delivery_id' => 'nullable|integer'] + Currency::FIELDS);
     }
 
     public function check(Request $r, RaSwitchImport $files)
@@ -148,6 +148,7 @@ class RaPhoneTradeController extends RaOperationsController
             Cache::put("ra-phones-in:$shop:".$r->user()->id.":$key", $rows, 3600);
         }
         $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, $d + ['request_key' => $key]);
+        if ($ids = PhoneStock::ids($shop, $rows)) $r->session()->flash('print_units', $ids);
         return redirect()->route('ra.phones.delivery', $batch->id)->with('message', empty($d['delivery_id']) ? $batch->unit_count.($batch->unit_count === 1 ? ' phone is' : ' phones are').' in stock. Print their labels below.' : 'Added. This delivery now has '.$batch->unit_count.' phones.');
     }
 
@@ -165,10 +166,10 @@ class RaPhoneTradeController extends RaOperationsController
         $state = $r->validate(['state' => 'nullable|in:open,finished'])['state'] ?? '';
         $rows = DB::table('ra_phone_batches as b')->leftJoin('ra_po_suppliers as s', 's.id', '=', 'b.ra_po_supplier_id')->leftJoin('users as u', 'u.id', '=', 'b.created_by')->leftJoin('ra_branches as r', 'r.id', '=', 'b.ra_branch_id')->where('b.ra_shop_id', $shop)->whereIn('b.ra_branch_id', $branches->pluck('id'))
             ->when($state, fn ($w) => $w->where('b.finished', $state === 'finished'))->orderByDesc('b.id')->limit(PhoneList::MAX)->get(['b.*', 's.name as supplier', 's.email as supplier_email', 's.phone as supplier_phone', 'u.name as person', 'r.name as branch']);
-        $cols = ['id' => ['Number'], 'on' => ['Date', 'day'], 'supplier' => ['Supplier'], 'contact' => ['Contact'], 'branch' => ['Branch'], 'expected' => ['Expected', 'num'], 'entered' => ['Entered', 'num'], 'cost' => ['Cost', 'money'], 'reference' => ['Invoice'], 'note' => ['Note'], 'person' => ['User'], 'state' => ['State']];
-        $list = PhoneList::show($r, 'deliveries', $cols, $rows->map(fn ($b) => ['id' => $b->id, 'on' => $b->received_on, 'supplier' => $b->supplier, 'contact' => $b->supplier_phone ?: $b->supplier_email, 'branch' => $b->branch, 'expected' => $b->expected_count, 'entered' => $b->unit_count, 'cost' => (int) $b->cost_pence, 'reference' => $b->reference, 'note' => $b->note, 'person' => $b->person, 'state' => $b->finished ? 'Finished' : 'Open',
+        $cols = ['id' => ['Number'], 'on' => ['Date', 'day'], 'supplier' => ['Supplier'], 'contact' => ['Contact'], 'branch' => ['Branch'], 'expected' => ['Expected', 'num'], 'entered' => ['Entered', 'num'], 'other' => ['Accessories', 'num'], 'cost' => ['Cost', 'money'], 'reference' => ['Invoice'], 'note' => ['Note'], 'person' => ['User'], 'state' => ['State']];
+        $list = PhoneList::show($r, 'deliveries', $cols, $rows->map(fn ($b) => ['id' => $b->id, 'on' => $b->received_on, 'supplier' => $b->supplier, 'contact' => $b->supplier_phone ?: $b->supplier_email, 'branch' => $b->branch, 'expected' => $b->expected_count, 'entered' => $b->unit_count, 'other' => $b->other_count ?? null, 'cost' => (int) $b->cost_pence, 'reference' => $b->reference, 'note' => $b->note, 'person' => $b->person, 'state' => $b->finished ? 'Finished' : 'Open',
             '_to' => ['id' => $u = route('ra.phones.delivery', $b->id)], '_do' => [['Print on A4', $u.'?print=1', 'page', ['new' => 1]], ['View or edit', $u, 'pen', []], ['Print labels', $u.'#labels', 'label', []], $b->finished ? ['Open again for late phones', route('ra.phones.delivery.state', $b->id), 'open', ['post' => ['finished' => 0]]] : ['Mark as finished', route('ra.phones.delivery.state', $b->id), 'shut', ['post' => ['finished' => 1]]]]]),
-            ['keep' => ['state' => $state], 'sum' => ['expected', 'entered', 'cost'], 'empty' => 'No deliveries yet.']);
+            ['keep' => ['state' => $state], 'sum' => ['expected', 'entered', 'other', 'cost'], 'empty' => 'No deliveries yet.']);
         return is_array($list) ? view('ra.phones.deliveries', $list + ['state' => $state]) : $list;
     }
 
@@ -188,7 +189,7 @@ class RaPhoneTradeController extends RaOperationsController
         [$shop, $branches] = $this->who($r);
         $batch = $this->batch($r, $shop, $branches, $id);
         $units = PhoneStock::dress($shop, PhoneStock::query($shop, $branches->pluck('id')->all())->where('i.ra_phone_batch_id', $id)->orderBy('u.id')->get());
-        return view('ra.phones.delivery', ['batch' => $batch, 'units' => $units, 'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']), 'layouts' => RaLabels::layouts($shop), 'margin' => $r->user()->ra_role === 'owner' ? $this->waiting($shop, $id)->count() : 0]);
+        return view('ra.phones.delivery', ['batch' => $batch, 'units' => $units, 'items' => \App\Services\Phones\Accounts::more() ? DB::table('ra_phone_batch_items')->where('ra_phone_batch_id', $id)->orderBy('id')->get() : [], 'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']), 'layouts' => RaLabels::layouts($shop), 'margin' => $r->user()->ra_role === 'owner' ? $this->waiting($shop, $id)->count() : 0]);
     }
 
     /** The owner confirms margin VAT for a whole delivery. Each phone still goes through the same checks as the VAT page. */
@@ -252,10 +253,16 @@ class RaPhoneTradeController extends RaOperationsController
     public function labels(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $d = $r->validate(['units' => 'required|string|max:12000', 'copies' => 'required|integer|min:1|max:20', 'layout' => 'required|string|max:40', 'price' => 'nullable|boolean', 'info' => 'nullable|boolean', 'skip' => 'nullable|integer|min:0|max:64']);
+        $d = $r->validate(['units' => 'required|string|max:12000', 'copies' => 'required|integer|min:1|max:20', 'layout' => 'required|string|max:40', 'price' => 'nullable|boolean', 'info' => 'nullable|boolean', 'skip' => 'nullable|integer|min:0|max:64', 'as' => 'nullable|in:csv']);
         $layout = RaLabels::layouts($shop)[$d['layout']] ?? throw ValidationException::withMessages(['layout' => 'Choose a label size.']);
         $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $d['units'])))));
         if (count($ids) * $d['copies'] > RaLabels::MAX_LABELS) throw ValidationException::withMessages(['copies' => 'Print up to '.RaLabels::MAX_LABELS.' labels at a time.']);
+        if (($d['as'] ?? '') === 'csv') {
+            // For a label program that reads a file: one line for each phone.
+            $units = PhoneStock::dress($shop, PhoneStock::query($shop, $branches->pluck('id')->all())->whereIn('u.id', $ids)->orderBy('u.id')->get());
+            abort_if($units->isEmpty(), 404);
+            return PhoneSheet::download('labels', ['IMEI', 'Make', 'Model', 'Capacity', 'Grade', 'Colour', 'Extra info', 'Price'], $units->map(fn ($u) => [$u->serial, $u->make, $u->model, $u->capacity, $u->grade, $u->colour, $u->extra_info, $r->boolean('price') && $u->price ? (int) $u->price : null])->all(), 'csv');
+        }
         $labels = array_fill(0, (int) ($d['skip'] ?? 0), null);
         foreach (PhoneStock::dress($shop, PhoneStock::query($shop, $branches->pluck('id')->all())->whereIn('u.id', $ids)->orderBy('u.id')->get()) as $u) {
             $line = implode(' · ', array_filter([$u->grade, $u->colour, $r->boolean('info') ? $u->extra_info : null]));
