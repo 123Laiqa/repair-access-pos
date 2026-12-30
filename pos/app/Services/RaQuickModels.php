@@ -41,9 +41,53 @@ final class RaQuickModels
         return $out;
     }
 
+    /**
+     * Test websites added by setting instead of by release: RA_TESTWEB_EXTRA_SITES=host=shop:branch,...
+     * Same rules as targets(): one typo closes the whole list. An audited host or shop can't be redefined here,
+     * and every request is still checked against the saved, active, signed site row in catalogueEligible().
+     */
+    public static function extraSites(?string $list = null): array
+    {
+        $list ??= (string)config('ra_quick_models.extra_sites', '');
+        $out = [];
+        if ($list === '' || $list === 'off') return [];
+        foreach (explode(',', $list) as $entry) {
+            if (!preg_match('/^([^=]+)=([1-9][0-9]{0,8}):([1-9][0-9]{0,8})$/D', $entry, $m)
+                || !RaCollectionRollout::isTestweb($m[1]) || isset($out[$m[1]]) || isset(self::VERIFIED[$m[1]])
+                || in_array((int)$m[2], array_column(self::VERIFIED, 0), true)
+                || in_array((int)$m[2], array_column($out, 0), true)) return [];
+            $out[$m[1]] = [(int)$m[2], (int)$m[3]];
+        }
+        return $out;
+    }
+
+    /** Every known test website: the audited list plus the ones added by setting. */
+    public static function sites(): array
+    {
+        return self::VERIFIED + self::extraSites();
+    }
+
+    /** The test websites switched on now. */
+    public static function enrolled(): array
+    {
+        return self::targets((string) config('ra_quick_models.targets', '')) + self::extraSites();
+    }
+
+    /**
+     * For payments already taken: a site removed from the setting must still be able to settle and send its receipt.
+     * The host, shop and branch come from the saved payment, never from a browser.
+     */
+    public static function recordedSite(string $host, int $shop, int $branch): bool
+    {
+        $known = self::sites()[$host] ?? null;
+        if ($known !== null) return $known === [$shop, $branch];
+        return !in_array($shop, array_column(self::VERIFIED, 0), true) && RaCollectionRollout::recordedHost($shop, $host)
+            && DB::table('ra_branches')->where('id', $branch)->where('ra_shop_id', $shop)->exists();
+    }
+
     public static function checkoutShop(int $shop): bool
     {
-        if ($shop === 3) return true;
+        if ($shop === 3 || in_array($shop, array_column(self::extraSites(), 0), true)) return true;
         foreach (config('ra_quick_models.checkout_sites', []) as $host=>$tuple) {
             if ((self::VERIFIED[$host] ?? null) === $tuple && ($tuple[0] ?? null) === $shop) return true;
         }
@@ -53,7 +97,8 @@ final class RaQuickModels
     public static function eligible(int $shop): bool
     {
         $host = (string)StorefrontTenant::domain();
-        if ($shop !== 3 && (config('ra_quick_models.checkout_sites', [])[$host] ?? null) !== (self::VERIFIED[$host] ?? false)) return false;
+        $checkout = config('ra_quick_models.checkout_sites', []) + self::extraSites();
+        if ($shop !== 3 && ($checkout[$host] ?? null) !== (self::sites()[$host] ?? false)) return false;
         return self::catalogueEligible($shop);
     }
 
@@ -61,7 +106,7 @@ final class RaQuickModels
     {
         $host = (string) StorefrontTenant::domain();
         $pilot = config('ra_quick_models.phonelabs') && $shop === 3 && $host === 'testweb.phonelabs.co.uk';
-        $target = self::targets((string) config('ra_quick_models.targets', ''))[$host] ?? null;
+        $target = self::enrolled()[$host] ?? null;
         if (!$pilot && !$target) return false;
         $site = RaStaffPortalOrigin::site();
         if (!$site || !StorefrontTenant::bound() || StorefrontTenant::shop() !== $shop
@@ -70,7 +115,7 @@ final class RaQuickModels
             || request()->attributes->get(RaDedicatedStorefront::ORIGIN) !== true
             || request()->attributes->get(RaDedicatedStorefront::CUSTOMER) !== true) return false;
         $branch = StorefrontTenant::branch();
-        if (self::VERIFIED[$host] !== [$shop,$branch]) return false;
+        if ((self::sites()[$host] ?? null) !== [$shop,$branch]) return false;
         // Two audited rows have no default. Require the same resolved public branch.
         $default = in_array($host,self::NULL_DEFAULTS,true) ? null : $branch;
         $matches = static fn ($value) => ($value === null ? null : (int)$value) === $default;
@@ -90,7 +135,7 @@ final class RaQuickModels
 
     public static function page(string $html, int $shop, string $nonce): string
     {
-        if ((!config('ra_quick_models.phonelabs') && !config('ra_quick_models.targets'))
+        if ((!config('ra_quick_models.phonelabs') && !config('ra_quick_models.targets') && !self::extraSites())
             || !str_contains($html, 'function sourceProducts()')
             || !str_contains($html, 'class="maintabs"')) return $html;
 
@@ -106,6 +151,8 @@ final class RaQuickModels
             $icons = json_decode(file_get_contents($dir.'marks.json'), true, 16, JSON_THROW_ON_ERROR);
             $marks = array_intersect_key($icons, array_flip(self::methods($shop)));
             $js = str_replace('__RA_MARKS__', json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR), $js);
+            // The picker names the audited hosts itself. A host added by setting has just passed the same signed checks.
+            if (isset(self::extraSites()[(string) StorefrontTenant::domain()])) $js = 'window.raEnrolledTestweb=true;'.$js;
             $tag = '<style nonce="'.$nonce.'">'.$css.'</style><script nonce="'.$nonce.'">'.$js.'</script>';
             return substr_replace($candidate, $tag, $at, 0);
         } catch (\Throwable $e) {

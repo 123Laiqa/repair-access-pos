@@ -15,6 +15,8 @@ final class RaPaidReceiptRecovery
     public const MAX_ATTEMPTS = 3;
     public const STALE_MINUTES = 20;
     public const BATCH_SIZE = 50;
+    /** Shops 3 and 27 were covered first. Other shops start here, so no older test payment is ever emailed again. */
+    private const OTHER_SHOPS_FROM = '2026-12-31T00:00:00+00:00';
 
     public static function eligible(object $row): bool
     {
@@ -22,8 +24,8 @@ final class RaPaidReceiptRecovery
             $p = RaCollectionOnlinePay::snapshot($row);
             $shop = (int)$row->ra_shop_id;
             $branch = (int)$row->ra_branch_id;
-            if (!in_array($shop,[3,27],true) || !$p || !RaTestwebPaymentReview::recorded($row,$p)
-                || (RaQuickModels::VERIFIED[$p['host']??'']??null)!==[$shop,$branch]
+            if (!$p || !RaTestwebPaymentReview::recorded($row,$p)
+                || !RaQuickModels::recordedSite((string)($p['host']??''),$shop,$branch)
                 || !RaInlineRepairCheckout::pinned($p)
                 || !in_array($row->kind,['repair','buy'],true)
                 || in_array($row->status,['awaiting_payment','cancelled'],true)
@@ -45,6 +47,8 @@ final class RaPaidReceiptRecovery
                 'repair_payment'=>'repair.payment_verified',
                 'online_payment'=>'storefront.paid_online',
             };
+            if (!in_array($shop,[3,27],true)
+                && \Illuminate\Support\Carbon::parse($p['paid_at'])->lt(self::OTHER_SHOPS_FROM)) return false;
             if (!DB::table('ra_audit_logs')->where('ra_shop_id',$shop)->where('action',$auditAction)
                 ->where('details->reference',$row->reference)
                 ->where('details->'.($key==='online_payment'?'amount_pence':'paid_pence'),$p['paid_pence'])->exists()) return false;
@@ -126,7 +130,7 @@ final class RaPaidReceiptRecovery
     public static function sweep(): array
     {
         $stats=['checked'=>0,'finished'=>0,'skipped'=>0,'errors'=>0];
-        $rows=StorefrontRequests::table()->whereIn('ra_shop_id',[3,27])->whereIn('kind',['repair','buy'])
+        $rows=StorefrontRequests::table()->whereIn('kind',['repair','buy'])
             ->whereNotIn('status',['awaiting_payment','cancelled'])->whereNull('receipt_recovery_done_at')
             ->where(function($q) {
                 $q->whereNull('receipt_recovery_checked_at')->orWhere('receipt_recovery_checked_at','<=',now()->subMinutes(5));

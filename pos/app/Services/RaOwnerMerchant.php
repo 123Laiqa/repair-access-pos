@@ -115,7 +115,7 @@ final class RaOwnerMerchant
             $notes = [];
             $wallets = app(RaWebsiteWallets::class);
             if (!$wallets->configFor($shop)) $notes[] = 'Website wallet configuration is missing or out of date. Check your wallet settings.';
-            $hosts = array_keys(array_filter(RaQuickModels::VERIFIED,fn($pair)=>$pair[0]===$shop));
+            $hosts = array_keys(array_filter(RaQuickModels::sites(),fn($pair)=>$pair[0]===$shop));
             foreach (DB::table('ra_frontend_sites')->where('ra_shop_id',$shop)->whereIn('host',$hosts)
                 ->where('status','active')->where('storefront_enabled',true)->where('preview_only',false)->pluck('host') as $host) {
                 $domains=$client->paymentMethodDomains->all(['domain_name'=>$host,'enabled'=>true,'limit'=>10],

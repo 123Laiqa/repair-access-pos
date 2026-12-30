@@ -314,6 +314,7 @@ final class RaCollectionOnlinePay
             if (!$r || $r->status!=='awaiting_payment') return false;
             $d=self::details($r);$p=$d[$paymentKey];
             if ($p['status']!=='awaiting_payment' || (isset($p['session_id'])&&$p['session_id']!==$sessionId)) return false;
+            if (!$paid && RaInlineRepairCheckout::renewing($p,$sessionId)) return false;
             if ($r->kind==='buy') {
                 $p['status']=$paid?'paid':'expired';
                 if ($paid) {

@@ -169,4 +169,24 @@ final class RaPaidReceiptRecoveryTest extends TestCase
         $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
         $this->assertSame(['second@example.test'],$this->recipients());
     }
+
+    public function test_other_enrolled_shops_are_covered_but_older_payments_are_never_emailed_again(): void
+    {
+        RaShop::query()->forceCreate(['id'=>19,'name'=>'Synthetic other','slug'=>'synthetic-other','contact_email'=>'other@example.test','status'=>'approved']);
+        RaBranch::query()->forceCreate(['id'=>23,'ra_shop_id'=>19,'name'=>'Synthetic branch','is_active'=>true]);
+        $make=function(string $paidAt,array $p=[]) {
+            $r=$this->row($p+['host'=>'testweb.5gconnect.co.uk','payment_types'=>['card'],'signed_branch'=>23,'paid_at'=>$paidAt]);
+            foreach (['ra_storefront_requests','ra_public_repair_requests'] as $t)
+                DB::table($t)->where('reference',$r->reference)->update(['ra_shop_id'=>19,'ra_branch_id'=>23]);
+            DB::table('ra_audit_logs')->where('details->reference',$r->reference)->update(['ra_shop_id'=>19]);
+            return StorefrontRequests::table()->find($r->id);
+        };
+        $this->assertTrue(RaPaidReceiptRecovery::eligible($make('2027-01-05T10:00:00+00:00')));
+        $this->assertFalse(RaPaidReceiptRecovery::eligible($make('2026-12-30T23:59:59+00:00')));
+        $this->assertFalse(RaPaidReceiptRecovery::eligible($make('2027-01-05T10:00:00+00:00',['host'=>'testweb.mobilewhiz.co.uk'])));
+        $this->assertFalse(RaPaidReceiptRecovery::eligible($make('2027-01-05T10:00:00+00:00',['signed_branch'=>24])));
+        $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        $this->assertSame(['fixture@example.test'],$this->recipients());
+    }
 }

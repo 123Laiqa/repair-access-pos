@@ -165,7 +165,7 @@
     'testweb.topmobilerepair.co.uk', 'testweb.fonehutoldham.com',
     'testweb.houseofrepairs.co.uk', 'testweb.houseofrepairs.uk', 'testweb.westendrepairs.co.uk'
   ];
-  const drawer = drawerHosts.includes(location.hostname) && document.getElementById('mobilemenu');
+  const drawer = (drawerHosts.includes(location.hostname) || window.raEnrolledTestweb === true) && document.getElementById('mobilemenu');
   if (drawer) {
     const mobile = matchMedia('(max-width:700px)');
     let restoreRoot = false;
@@ -228,7 +228,7 @@
     'testweb.westendrepairs.co.uk',
   ]);
   function decorateRepairReceipt() {
-    if (!receiptHosts.has(location.hostname) || S.view !== 'confirmation') return;
+    if ((!receiptHosts.has(location.hostname) && window.raEnrolledTestweb !== true) || S.view !== 'confirmation') return;
     const card = root.querySelector('main .card.stack.center:has(> [data-receipt-link])');
     if (!card || card.classList.contains('raq-repair-receipt')) return;
     const heading = card.querySelector(':scope > h1');

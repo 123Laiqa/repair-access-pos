@@ -432,6 +432,22 @@ switches)
       QUICK_SEEN[$N]=1
     done <<< "$REQ"
   fi
+  if [[ "$REQ" == *RA_TESTWEB_EXTRA_SITES* ]]; then
+    # Test websites added without a release. One exact line; the deployed code decides which sites are valid.
+    QUICK=1
+    extra_reject() { rm -f "$CTL/switches"; echo "FAIL: invalid extra test website list; nothing changed"; exit 1; }
+    REQ=$(LC_ALL=C tr -dc 'A-Za-z0-9_=,.:\n-' < "$CTL/switches") || extra_reject
+    { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; } || extra_reject
+    [[ "$REQ" == RA_TESTWEB_EXTRA_SITES=* && "$REQ" != *$'\n'* ]] || extra_reject
+    V=${REQ#*=}
+    if [[ -n "$V" && "$V" != off ]]; then
+      "$PHP" -r '
+        require $argv[1]."/app/Services/RaCollectionRollout.php";
+        require $argv[1]."/app/Services/RaQuickModels.php";
+        exit(\App\Services\RaQuickModels::extraSites($argv[2]) ? 0 : 1);
+      ' -- "$L" "$V" || extra_reject
+    fi
+  fi
   EXCHANGE_KEY=
   if [[ "$REQ" == *RA_PHONELABS_EXCHANGE* ]]; then
     if ! [[ "$REQ" =~ ^RA_PHONELABS_EXCHANGE_(ENABLED|RECONCILE)=(true|false)$ ]] ||
