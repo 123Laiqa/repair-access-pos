@@ -841,6 +841,21 @@ typedaddress)
   "$PHP" "$ROOT/deploy/cpanel/typed-address-check.php" "$L" 2>&1 | tail -20
   ;;
 
+typednext)
+  # The typed chat's code on this branch, tried in a private copy before it is live: the test shop's owner, Google for real, all taken back.
+  W=$H/ra-typed-next; rm -rf "$W"; mkdir -p "$W"
+  rsync -a --exclude='storage/' --exclude='bootstrap/cache/*.php' --exclude='tests/' --exclude='.env' --exclude='public/' "$L/" "$W/"
+  mkdir -p "$W/storage/app" "$W/storage/framework/cache/data" "$W/storage/framework/sessions" "$W/storage/framework/views" "$W/storage/logs" "$W/public"; ln -s "$L/.env" "$W/.env"
+  rsync -a "$R/app/Services/AgentChat/" "$W/app/Services/AgentChat/"; rsync -a "$R/resources/eva/" "$W/resources/eva/"
+  timeout 200 "$PHP" "$ROOT/deploy/cpanel/typed-next-check.php" "$W" 2>&1 | tail -50
+  rm -rf "$W"; echo "private copy deleted"
+  ;;
+
+typedrelay)
+  # A browser test on a made-up shop asks Google through here for up to 7 minutes. Changes nothing.
+  timeout 460 "$PHP" "$ROOT/deploy/cpanel/typed-relay.php" "$L" "$CTL" 2>&1 | tail -5
+  ;;
+
 typedcheck)
   # The same, and four typed messages answered by Google as the test shop's owner, all taken back.
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" ask 2>&1 | tail -40
