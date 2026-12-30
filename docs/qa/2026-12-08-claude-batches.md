@@ -2574,7 +2574,7 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - **Live, PR 503, 612651d.** 3,716 tests, no failures, 1 skipped. Rehearsal passed, database backed up, `RA_MFA_SKIPS_ENABLED=true` set 17:12 UTC. `skipscheck` on the live POS: a made-up owner and manager get 2, 1, 0, then refused (pressing twice in one sign-in uses one); a cashier gets none; nothing left behind. Undo: `RA_MFA_SKIPS_ENABLED=false`.
 
 
-## 30 Dec 2026: the price grid and the phones, page signs, and Eva on the phone trader menu (on a branch, NOT released)
+## 30 Dec 2026: the price grid and the phones, page signs, and Eva on the phone trader menu (released 30 Dec, on for shop 24 only)
 
 Branch `claude/happy-lamport-jph0qx`, with `main` up to PR 503. No migration. Four switches in `config/ra_phone_layout.php`, all `0`; each takes shop numbers or `all`, and only
 reaches a shop with the phone trader menu. A test copy is not switched on by itself. `ra-release.sh` has to be told about them before it can set them.
@@ -2602,3 +2602,13 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
   Repairs beside Shop repairs; Customers beside Accounts; the general low stock page beside the one for phones. Parts and accessories still need Inventory, Products and Other prices.
 - Not done: the new words are in English only on the Spanish phone pages. MariaDB, a real card payment and the real voice were not tried.
 - Undo: set the switches to `0`; revert the merge to give Eva her earlier saves back. Prices already changed stay, with who and when in the phone's history and the audit list.
+
+## 30 Dec 2026: the typed Repair Agent chat does jobs, shop 44 only (PR 504, live f1d4610)
+
+- Owner's yes for shop 44 only; it replaces the 29 Dec decision (typed chat stays as it was) there and nowhere else. `RA_AGENT_TYPED_SHOPS=44`, set 17:50Z.
+- No database change. Full suite, no failures, 1 skipped. Rehearsal PASS, backup ok.
+- Live, as the test shop's owner and all taken back (`typedcheck`): four typed messages answered by Google in about 2 seconds each, bad spelling included; nothing saved.
+- Live, read only (`typedaddress`): typed jobs on for shop 44, off for shops 3, 19, 23, 24. The page and Inventory beside it answer 200.
+- Browser, sample shop with made-up Google answers, laptop and phone width: four jobs in a row, the chat stays in AI view with the page beside it; the price and stock card saves on a tap; no page errors.
+- Not tried: a real sign-in at shop 44, and Google's own answers in shop 44.
+- Undo: `RA_AGENT_TYPED_SHOPS=0`, or revert the merge.
