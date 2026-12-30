@@ -131,7 +131,7 @@ final class RaSwitchImport
     private const PREFIXES = ['products' => ['quantity' => ['current quantity ', 'new quantity ', 'quantity ', 'stock ', 'in stock ']]];
 
     /** Columns never copied in, even into the holding area: ID documents, payment details and device unlock codes. */
-    private const SENSITIVE = '/licen[cs]e|passport|national insurance|\bni number|social security|\bssn\b|card number|card no|\bcvv|\bcvc|security code|expiry|\biban\b|sort code|account number|bank account|password|passcode|pass code|\bpin\b|unlock|pattern lock|lock pattern/i';
+    public const SENSITIVE = '/licen[cs]e|passport|national insurance|\bni number|social security|\bssn\b|card number|card no|\bcvv|\bcvc|security code|expiry|\biban\b|sort code|account number|bank account|password|passcode|pass code|\bpin\b|unlock|pattern lock|lock pattern/i';
 
     private const APPLE = ['iphone', 'ipad', 'ipod', 'macbook', 'imac', 'apple watch', 'airpods', 'mac mini', 'mac pro'];
     private const BRANDS = [

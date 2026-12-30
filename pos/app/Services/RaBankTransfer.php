@@ -6,7 +6,8 @@ use App\Models\User;
 use App\Services\AgentPro\{AgentProSettings, EvaTopups, EvaVoice};
 use App\Support\TestCopy;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\{Crypt, DB, Schema};
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\{Crypt, DB, Schema, Storage};
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -18,10 +19,11 @@ final class RaBankTransfer
 {
     /** What the shop reads, and what our own people read. */
     public const SHOP_SAYS = ['waiting' => 'Waiting for your payment', 'received' => 'Paid', 'not_received' => 'Payment not received', 'cancelled' => 'Cancelled'];
-    public const STAFF_SAYS = ['made' => 'Made', 'waiting' => 'Waiting', 'received' => 'Received', 'not_received' => 'Not received', 'cancelled' => 'Cancelled'];
+    public const STAFF_SAYS = ['made' => 'Made', 'waiting' => 'Waiting', 'received' => 'Received', 'not_received' => 'Not received', 'cancelled' => 'Cancelled', 'picture' => 'Screenshot sent'];
     /** Repair Agent plan => the tier it switches on. */
     private const TIERS = ['agent-lite' => 'lite', 'agent-standard' => 'standard', 'agent-plus' => 'premium', 'agent-pro' => 'pro'];
     private const MOST_WAITING = 10;
+    private const MOST_PICTURES = 5;
 
     // ---- who may use it ----
 
@@ -39,8 +41,21 @@ final class RaBankTransfer
     /** Everything a shop needs before it is offered this. A payment is never offered where nothing may be charged. */
     public static function open(int $shop): bool
     {
-        return self::live() && EvaVoice::named((string) config('ra_bank_transfer.shops'), $shop) && !RaKeepFree::on() && !TestCopy::is($shop)
+        return self::live() && EvaVoice::named((string) config('ra_bank_transfer.shops'), $shop) && !self::keptFree() && !TestCopy::is($shop)
             && !RaAppWeb::inside() && self::details() !== null;
+    }
+
+    /** Keep it free hides this too, unless it was left on for bank transfer only. */
+    public static function keptFree(): bool
+    {
+        return RaKeepFree::on() && !config('ra_bank_transfer.while_free');
+    }
+
+    /** Is this shop on a plan it paid for by bank transfer? Then it gets the plan's own minutes, not the test limit. */
+    public static function paidPlan(int $shop): bool
+    {
+        return self::ready() && DB::table('ra_bank_transfer_payments as b')->join('ra_marketing_plan_requests as q', 'q.id', '=', 'b.plan_request_id')
+            ->where('b.ra_shop_id', $shop)->where('b.status', 'received')->where('q.status', 'subscribed')->exists();
     }
 
     public static function plansOpen(int $shop): bool
@@ -190,28 +205,77 @@ final class RaBankTransfer
         return DB::table('ra_bank_transfer_payments')->where('id', $id)->first();
     }
 
+    // ---- the shop shows us that it paid ----
+
+    private static function keepsPictures(): bool
+    {
+        return Schema::hasTable('ra_bank_transfer_pictures');
+    }
+
+    /** Payments this owner can send Eva a screenshot of. Never in the phone app, and not for our own people looking inside a shop. */
+    public static function provable(User $u): array
+    {
+        if ($u->ra_role !== 'owner' || !$u->ra_shop_id || !empty($u->ra_support_grant_id) || !self::live() || RaAppWeb::inside() || !self::keepsPictures()) return [];
+        return DB::table('ra_bank_transfer_payments')->where('ra_shop_id', $u->ra_shop_id)->whereIn('status', ['waiting', 'not_received'])->orderByDesc('id')->limit(self::MOST_WAITING)->get()
+            ->map(fn ($p) => ['id' => (int) $p->id, 'reference' => $p->reference, 'amount' => self::money((int) $p->amount_pence)])->all();
+    }
+
+    /** Read and made smaller first, so a file that is no picture leaves nothing behind. */
+    public static function readPicture(UploadedFile $f): string
+    {
+        try { return RaSellerIds::clean($f); }
+        catch (\InvalidArgumentException $e) { throw ValidationException::withMessages(['file' => 'That picture could not be used. Send a JPG or PNG screenshot.']); }
+    }
+
+    /** It starts nothing: the payment waits until one of our people finds the money. After Not received it waits again, so it is looked at again. */
+    public static function addPicture(int $shop, int $id, int $actor, string $jpeg): object
+    {
+        return self::locked($shop, function () use ($shop, $id, $actor, $jpeg) {
+            $p = DB::table('ra_bank_transfer_payments')->where('ra_shop_id', $shop)->where('id', $id)->first() ?? abort(404);
+            if (!in_array($p->status, ['waiting', 'not_received'], true)) throw ValidationException::withMessages(['payment' => $p->reference.' is not waiting any more, so nothing was sent.']);
+            if (DB::table('ra_bank_transfer_pictures')->where('payment_id', $id)->count() >= self::MOST_PICTURES) throw ValidationException::withMessages(['payment' => 'We already have '.self::MOST_PICTURES.' screenshots of '.$p->reference.'.']);
+            $name = bin2hex(random_bytes(20)).'.bin';
+            if (!Storage::disk('local')->put("ra_bank_pictures/$id/$name", Crypt::encrypt($jpeg, false))) throw new \RuntimeException('The picture could not be saved.');
+            DB::table('ra_bank_transfer_pictures')->insert(['payment_id' => $id, 'file' => $name, 'added_by' => $actor, 'created_at' => now()]);
+            if ($p->status === 'not_received') DB::table('ra_bank_transfer_payments')->where('id', $id)->update(['status' => 'waiting', 'decided_by' => null, 'decided_at' => null, 'updated_at' => now()]);
+            self::event($id, 'picture', $actor);
+            return $p;
+        });
+    }
+
+    /** The JPEG, for our own people only. */
+    public static function picture(int $payment, int $id): string
+    {
+        $file = self::keepsPictures() ? DB::table('ra_bank_transfer_pictures')->where('payment_id', $payment)->where('id', $id)->value('file') : null;
+        abort_unless($file && Storage::disk('local')->exists("ra_bank_pictures/$payment/$file"), 404);
+        return Crypt::decrypt((string) Storage::disk('local')->get("ra_bank_pictures/$payment/$file"), false);
+    }
+
     // ---- we look at the bank and press a button ----
 
-    /** @return string what to tell the person who pressed */
-    public static function decide(int $id, int $actor, bool $received): string
+    /**
+     * @param ?string $by the name of the person in the CRM, who has no number here
+     * @return string what to tell the person who pressed
+     */
+    public static function decide(int $id, ?int $actor, bool $received, ?string $by = null): string
     {
         $shop = (int) (DB::table('ra_bank_transfer_payments')->where('id', $id)->value('ra_shop_id') ?? abort(404));
-        return self::locked($shop, function () use ($id, $actor, $received) {
+        return self::locked($shop, function () use ($id, $actor, $received, $by) {
             $p = DB::table('ra_bank_transfer_payments')->where('id', $id)->lockForUpdate()->first();
             if ($p->status === 'received') return $p->reference.' was already marked Received. Nothing changed.';
             if (!$received) {
                 if ($p->status !== 'waiting') return $p->reference.' is not waiting any more. Nothing changed.';
-                self::mark($p, 'not_received', $actor);
+                self::mark($p, 'not_received', $actor, $by);
                 self::bell($p, 'Payment not received', 'We have not found your payment '.$p->reference.' in our bank yet.');
                 return $p->reference.' marked Not received. Nothing was started.';
             }
-            self::mark($p, 'received', $actor); // money can also turn up late, after Not received or Cancelled
+            self::mark($p, 'received', $actor, $by); // money can also turn up late, after Not received or Cancelled
             return $p->reference.' marked Received. '.self::start($p, $actor);
         });
     }
 
     /** The payment is in: give the shop what it paid for. */
-    private static function start(object $p, int $actor): string
+    private static function start(object $p, ?int $actor): string
     {
         if ($p->kind === 'topup') {
             EvaTopups::add((int) $p->ra_shop_id, (int) $p->id, (int) $p->minutes * 60);
@@ -236,7 +300,7 @@ final class RaBankTransfer
         return $q->name.' has started.';
     }
 
-    private static function tier(int $shop, ?string $tier, int $actor): void
+    private static function tier(int $shop, ?string $tier, ?int $actor): void
     {
         if (!$tier || !AgentProSettings::ready()) return;
         $t = DB::table('ra_agent_pro_shops')->where('ra_shop_id', $shop);
@@ -261,7 +325,7 @@ final class RaBankTransfer
     /** The next month's payment, with a reference of its own, a few days before the month ends. One at a time: the last one must be paid first. */
     public static function renew(): int
     {
-        if (!self::live() || RaKeepFree::on()) return 0;
+        if (!self::live() || self::keptFree()) return 0;
         $made = 0; $today = CarbonImmutable::today('Europe/London');
         $rows = DB::table('ra_bank_transfer_payments as b')->join('ra_marketing_plan_requests as q', 'q.id', '=', 'b.plan_request_id')->join('ra_shops as s', 's.id', '=', 'b.ra_shop_id')
             ->where('q.status', 'subscribed')->where('s.status', 'approved')->where('b.period_no', 1)->where('b.status', 'received')->whereNotNull('b.covers_from')->get(['b.*', 'q.price_pence']);
@@ -304,7 +368,11 @@ final class RaBankTransfer
             ->when($find !== '', fn ($q) => $q->where('b.reference', 'like', '%'.strtoupper($find).'%'), fn ($q) => $waiting ? $q->where('b.status', 'waiting') : $q->where('b.status', '!=', 'waiting'))
             ->orderBy('b.id', $waiting && $find === '' ? 'asc' : 'desc')->limit(200)->get(['b.*', 's.name as shop']);
         $log = DB::table('ra_bank_transfer_events as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')->whereIn('e.payment_id', $rows->pluck('id'))->orderBy('e.id')->get(['e.*', 'u.name as who'])->groupBy('payment_id');
-        return $rows->each(fn ($r) => $r->log = $log[$r->id] ?? collect());
+        $pics = self::keepsPictures() ? DB::table('ra_bank_transfer_pictures')->whereIn('payment_id', $rows->pluck('id'))->orderBy('id')->get()->groupBy('payment_id') : [];
+        return $rows->each(function ($r) use ($log, $pics) {
+            $r->log = ($log[$r->id] ?? collect())->each(fn ($e) => $e->who = ($e->actor_name ?? null) ? $e->actor_name.' (CRM)' : $e->who);
+            $r->pictures = $pics[$r->id] ?? collect();
+        });
     }
 
     /** A plan's month has begun and its payment is not in. */
@@ -320,16 +388,16 @@ final class RaBankTransfer
         return 'Repair Agent '.$p->name.', one month';
     }
 
-    private static function mark(object $p, string $status, ?int $actor): void
+    private static function mark(object $p, string $status, ?int $actor, ?string $by = null): void
     {
         DB::table('ra_bank_transfer_payments')->where('id', $p->id)->update(['status' => $status, 'decided_by' => $actor, 'decided_at' => now(), 'updated_at' => now()]);
-        self::event((int) $p->id, $status, $actor);
-        self::audit($actor, (int) $p->ra_shop_id, 'bank_transfer.'.$status, ['payment' => (int) $p->id, 'reference' => $p->reference, 'amount_pence' => (int) $p->amount_pence]);
+        self::event((int) $p->id, $status, $actor, $by);
+        self::audit($actor, (int) $p->ra_shop_id, 'bank_transfer.'.$status, ['payment' => (int) $p->id, 'reference' => $p->reference, 'amount_pence' => (int) $p->amount_pence] + ($by === null ? [] : ['crm_person' => $by]));
     }
 
-    private static function event(int $payment, string $action, ?int $actor): void
+    private static function event(int $payment, string $action, ?int $actor, ?string $by = null): void
     {
-        DB::table('ra_bank_transfer_events')->insert(['payment_id' => $payment, 'actor_id' => $actor, 'action' => $action, 'created_at' => now()]);
+        DB::table('ra_bank_transfer_events')->insert(['payment_id' => $payment, 'actor_id' => $actor, 'action' => $action, 'created_at' => now()] + ($by === null ? [] : ['actor_name' => $by]));
     }
 
     /** The shop owner's bell. No prices in it: the bell is in the phone app too. */
