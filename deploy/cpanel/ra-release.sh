@@ -850,6 +850,12 @@ marketpreview|marketload|marketundo)
   "$PHP" "$ROOT/deploy/cpanel/market-prices.php" "$L" "$HOME/ra-release-control/market-repair-prices-20261226.csv" "$(case "$ACTION" in marketload) echo apply;; marketundo) echo undo;; *) echo preview;; esac)" 2>&1 | tail -120
   ;;
 
+accpricepreview|accpriceload|accpriceundo)
+  # The approved accessory suggestions from ~/ra-release-control/market-accessory-prices-20261226.csv. The preview is rolled back.
+  F=$CTL/market-accessory-prices-20261226.csv; [ -f "$F" ] || { echo "no accessory list"; exit 1; }; chmod 600 "$F"
+  "$PHP" -d memory_limit=768M "$ROOT/deploy/cpanel/accessory-market-prices.php" "$L" "$F" "$(case "$ACTION" in accpriceload) echo apply;; accpriceundo) echo undo;; *) echo preview;; esac)" 2>&1 | tail -90
+  ;;
+
 devicesheetcheck)
   # Read-only: condition names and counts for each shop.
   "$PHP" "$ROOT/deploy/cpanel/device-sheet-check.php" "$L" 2>&1 | tail -150
