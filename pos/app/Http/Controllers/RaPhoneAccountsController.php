@@ -187,23 +187,53 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     {
         [$shop] = $this->who($r);
         abort_unless($r->user()->ra_role === 'owner', 403);
-        $rows = Accounts::trial($shop);
+        $d = $r->validate(['from' => 'nullable|date_format:Y-m-d|after:2000-01-01', 'to' => 'nullable|date_format:Y-m-d|before:2100-01-01']);
+        [$from, $to] = [$d['from'] ?? null, $d['to'] ?? null];
+        if ($from && $to && $from > $to) [$from, $to] = [$to, $from];
+        $rows = $from || $to ? Accounts::trialBetween($shop, $from, $to) : Accounts::trial($shop);
         if (in_array($r->query('format'), ['xlsx', 'csv'], true)) return PhoneSheet::download('trial-balance', ['Group', 'Name', 'Debit', 'Credit'], array_map(fn ($x) => [$x[0], $x[1], $x[2] > 0 ? $x[2] : null, $x[2] < 0 ? -$x[2] : null], $rows), $r->query('format'));
-        return view('ra.accounts.trial', ['rows' => $rows]);
+        return view('ra.accounts.trial', ['rows' => $rows, 'from' => $from, 'to' => $to]);
+    }
+
+    /** What was earned and spent, week by week, month by month or year by year. The figures are the shop's own profit report, once for each period. */
+    public function profit(Request $r, \App\Services\Reports\RaShopReports $reports)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        $d = $r->validate(['by' => 'nullable|in:week,month,year', 'to' => 'nullable|date_format:Y-m-d|after:2010-01-01|before:2100-01-01', 'format' => 'nullable|in:xlsx,csv']);
+        $by = $d['by'] ?? 'month';
+        $today = \Carbon\CarbonImmutable::now('Europe/London')->startOfDay();
+        $end = isset($d['to']) ? min($today, \Carbon\CarbonImmutable::parse($d['to'], 'Europe/London')) : $today;
+        $rows = [];
+        for ($n = ['week' => 12, 'month' => 12, 'year' => 5][$by] - 1; $n >= 0; $n--) {
+            $a = match ($by) { 'week' => $end->startOfWeek()->subWeeks($n), 'month' => $end->startOfMonth()->subMonths($n), 'year' => $end->startOfYear()->subYears($n) };
+            $z = min($end, match ($by) { 'week' => $a->endOfWeek(), 'month' => $a->endOfMonth(), 'year' => $a->endOfYear() });
+            $f = $reports->figures($shop, $a->toDateString(), $z->toDateString(), null);
+            $rows[] = [match ($by) { 'week' => $a->format('j M').' to '.$z->format('j M Y'), 'month' => $a->format('M Y'), 'year' => $a->format('Y') }, $f['income'], -$f['cost'] - $f['parts'], $f['gross_profit'], -$f['expenses_total'], -$f['pay'], $f['net_profit']];
+        }
+        $heads = ['When', 'Income', 'Cost of what you sold', 'Gross profit', 'Shop costs', 'Staff pay', 'Profit'];
+        if (!empty($d['format'])) return PhoneSheet::download("profit-by-$by", $heads, $rows, $d['format']);
+        return view('ra.accounts.profit', ['rows' => $rows, 'heads' => $heads, 'by' => $by, 'to' => $end->toDateString()]);
     }
 
     public function wording(Request $r)
     {
         [$shop] = $this->who($r);
-        return view('ra.accounts.wording', ['s' => Invoices::settings($shop)]);
+        return view('ra.accounts.wording', ['s' => Invoices::settings($shop), 'rules' => \App\Services\Phones\PhoneRules::shop($shop), 'logo' => \App\Services\Phones\Papers::dataUri($shop), 'more' => \App\Services\Phones\PhoneRules::on()]);
     }
 
     public function wordingSave(Request $r)
     {
         [$shop] = $this->who($r);
         abort_unless($r->user()->ra_role === 'owner', 403, 'Only the owner can change this.');
-        $d = $r->validate(['bank_details' => 'nullable|string|max:600', 'payment_note' => 'nullable|string|max:600', 'invoice_terms' => 'nullable|string|max:4000', 'receipt_terms' => 'nullable|string|max:1500', 'show_balance' => 'nullable|boolean']);
+        $d = $r->validate(['bank_details' => 'nullable|string|max:600', 'payment_note' => 'nullable|string|max:600', 'invoice_terms' => 'nullable|string|max:4000', 'receipt_terms' => 'nullable|string|max:1500', 'show_balance' => 'nullable|boolean', 'logo' => 'nullable|file|max:2048', 'no_logo' => 'nullable|boolean'] + array_map(fn ($n) => "nullable|string|max:$n", \App\Services\Phones\PhoneRules::WORDS), ['logo.max' => 'The logo must be under 2 MB.']);
+        $P = \App\Services\Phones\Papers::class; $R = \App\Services\Phones\PhoneRules::class;
+        $some = array_map(fn ($v) => trim(str_replace("\r\n", "\n", (string) $v)), array_intersect_key($d, $R::WORDS));
+        $was = (string) $R::shop($shop)['logo'];
+        if ($R::on() && $r->hasFile('logo')) $some['logo'] = $P::keep($shop, $r->file('logo')); elseif ($r->boolean('no_logo')) $some['logo'] = '';
         DB::table('ra_trade_settings')->updateOrInsert(['ra_shop_id' => $shop], array_map(fn ($v) => trim((string) $v) ?: null, array_intersect_key($d, array_flip(['bank_details', 'payment_note', 'invoice_terms', 'receipt_terms']))) + ['show_balance' => $r->boolean('show_balance'), 'updated_by' => $r->user()->id, 'updated_at' => now()]);
+        if ($some) $R::put($shop, (int) $r->user()->id, $some);
+        if (isset($some['logo']) && $was !== $some['logo']) $P::drop($shop, $was);
         T::audit($shop, (int) $r->user()->id, 'accounts.wording', []); // bank details changed: who and when, never the details
         return back()->with('message', 'Saved. New invoices use this straight away.');
     }

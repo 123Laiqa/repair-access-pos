@@ -588,4 +588,51 @@ final class Accounts
         usort($t, fn ($a, $b) => [$order[$a[0]], mb_strtolower($a[1])] <=> [$order[$b[0]], mb_strtolower($b[1])]);
         return $t;
     }
+
+    /** The same two sides for some dates only: what was added on each side from the first day to the last. */
+    public static function trialBetween(int $shop, ?string $from, ?string $to): array
+    {
+        $t = [];
+        $put = function (string $group, string $name, int $p, ?int $id = null) use (&$t) { $k = $group.'|'.($id ?? $name); $t[$k] ??= [$group, $name, 0, $id]; $t[$k][2] += $p; };
+        $end = $to ? \Carbon\CarbonImmutable::parse($to)->addDay()->format('Y-m-d') : null;
+        $in = fn ($q, string $c) => $q->when($from, fn ($w) => $w->where($c, '>=', $from))->when($end, fn ($w) => $w->where($c, '<', $end));
+        $ways = ['cash' => 'Cash', 'card_recorded' => 'Card payments', 'card' => 'Card payments', 'bank_transfer_recorded' => 'Bank transfers, no account chosen', 'bank' => 'Bank transfers, no account chosen'];
+        $way = fn (string $m) => $ways[$m] ?? ucfirst(str_replace('_', ' ', $m));
+        $names = self::query($shop)->get()->keyBy('id');
+        foreach (self::between($shop, $from, $to) as $id => [, $plus, $minus]) if ($a = $names[$id] ?? null) $put($a->kind === 'bank' ? 'Money' : 'Accounts', $a->name, $plus - $minus, $id);
+        $s = fn () => DB::table('ra_sales as x')->where('x.ra_shop_id', $shop)->where('x.status', 'completed');
+        $tot = $in($s(), 'x.created_at')->selectRaw('COALESCE(SUM(subtotal_pence),0) as n, COALESCE(SUM(vat_pence),0) as v')->first();
+        $put('Sales', 'Sales before VAT', -(int) $tot->n); $put('VAT', 'VAT on sales', -(int) $tot->v);
+        foreach ($in($s()->join('ra_payments as p', 'p.ra_sale_id', '=', 'x.id'), 'p.created_at')->groupBy('p.method')->select('p.method', DB::raw('SUM(p.amount_pence) as n'))->pluck('n', 'method') as $m => $n) $put('Money', $way($m), (int) $n);
+        $credits = $in($s()->join('ra_retail_account_credits as k', 'k.ra_sale_id', '=', 'x.id')->where('k.status', 'issued'), 'k.created_at')->selectRaw('COALESCE(SUM(k.net_pence),0) as n, COALESCE(SUM(k.vat_pence),0) as v')->first();
+        $put('Sales', 'Returns', (int) $credits->n); $put('VAT', 'VAT on sales', (int) $credits->v);
+        foreach ($in($s()->join('ra_sale_refunds as r', 'r.ra_sale_id', '=', 'x.id')->leftJoin('ra_retail_payment_accounts as p', 'p.ra_sale_id', '=', 'x.id')->where('r.status', 'completed'), 'r.completed_at')
+            ->groupBy('r.method', DB::raw('CASE WHEN p.id IS NULL THEN 0 ELSE 1 END'))->select('r.method', DB::raw('CASE WHEN p.id IS NULL THEN 0 ELSE 1 END as acct'), DB::raw('SUM(r.amount_pence) as n'))->get() as $r) {
+            $put('Money', $way($r->method), -(int) $r->n);
+            if (!$r->acct) $put('Sales', 'Refunds, VAT included', (int) $r->n);
+        }
+        // A payment on account counts once, on the day it was paid. Its shares on sales come back off on the day they were counted above.
+        $shares = [];
+        foreach (DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at')->get(['direction', 'method', 'pence', 'paid_on', 'bank_account_id', 'allocations']) as $m) {
+            $on = substr((string) $m->paid_on, 0, 10);
+            if (!$m->bank_account_id && (!$from || $on >= $from) && (!$end || $on < $end)) $put('Money', $way($m->method), $m->direction === 'in' ? (int) $m->pence : -(int) $m->pence);
+            if ($m->direction === 'in') foreach (json_decode($m->allocations, true) ?: [] as $x) $shares[] = (int) $x['event'];
+        }
+        foreach (array_chunk($shares, 500) as $ids) foreach ($in(DB::table('ra_payments as p')->join('ra_retail_payment_event_lines as v', 'v.ra_payment_id', '=', 'p.id')->whereIn('v.ra_retail_payment_event_id', $ids), 'p.created_at')->groupBy('p.method')->select('p.method', DB::raw('SUM(p.amount_pence) as n'))->pluck('n', 'method') as $m => $n) $put('Money', $way($m), -(int) $n);
+        if (self::saleBank()) $put('Money', $way('bank'), -(int) $in(self::intoBank($shop), 'x.created_at')->sum('e.bank_pence'));
+        $b = $in(DB::table('ra_phone_batches')->where('ra_shop_id', $shop), 'received_on')->selectRaw('COALESCE(SUM(cost_pence),0) as n, COALESCE(SUM(CASE WHEN ra_po_supplier_id IS NULL THEN cost_pence ELSE 0 END),0) as none')->first();
+        $put('Costs', 'Phones bought', (int) $b->n); $put('Accounts', 'Deliveries with no supplier', -(int) $b->none);
+        $put('Costs', 'Phones returned to suppliers', -(int) $in(DB::table('ra_phone_returns')->where('ra_shop_id', $shop)->where('kind', 'supplier'), 'returned_on')->sum('pence'));
+        if (Schema::hasTable('ra_expenses')) foreach ($in(DB::table('ra_expenses as e')->join('ra_expense_categories as c', 'c.id', '=', 'e.ra_expense_category_id')->where('e.ra_shop_id', $shop)->whereNull('e.removed_at'), 'e.spent_on')->groupBy('c.name', 'e.method')->select('c.name', 'e.method', DB::raw('SUM(e.total_pence) as n'), DB::raw('SUM(e.vat_pence) as v'))->get() as $e) {
+            $put('Costs', $e->name, (int) $e->n - (int) $e->v); $put('VAT', 'VAT on expenses', (int) $e->v); $put('Money', $way($e->method), -(int) $e->n);
+        }
+        foreach ($in(DB::table('ra_account_entries')->where('ra_shop_id', $shop)->whereNull('removed_at')->where('kind', '!=', 'journal'), 'entry_on')->groupBy('kind')->select('kind', DB::raw('SUM(pence) as n'))->pluck('n', 'kind') as $k => $n)
+            $put($k === 'opening' ? 'Opening' : 'Costs', ['opening' => 'Opening balances', 'bill' => 'Supplier bills', 'credit' => 'Credits given and received'][$k], -(int) $n);
+        // What is left over belongs to sales with no customer account behind them.
+        if ($rest = -array_sum(array_column($t, 2))) $put('Accounts', 'Customers without an account', $rest);
+        $order = array_flip(['Money', 'Accounts', 'Sales', 'VAT', 'Costs', 'Opening']);
+        $t = array_values(array_filter($t, fn ($r) => $r[2] !== 0));
+        usort($t, fn ($a, $b) => [$order[$a[0]], mb_strtolower($a[1])] <=> [$order[$b[0]], mb_strtolower($b[1])]);
+        return $t;
+    }
 }

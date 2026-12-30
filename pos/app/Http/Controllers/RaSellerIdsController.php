@@ -71,7 +71,7 @@ class RaSellerIdsController extends Controller
         $b = $this->purchase($r, $intake);
         $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
         $months = S::months((int) $b->ra_shop_id);
-        return response()->view('ra.seller-id.page', ['b' => $b, 'row' => $row, 'months' => $months, 'notice' => S::notice((string) DB::table('ra_shops')->where('id', $b->ra_shop_id)->value('name'), $months),
+        return response()->view('ra.seller-id.page', ['b' => $b, 'row' => $row, 'months' => $months, 'notice' => S::words((int) $b->ra_shop_id, $months),
             'openings' => $row ? S::openings($row) : collect(), 'owner' => $r->user()->ra_role === 'owner'])->withHeaders(self::PRIVATE);
     }
 
@@ -169,7 +169,7 @@ class RaSellerIdsController extends Controller
         $row = S::byLink($secret);
         if ($row && !$row->link_seen_at) DB::table('ra_seller_ids')->where('id', $row->id)->update(['link_seen_at' => now()]);
         return response()->view('ra.seller-id.phone', ['row' => $row, 'secret' => $secret,
-            'notice' => $row ? S::notice((string) DB::table('ra_shops')->where('id', $row->ra_shop_id)->value('name'), S::months((int) $row->ra_shop_id)) : ''], $row ? 200 : 410)->withHeaders(self::PRIVATE);
+            'notice' => $row ? S::words((int) $row->ra_shop_id, S::months((int) $row->ra_shop_id)) : ''], $row ? 200 : 410)->withHeaders(self::PRIVATE);
     }
 
     public function phoneTold(Request $r, string $secret): JsonResponse

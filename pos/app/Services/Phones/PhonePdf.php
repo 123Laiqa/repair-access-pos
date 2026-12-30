@@ -9,6 +9,8 @@ final class PhonePdf
     private array $pages = [];
     private string $p = '';
     public float $y = 800;
+    /** One JPEG, such as the shop's logo. */
+    private ?array $img = null;
 
     /** $lang: write the known words in this language. Null is English. */
     public function __construct(private string $foot = '', private ?string $lang = null)
@@ -40,6 +42,13 @@ final class PhonePdf
     public function line(float $y, float $x1 = 40, float $x2 = 555, float $grey = 0.8): void
     {
         $this->p .= sprintf("%.2F G 0.6 w %.2F %.2F m %.2F %.2F l S\n", $grey, $x1, $y, $x2, $y);
+    }
+
+    /** A JPEG of $pw by $ph pixels, drawn $w by $h with its bottom left corner at $x, $y. */
+    public function picture(string $jpg, int $pw, int $ph, float $x, float $y, float $w, float $h): void
+    {
+        $this->img = [$jpg, $pw, $ph];
+        $this->p .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /L Do Q\n", $w, $h, $x, $y);
     }
 
     /** @return list<string> */
@@ -116,14 +125,15 @@ final class PhonePdf
         $this->page();
         $n = count($this->pages);
         $obj = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', 4 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
-        $kids = [];
+        $kids = []; $pic = 5 + $n * 2;
+        if ($this->img) $obj[$pic] = '<< /Type /XObject /Subtype /Image /Width '.$this->img[1].' /Height '.$this->img[2].' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '.strlen($this->img[0])." >>\nstream\n".$this->img[0]."\nendstream";
         foreach ($this->pages as $i => $body) {
             $this->p = $body;
             $this->text(40, 28, $this->foot, 7.5, false, 'l', 0.45);
             if ($n > 1) $this->text(555, 28, 'Page '.($i + 1)." of $n", 7.5, false, 'r', 0.45);
             $id = 5 + $i * 2;
             $kids[] = "$id 0 R";
-            $obj[$id] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '.($id + 1).' 0 R >>';
+            $obj[$id] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'.($this->img ? " /XObject << /L $pic 0 R >>" : '').' >> /Contents '.($id + 1).' 0 R >>';
             $z = gzcompress($this->p);
             $obj[$id + 1] = '<< /Length '.strlen($z)." /Filter /FlateDecode >>\nstream\n$z\nendstream";
         }

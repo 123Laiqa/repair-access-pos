@@ -44,6 +44,8 @@ return new class extends Migration
             $t->char('pending_key', 36)->nullable()->unique('ra_seller_ids_pending_unique');
             $t->unsignedBigInteger('pending_by')->nullable();
         });
+        // A return with money in more than one way, or with some of it kept back.
+        foreach (['cash_pence', 'card_pence', 'bank_pence', 'kept_pence'] as $c) if (!Schema::hasColumn('ra_phone_returns', $c)) Schema::table('ra_phone_returns', fn (Blueprint $t) => $t->unsignedBigInteger($c)->nullable());
         // Last, because its presence says that all of the above is there.
         if (!Schema::hasTable('ra_day_counts')) Schema::create('ra_day_counts', function (Blueprint $t) {
             $t->id();
@@ -74,6 +76,7 @@ return new class extends Migration
             });
         }
         foreach (['ra_day_counts', 'ra_staff_shift_breaks', 'ra_phone_batch_items'] as $n) Schema::dropIfExists($n);
+        foreach (['cash_pence', 'card_pence', 'bank_pence', 'kept_pence'] as $c) if (Schema::hasColumn('ra_phone_returns', $c)) Schema::table('ra_phone_returns', fn (Blueprint $t) => $t->dropColumn($c));
         foreach (['other_count', 'trade_in'] as $c) if (Schema::hasColumn('ra_phone_batches', $c)) Schema::table('ra_phone_batches', fn (Blueprint $t) => $t->dropColumn($c));
         foreach (array_keys(self::ADDRESS) as $c) if (Schema::hasColumn('ra_trade_accounts', $c)) Schema::table('ra_trade_accounts', fn (Blueprint $t) => $t->dropColumn($c));
     }

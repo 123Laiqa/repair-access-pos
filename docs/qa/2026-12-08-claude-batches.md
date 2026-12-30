@@ -2450,10 +2450,23 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
   with the words ready.
 - **Book in**: customer, then mobile, as two boxes. Picking either fills the other.
 - **Migration (additive)**: `2026_12_31_150000_add_rest_of_phone_trader_screens`: six columns on `ra_trade_accounts`, two on `ra_phone_batches`, two on
-  `ra_seller_ids`, and tables `ra_phone_batch_items`, `ra_staff_shift_breaks`, `ra_day_counts`. Until it runs, every page works as before without the new parts (tested).
+  `ra_seller_ids`, four on `ra_phone_returns`, and tables `ra_phone_batch_items`, `ra_staff_shift_breaks`, `ra_day_counts`. Until it runs, every page works as before without the new parts (tested).
 - Break times are kept from now on; earlier shifts show the total only. An expense entered with method "other" is left out of Money in and out,
   because monthly costs use it and are paid on their own account.
 - Not in the staff phone app: the new boxes are on the web pages only.
-- Tests: `RaPhoneRestTest` (13). Browser at 1440 and 390 px with made-up records: trade-in with signature, camera and phone square, booking in, a drawer count.
+- **Returns**: back to Unprocessed; money split between cash, card and bank; an amount kept back (refunded in full, then recorded as money in the same way with a
+  credit line, so till, bank and balance agree; one named customer only); A4 paper, 80 mm print, email and a WhatsApp link that lasts 60 days.
+- **Delete a delivery**: owner, or a manager with the delete tick. Only while every phone on it is still in stock and it isn't a trade-in. Its IMEIs become `removed` and
+  can come in again. Also: Send to a technician from a delivery, and a label file (CSV).
+- **Papers** (Invoice wording): logo (made into one small JPEG, kept in private storage `paper-logos`), invoice title, payment type on the A4 invoice, bank details for dollars and
+  euros, order delivery address and terms, repair terms, and the shop's own words for a trade-in seller, which are kept with the signature.
+- **Phone settings**: where trade-ins go, hide purchase prices while adding, exact accessory search, parts before a repaired device is handed over, customer name on
+  receipts, customer shown first, country on a new account. All start as the POS worked before. They are keys in `ra_trade_settings.rules`, so no migration.
+- **Reports**: Profit and loss by week, month or year (owner), dates on the trial balance, VAT on IMEIs sold, stock list by VAT type or supplier (never in the buyers' Excel), and
+  every phone list sorts by its headings.
+- **Fixed**: the shared profit report counted a phone on a bulk return as lost cost while it waited in QC. It now keeps the cost with the shop. Only for phone trader shops.
+- Tests: `RaPhoneRestTest` (21). Browser at 1440 and 390 px with made-up records: trade-in with signature, camera and phone square, booking in, a drawer count,
+  logo and wording, a split return with money kept back, its A4 and 80 mm papers.
   Real label printers, a real phone's camera and WhatsApp itself were not tried. MariaDB was not available here; only SQLite was used.
+- Left out: accessories below zero (the stock count is one shared column that can't hold a minus), signing in with a username (sign-in is shared by every shop), charts.
 - Rollback: revert the merge. The columns and tables can stay. `down()` refuses while pictures of an unfinished trade-in exist.

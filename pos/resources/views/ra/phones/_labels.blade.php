@@ -7,4 +7,4 @@
 <div class="field" style="width:130px"><label for="phl-skip">Skip used labels</label><input id="phl-skip" name="skip" type="number" min="0" max="64" value="0"></div>
 <label class="ph-check"><input type="checkbox" name="price" value="1" checked> Show the price</label>
 <label class="ph-check"><input type="checkbox" name="info" value="1"> Show extra info</label>
-<button class="btn" type="submit">Print labels</button></form>
+<button class="btn" type="submit">Print labels</button> <button class="btn soft" type="submit" name="as" value="csv">Label file (CSV)</button></form>

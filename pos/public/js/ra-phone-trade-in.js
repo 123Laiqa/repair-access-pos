@@ -15,7 +15,7 @@
     rows.forEach(function (r, n) {
       var p = pence(r.purchase) || 0, name = [r.make, r.model, r.capacity, r.colour].filter(Boolean).join(' '); buy += p;
       var hold = el('td', {}, [off(rows, n, name)]); F.concat('info', 'tech').forEach(function (k) { hold.append(keep('rows[' + n + '][' + k + ']', r[k])); });
-      a.append(el('tr', {}, [n + 1, r.type, r.imei, name, r.grade || '', r.info || '', r.place === 'qc' ? 'QC' : r.place === 'technician' ? staff[r.tech] || 'A technician' : 'Stock', 1, money(p), money(p)].map(function (v, i) { return el('td', { textContent: v, className: i > 6 ? 'ph-num' : '' }); }).concat(hold)));
+      a.append(el('tr', {}, [n + 1, r.type, r.imei, name, r.grade || '', r.info || '', r.place === 'qc' ? 'QC' : r.place === 'unprocessed' ? 'Unprocessed' : r.place === 'technician' ? staff[r.tech] || 'A technician' : 'Stock', 1, money(p), money(p)].map(function (v, i) { return el('td', { textContent: v, className: i > 6 ? 'ph-num' : '' }); }).concat(hold)));
     });
     items.forEach(function (x, n) {
       var p = pence(x.p) || 0, name = x.n.replace(/ · #\d+$/, '');

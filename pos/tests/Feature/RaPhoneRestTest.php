@@ -410,6 +410,256 @@ class RaPhoneRestTest extends TestCase
         $this->assertStringContainsString($this->imei(2), $this->sheet("/pos/accounts/sales/$sale/excel"));
     }
 
+    // ---------------------------------------------------------------- the shop's own rules and papers
+
+    private const RULES = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'below_cost' => 'yes', 'sale_type' => 'Wholesale', 'visit_days' => 30, 'menu' => 'trade'];
+
+    private function rules(array $d)
+    {
+        return $this->actingAs($this->owner)->post('/pos/phones/settings', $d + self::RULES);
+    }
+
+    private function read(string $pdf): string
+    {
+        $out = '';
+        preg_match_all('/stream\n(.*?)\nendstream/s', $pdf, $m);
+        foreach ($m[1] as $x) $out .= str_starts_with($x, "\xFF\xD8") ? '[picture]' : stripslashes((string) @gzuncompress($x));
+        return mb_convert_encoding($out, 'UTF-8', 'Windows-1252');
+    }
+
+    private function agree(object $a): int
+    {
+        $this->assertSame(0, array_sum(array_column(Accounts::trial($this->shop), 2)), 'the trial balance balances');
+        // For every date at once, the dated one says the same as the full one.
+        $line = fn (array $rows) => collect($rows)->where(0, '!=', 'Accounts')->mapWithKeys(fn ($r) => [$r[1] => $r[2]])->sortKeys()->all();
+        $this->assertSame($line(Accounts::trial($this->shop)), $line(Accounts::trialBetween($this->shop, '2001-01-01', '2090-01-01')));
+        return $this->bal($a);
+    }
+
+    public function test_the_owners_new_rules_change_the_screens(): void
+    {
+        $a = $this->add('Harbour Mobiles');
+        $this->product('Clear case', $this->shop); $id = $this->product('Clear case long', $this->shop);
+        foreach (DB::table('ra_products')->pluck('id') as $p) DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'ra_product_id' => $p, 'quantity' => 4, 'created_at' => now(), 'updated_at' => now()]);
+        $find = fn (string $q) => $this->actingAs($this->owner)->postJson('/pos/phones/sale/find', ['q' => $q, 'branch_id' => $this->branch->id])->assertOk()->json('rows');
+        $this->assertCount(2, $find(';clear case'));
+        $this->get('/pos/phones/add')->assertOk()->assertDontSee('Show purchase prices');
+        $this->rules(['return_place' => 'unprocessed', 'trade_place' => 'unprocessed', 'hide_cost' => 'yes', 'exact' => 'yes', 'parts' => 'yes', 'receipt_customer' => 'no', 'country' => 'United Kingdom', 'customer' => 'Harbour Mobiles · #'.$a->ra_customer_id])->assertSessionHasNoErrors();
+        $this->get('/pos/phones/settings')->assertOk()->assertSee('Trade-ins go to')->assertSee('Harbour Mobiles');
+        $this->assertCount(1, $find(';Clear case'));
+        $this->assertCount(0, $find(';clear'));
+        $this->get('/pos/phones/add')->assertOk()->assertSee('Show purchase prices');
+        $this->get('/pos/accounts/new')->assertOk()->assertSee('value="United Kingdom"', false);
+        $this->get('/pos/phones/sale')->assertOk()->assertSee('value="Harbour Mobiles · #'.$a->ra_customer_id.'"', false);
+        $this->get('/pos/phones/returns/new/customer')->assertOk()->assertSee('<option value="unprocessed" selected>', false);
+        $this->get('/pos/phones/trade-in')->assertOk()->assertSee('<option value="unprocessed" selected>', false);
+        $this->tradeIn(['rows' => [['imei' => $this->imei(50), 'type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 12', 'purchase' => '90', 'sale' => '140', 'place' => 'unprocessed']]])->assertSessionHasNoErrors();
+        $this->assertSame('unprocessed', DB::table('ra_serial_units')->value('status'));
+        // An old copy of the page that doesn't know the new boxes leaves them alone.
+        $this->rules([])->assertSessionHasNoErrors();
+        $this->assertSame(['yes', 'United Kingdom', (int) $a->ra_customer_id], [PhoneRules::shop($this->shop)['exact'], PhoneRules::shop($this->shop)['country'], PhoneRules::shop($this->shop)['customer']]);
+        $them = $this->actingAs($this->other)->post('/pos/accounts/new', ['name' => 'Their customer', 'kind' => 'customer']);
+        $this->rules(['customer' => 'x · #'.DB::table('ra_customers')->where('ra_shop_id', $this->other->ra_shop_id)->value('id')])->assertSessionHasErrors('customer');
+        $this->rules(['trade_place' => '', 'customer' => '', 'country' => ''])->assertSessionHasNoErrors();
+        $this->assertSame(['', 0, ''], [PhoneRules::shop($this->shop)['trade_place'], PhoneRules::shop($this->shop)['customer'], PhoneRules::shop($this->shop)['country']]);
+        $this->assertSame('no', PhoneRules::shop((int) $this->other->ra_shop_id)['exact']);
+    }
+
+    public function test_a_repair_needs_its_parts_first_when_the_shop_says_so(): void
+    {
+        $this->rules(['parts' => 'yes'])->assertSessionHasNoErrors();
+        $this->postJson('/pos/phones/repairs/new', ['request_key' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'name' => 'Harbour Mobiles', 'phone' => '07700900123', 'items' => [['make' => 'Apple', 'model' => 'iPhone 12', 'imei' => $this->imei(1), 'fault' => 'Cracked screen', 'cost' => '40', 'warranty' => 30]]])->assertOk();
+        $id = (int) DB::table('ra_repairs')->value('id');
+        $go = fn (string $how, string $charge, int $p) => $this->postJson('/pos/phones/repairs/handover', ['request_key' => (string) Str::uuid(), 'items' => [['id' => $id, 'charge' => $charge, 'outcome' => $how]], 'receiver' => 'Sam Lee', 'method' => 'customer_collection', 'checked' => true, 'pay' => 'card', 'expect' => $p, 'expect_back' => 0]);
+        $go('repaired', '40', 4000)->assertStatus(422)->assertSee('has no parts recorded');
+        $go('not_repaired', '0', 0)->assertOk();
+    }
+
+    public function test_the_logo_titles_and_terms_are_on_the_shops_papers_only(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $a = $this->add('Harbour Mobiles'); $this->stock(1, 2);
+        $sale = $this->sell(1, (int) $a->ra_customer_id);
+        $pdf = fn (string $u) => $this->read((string) $this->actingAs($this->owner)->get($u)->assertOk()->getContent());
+        $this->assertStringContainsString('Payment: On account', $pdf("/pos/accounts/sales/$sale/pdf"));
+        $this->assertStringNotContainsString('[picture]', $pdf("/pos/accounts/sales/$sale/pdf"));
+        $save = fn (array $d) => $this->actingAs($this->owner)->post('/pos/accounts/wording', $d);
+        $logo = fn () => \Illuminate\Http\UploadedFile::fake()->image('logo.png', 900, 300);
+        $save(['logo' => $logo(), 'invoice_title' => 'Tax invoice', 'order_terms' => 'Deliver before noon', 'order_to' => 'Unit 9, Test Park', 'repair_terms' => 'Collect within 90 days', 'seller_words' => 'I own this device.', 'bank_usd' => 'Dollar Test Bank', 'bank_details' => 'Pound Test Bank'])->assertSessionHasNoErrors();
+        $files = \Illuminate\Support\Facades\Storage::disk('local')->allFiles('paper-logos');
+        $this->assertCount(1, $files);
+        $this->assertSame([640, 213], array_slice(getimagesizefromstring(\Illuminate\Support\Facades\Storage::disk('local')->get($files[0])), 0, 2));
+        $out = $pdf("/pos/accounts/sales/$sale/pdf");
+        foreach (['[picture]', 'Tax invoice', 'Pound Test Bank'] as $w) $this->assertStringContainsString($w, $out);
+        $this->get("/pos/sales/$sale")->assertOk()->assertSee('data:image/jpeg;base64,', false)->assertSee('Harbour Mobiles');
+        $this->get('/pos/accounts/wording')->assertOk()->assertSee('Take the logo off')->assertSee('Unit 9, Test Park');
+        DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(['currency' => 'USD', 'currency_minor' => 20000, 'rate_micro' => 1333333]);
+        $out = $pdf("/pos/accounts/sales/$sale/pdf");
+        $this->assertStringContainsString('Dollar Test Bank', $out); $this->assertStringNotContainsString('Pound Test Bank', $out);
+        $this->assertStringContainsString('I own this device.', \App\Services\RaSellerIds::words($this->shop, 6));
+        $this->assertStringNotContainsString('I own', \App\Services\RaSellerIds::words((int) $this->other->ra_shop_id, 6));
+        $this->postJson('/pos/phones/repairs/new', ['request_key' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'name' => 'Nora Sample', 'phone' => '07700900123', 'items' => [['make' => 'Apple', 'model' => 'iPhone 12', 'imei' => $this->imei(9), 'fault' => 'Cracked screen', 'cost' => '40', 'warranty' => 30]]])->assertOk();
+        $this->rules(['receipt_customer' => 'no']);
+        $this->get("/pos/sales/$sale")->assertOk()->assertDontSee('<strong>Customer</strong>', false);
+        $this->assertStringNotContainsString('Dollar Test Bank', json_encode(DB::table('ra_audit_logs')->pluck('details')), 'bank details never go in the log');
+        // Not a picture, then a second logo in place of the first, then none.
+        $save(['logo' => \Illuminate\Http\UploadedFile::fake()->createWithContent('logo.png', 'not a picture')])->assertSessionHasErrors('logo');
+        $save(['logo' => $logo()])->assertSessionHasNoErrors();
+        $this->assertCount(1, $now = \Illuminate\Support\Facades\Storage::disk('local')->allFiles('paper-logos')); $this->assertNotSame($files, $now);
+        $this->assertSame('Tax invoice', PhoneRules::shop($this->shop)['invoice_title'], 'boxes that were not sent stay as they are');
+        $save(['no_logo' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles('paper-logos'));
+        $m = $this->person('mia', 'manager', $this->shop);
+        $this->actingAs($m)->post('/pos/accounts/wording', ['invoice_title' => 'Mine'])->assertForbidden();
+    }
+
+    // ---------------------------------------------------------------- returns and deliveries
+
+    private function back(array $n, int $expect, array $d = [])
+    {
+        return $this->actingAs($this->owner)->post('/pos/phones/returns/new/customer', $d + ['imeis' => implode(' ', array_map(fn ($i) => $this->imei($i), $n)), 'place' => 'in_stock', 'money' => 'cash', 'category' => 'unwanted', 'reason' => 'Not needed now', 'request_key' => (string) Str::uuid(), 'expect' => $expect]);
+    }
+
+    public function test_a_return_can_be_split_kept_back_and_left_unprocessed(): void
+    {
+        DB::table('ra_cash_sessions')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'opened_by' => $this->owner->id, 'opening_pence' => 50000, 'status' => 'open', 'ledger_version' => 2, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $till = fn () => (int) \App\Support\RaRetailCashLedger::summary(DB::table('ra_cash_sessions')->first())['expected_pence'];
+        $a = $this->add('Harbour Mobiles'); $this->stock(1, 6); $c = (int) $a->ra_customer_id;
+        foreach ([1, 2, 3, 4] as $n) $this->sell($n, $c, ['pay' => 'bank']);
+        $t0 = $till();
+        // Two sales, £300 due back: £20 is kept, £100 goes in cash, £50 by card and £130 by bank.
+        $split = ['money' => 'split', 'keep' => '20', 'cash' => '100', 'card' => '50', 'bank' => '130', 'place' => 'unprocessed'];
+        $this->back([1, 2], 30000, ['bank' => '150'] + $split)->assertSessionHasErrors('money');
+        $this->assertSame([0, 0], [DB::table('ra_phone_returns')->count(), DB::table('ra_sale_refunds')->count()], 'a wrong split changes nothing');
+        $go = $split + ['request_key' => (string) Str::uuid()];
+        foreach ([1, 2] as $x) $this->back([1, 2], 30000, $go)->assertSessionHasNoErrors();
+        $r = DB::table('ra_phone_returns')->sole();
+        $this->assertSame([10000, 5000, 13000, 2000], [(int) $r->cash_pence, (int) $r->card_pence, (int) $r->bank_pence, (int) $r->kept_pence]);
+        $this->assertSame(['unprocessed', 'unprocessed'], DB::table('ra_serial_units')->whereIn('serial', [$this->imei(1), $this->imei(2)])->pluck('status')->all());
+        $this->assertSame(30000, (int) DB::table('ra_sale_refunds')->where('status', 'completed')->sum('amount_pence'));
+        $this->assertSame(0, $this->agree($a));
+        $this->assertSame(-10000, $till() - $t0, 'only the cash that was handed over left the till');
+        $out = collect(Accounts::trial($this->shop))->mapWithKeys(fn ($x) => [$x[1] => $x[2]]);
+        $this->assertSame([-10000, -5000, 60000 - 13000], [$out['Cash'], $out['Card payments'], $out['Bank transfers, no account chosen']]);
+        $this->assertSame(-2000, $out['Credits given and received']);
+        // One way only, with some kept: the till loses just what was given.
+        $t1 = $till();
+        $this->back([3], 15000, ['keep' => '15'])->assertSessionHasNoErrors();
+        $this->assertSame([-13500, 0], [$till() - $t1, $this->agree($a)]);
+        // On the account, with some kept: the customer is credited with the rest.
+        $this->back([4], 15000, ['money' => 'account', 'keep' => '10'])->assertSessionHasNoErrors();
+        $this->assertSame(-14000, $this->agree($a));
+        // More than the money due, and a walk-in with nobody to hold it.
+        $this->sell(5, $c, ['pay' => 'bank']);
+        $this->back([5], 15000, ['keep' => '151'])->assertSessionHasErrors('keep');
+        $this->sell(6, 0, ['pay' => 'bank']);
+        $this->back([6], 15000, ['keep' => '5'])->assertSessionHasErrors('keep');
+        $this->back([6], 15000, ['money' => 'bank'])->assertSessionHasNoErrors();
+        $this->agree($a);
+    }
+
+    public function test_a_return_paper_is_printed_and_sent_only_by_its_shop(): void
+    {
+        $a = $this->add('Harbour Mobiles', 'customer', ['email' => 'buyer@example.test', 'mobile' => '07700 900222']); $this->stock(1, 2);
+        $this->sell(1, (int) $a->ra_customer_id, ['pay' => 'bank']);
+        $this->back([1], 15000, ['money' => 'bank', 'place' => 'qc'])->assertSessionHasNoErrors();
+        $id = (int) DB::table('ra_phone_returns')->value('id'); $at = "/pos/phones/returns/$id";
+        $this->get($at)->assertOk()->assertSee('Print 80mm')->assertSee('Wholesale')->assertSee('buyer@example.test');
+        $pdf = $this->read($this->get("$at/pdf")->assertOk()->getContent());
+        foreach (["Return $id", $this->imei(1), 'Harbour Mobiles', 'Money due back was sent by bank transfer.'] as $w) $this->assertStringContainsString($w, $pdf);
+        \Illuminate\Support\Facades\Mail::purge('array');
+        $box = fn () => \Illuminate\Support\Facades\Mail::mailer('array')->getSymfonyTransport()->messages();
+        $mail = ['to' => 'buyer@example.test', 'words' => 'Here it is', 'request_key' => (string) Str::uuid()];
+        foreach ([1, 2] as $x) $this->post("$at/email", $mail)->assertSessionHasNoErrors();
+        $this->assertCount(1, $box(), 'pressing twice sends once');
+        $this->assertStringContainsString("return-$id.pdf", $box()[0]->getOriginalMessage()->toString());
+        $url = $this->post("$at/whatsapp", ['phone' => '07700 900222'])->assertRedirect()->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/447700900222?text=', $url);
+        preg_match('~https?://\S+/pos/return-link/\S+~', rawurldecode($url), $m);
+        auth()->logout();
+        $this->get($m[0])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(str_replace("return-link/$id", 'return-link/'.($id + 1), $m[0]))->assertNotFound();
+        $this->get("/pos/return-link/$id")->assertNotFound();
+        $this->actingAs($this->other);
+        $this->get("$at/pdf")->assertNotFound(); $this->post("$at/email", ['request_key' => (string) Str::uuid()] + $mail)->assertNotFound(); $this->post("$at/whatsapp", ['phone' => '07700900222'])->assertNotFound();
+        config(['ra_phone_trade.shops' => (string) $this->other->ra_shop_id]);
+        $this->get($m[0])->assertNotFound();
+    }
+
+    public function test_a_delivery_entered_by_mistake_can_be_deleted_until_something_is_sold(): void
+    {
+        $b = $this->stock(1, 3); $keep = $this->stock(10, 2);
+        Accounts::sync($this->shop); $s = Accounts::query($this->shop)->where('s.name', 'North Supply')->first();
+        $was = $this->agree($s);
+        $m = $this->person('mia', 'manager', $this->shop);
+        DB::table('ra_branch_user')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'user_id' => $m->id]);
+        $this->rules(['may' => [$m->id => array_diff_key(array_fill_keys(array_keys(PhoneRules::TICKS), '1'), ['delete' => 1])]])->assertSessionHasNoErrors();
+        $this->actingAs($m)->delete("/pos/phones/deliveries/$b->id")->assertForbidden();
+        $this->get("/pos/phones/deliveries/$b->id")->assertOk()->assertDontSee('Delete this delivery');
+        $this->actingAs($this->other)->delete("/pos/phones/deliveries/$b->id")->assertNotFound();
+        $this->actingAs($this->owner)->get("/pos/phones/deliveries/$b->id")->assertOk()->assertSee('Delete this delivery')->assertSee('Send to a technician');
+        $this->assertSame(5, (int) DB::table('ra_stocks')->sum('quantity'));
+        $this->delete("/pos/phones/deliveries/$b->id")->assertRedirect('/pos/phones/deliveries')->assertSessionHasNoErrors();
+        $this->assertSame([2, 3, 1], [(int) DB::table('ra_stocks')->sum('quantity'), DB::table('ra_serial_units')->where('status', 'removed')->count(), DB::table('ra_phone_batches')->count()]);
+        $this->assertSame((int) $b->cost_pence, $this->agree($s) - $was, 'the supplier is owed that much less');
+        $this->delete("/pos/phones/deliveries/$b->id")->assertNotFound();
+        // The same phones can come in again on the right delivery.
+        $again = $this->stock(1, 3);
+        $this->assertSame([5, $was], [(int) DB::table('ra_stocks')->sum('quantity'), $this->agree($s)]);
+        $this->sell(2, 0, ['pay' => 'bank']);
+        $this->delete("/pos/phones/deliveries/$again->id")->assertSessionHasErrors('delivery');
+        $this->assertSame([4, 2], [(int) DB::table('ra_stocks')->sum('quantity'), DB::table('ra_phone_batches')->count()]);
+        $this->tradeIn()->assertSessionHasNoErrors();
+        $this->delete('/pos/phones/deliveries/'.DB::table('ra_phone_batches')->max('id'))->assertSessionHasErrors('delivery');
+    }
+
+    // ---------------------------------------------------------------- reports
+
+    public function test_the_trial_balance_takes_dates_and_profit_goes_by_week_month_and_year(): void
+    {
+        $a = $this->add('Harbour Mobiles'); $this->stock(1, 4); $c = (int) $a->ra_customer_id;
+        $this->sell(1, $c); $this->sell(2, $c, ['pay' => 'bank']);
+        $this->pay($a, '100')->assertSessionHasNoErrors(); // settles part of a sale
+        $this->pay($a, '80')->assertSessionHasNoErrors(); // £50 settles the rest and £30 is in advance
+        $this->assertSame(-3000, $this->agree($a));
+        $today = now('Europe/London')->toDateString();
+        $rows = collect($this->get("/pos/accounts/trial-balance?from=$today&to=$today")->assertOk()->assertSee('All dates')->viewData('rows'));
+        $this->assertSame(0, $rows->sum(2));
+        $this->assertSame([33000, -3000], [$rows->firstWhere(1, 'Bank transfers, no account chosen')[2], $rows->firstWhere(1, 'Harbour Mobiles')[2]]);
+        $this->assertNull($rows->firstWhere(1, 'Phones bought'), 'the delivery came in earlier');
+        $this->assertSame([], $this->get('/pos/accounts/trial-balance?from=2020-01-01&to=2020-02-01')->assertOk()->viewData('rows'));
+        $this->get("/pos/accounts/trial-balance?from=$today&format=xlsx")->assertOk();
+        foreach (['week' => 12, 'month' => 12, 'year' => 5] as $by => $n) {
+            $rows = $this->get("/pos/accounts/profit?by=$by")->assertOk()->viewData('rows');
+            $last = end($rows);
+            $this->assertSame([$n, 30000, 10000], [count($rows), $last[1], $last[6]], $by);
+            $this->assertSame(0, $rows[$n - 2][1]);
+        }
+        $this->get('/pos/accounts/profit?by=month&format=xlsx')->assertOk();
+        // A phone that came back and waits in QC is still the shop's, so only its sale is undone.
+        $this->back([2], 15000, ['money' => 'bank', 'place' => 'qc'])->assertSessionHasNoErrors();
+        $rows = $this->get('/pos/accounts/profit?by=month')->viewData('rows'); $last = end($rows);
+        $this->assertSame([15000, -10000, 5000], [$last[1], $last[2], $last[6]]);
+        $this->actingAs($this->person('mia', 'manager', $this->shop))->get('/pos/accounts/profit')->assertForbidden();
+    }
+
+    public function test_lists_sort_by_a_heading_and_stock_groups_by_vat_or_supplier(): void
+    {
+        $this->add('Bravo', 'customer', []); $this->add('Alpha'); $this->add('charlie');
+        $names = fn (string $q) => collect($this->actingAs($this->owner)->get('/pos/accounts?'.$q)->assertOk()->viewData('list')->items())->pluck('name')->all();
+        $this->assertSame(['Alpha', 'Bravo', 'charlie'], $names('s=name'));
+        $this->assertSame(['charlie', 'Bravo', 'Alpha'], $names('s=-name'));
+        $names('s=nonsense');
+        $b = $this->stock(1, 2); $this->stock(3, 1, 'South Supply');
+        $this->get('/pos/phones/list?by[]=supplier&by[]=model')->assertOk()->assertSee('South Supply')->assertSee('North Supply');
+        $this->get('/pos/phones/list?by[]=tax')->assertOk()->assertSee('VAT type');
+        $this->assertStringNotContainsString('South Supply', $this->sheet('/pos/phones/list?by[]=supplier&by[]=model&format=buyers'));
+        $this->assertStringContainsString('South Supply', $this->sheet('/pos/phones/list?by[]=supplier&by[]=model&format=full'));
+        $csv = $this->post('/pos/phones/labels', ['as' => 'csv', 'price' => 1, 'copies' => 1, 'layout' => 'roll_50x25', 'units' => DB::table('ra_serial_units')->whereIn('serial', [$this->imei(1), $this->imei(2)])->pluck('id')->implode(',')]);
+        $csv->assertOk(); $text = $csv->streamedContent() ?: $csv->getContent();
+        $this->assertStringContainsString($this->imei(2), $text); $this->assertStringNotContainsString($this->imei(3), $text);
+    }
+
     public function test_other_shops_see_none_of_it_and_the_change_can_be_taken_back(): void
     {
         config(['ra_phone_trade.shops' => (string) $this->shop]);

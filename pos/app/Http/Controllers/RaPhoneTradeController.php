@@ -253,10 +253,16 @@ class RaPhoneTradeController extends RaOperationsController
     public function labels(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $d = $r->validate(['units' => 'required|string|max:12000', 'copies' => 'required|integer|min:1|max:20', 'layout' => 'required|string|max:40', 'price' => 'nullable|boolean', 'info' => 'nullable|boolean', 'skip' => 'nullable|integer|min:0|max:64']);
+        $d = $r->validate(['units' => 'required|string|max:12000', 'copies' => 'required|integer|min:1|max:20', 'layout' => 'required|string|max:40', 'price' => 'nullable|boolean', 'info' => 'nullable|boolean', 'skip' => 'nullable|integer|min:0|max:64', 'as' => 'nullable|in:csv']);
         $layout = RaLabels::layouts($shop)[$d['layout']] ?? throw ValidationException::withMessages(['layout' => 'Choose a label size.']);
         $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $d['units'])))));
         if (count($ids) * $d['copies'] > RaLabels::MAX_LABELS) throw ValidationException::withMessages(['copies' => 'Print up to '.RaLabels::MAX_LABELS.' labels at a time.']);
+        if (($d['as'] ?? '') === 'csv') {
+            // For a label program that reads a file: one line for each phone.
+            $units = PhoneStock::dress($shop, PhoneStock::query($shop, $branches->pluck('id')->all())->whereIn('u.id', $ids)->orderBy('u.id')->get());
+            abort_if($units->isEmpty(), 404);
+            return PhoneSheet::download('labels', ['IMEI', 'Make', 'Model', 'Capacity', 'Grade', 'Colour', 'Extra info', 'Price'], $units->map(fn ($u) => [$u->serial, $u->make, $u->model, $u->capacity, $u->grade, $u->colour, $u->extra_info, $r->boolean('price') && $u->price ? (int) $u->price : null])->all(), 'csv');
+        }
         $labels = array_fill(0, (int) ($d['skip'] ?? 0), null);
         foreach (PhoneStock::dress($shop, PhoneStock::query($shop, $branches->pluck('id')->all())->whereIn('u.id', $ids)->orderBy('u.id')->get()) as $u) {
             $line = implode(' · ', array_filter([$u->grade, $u->colour, $r->boolean('info') ? $u->extra_info : null]));

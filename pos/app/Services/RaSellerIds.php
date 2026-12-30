@@ -44,6 +44,13 @@ class RaSellerIds
             .'They are deleted after '.self::period($months).'. You can ask us for a copy, or to delete them sooner.';
     }
 
+    /** The notice, and under it what this shop asks a seller to agree to, if it wrote anything. Both are kept with the signature. */
+    public static function words(int $shop, int $months): string
+    {
+        $own = \App\Services\Phones\PhoneTrade::shop($shop) ? trim((string) \App\Services\Phones\PhoneRules::shop($shop)['seller_words']) : '';
+        return self::notice((string) DB::table('ra_shops')->where('id', $shop)->value('name'), $months).($own === '' ? '' : "\n\n".$own);
+    }
+
     /** What the record belongs to: a bought device, or a trade-in of phones. */
     public const DEVICE = 'ra_catalog_buy_intake_id', PHONES = 'ra_phone_batch_id', PENDING = 'pending_key';
 
@@ -92,7 +99,7 @@ class RaSellerIds
             $file = self::write($row, $png);
         }
         self::unlink($row, $row->signature_file);
-        DB::table('ra_seller_ids')->where('id', $row->id)->update(['notice_text' => self::notice((string) DB::table('ra_shops')->where('id', $row->ra_shop_id)->value('name'), $months),
+        DB::table('ra_seller_ids')->where('id', $row->id)->update(['notice_text' => self::words((int) $row->ra_shop_id, $months),
             'notice_how' => $file ? 'signed' : 'told', 'notice_at' => now(), 'signature_file' => $file, 'keep_until' => now()->addMonths($months), 'added_by' => $actor,
             'deleted_at' => null, 'deleted_why' => null, 'updated_at' => now()]);
         self::log($row, $actor, 'seller_id.notice', ['how' => $file ? 'signed' : 'told']);

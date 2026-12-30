@@ -39,7 +39,8 @@ final class PhoneSale
             $q = PhoneTrade::clean(substr(ltrim($q), 1), 80);
             if (mb_strlen($q) < 2) return ['rows' => [], 'bad' => ['Type at least 2 letters after the ; sign.'], 'pick' => true];
             $rows = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $branch))->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0);
-            foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
+            if (PhoneRules::shop($shop)['exact'] === 'yes') $rows->where(fn ($x) => $x->where('p.name', $q)->orWhere('p.sku', $q)->orWhere('p.barcode', $q));
+            else foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
             $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity', 's.box_number', 's.row_number']);
             $price = RaPriceLists::prices($shop, $list, $rows);
             $at = (string) DB::table('ra_branches')->where('id', $branch)->value('name');

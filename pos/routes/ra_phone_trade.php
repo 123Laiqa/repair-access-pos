@@ -34,10 +34,14 @@ Route::middleware('auth')->prefix('pos/phones')->controller(P::class)->group(fun
     Route::post('/move', 'move')->middleware('throttle:120,1,ra-phones-move')->name('ra.phones.move.save');
     Route::get('/moves', 'moves')->name('ra.phones.moves');
     Route::post('/deliveries/{id}', 'deliverySave')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.delivery.save');
+    Route::delete('/deliveries/{id}', 'deliveryDelete')->whereNumber('id')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.delivery.delete');
     Route::post('/deliveries/{id}/state', 'deliveryState')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.delivery.state');
     Route::post('/deliveries/{id}/cost', 'deliveryCost')->whereNumber('id')->middleware('throttle:60,1,ra-phones-cost')->name('ra.phones.delivery.cost');
     Route::get('/returns', 'returns')->name('ra.phones.returns');
     Route::get('/returns/{id}', 'returned')->whereNumber('id')->name('ra.phones.returned');
+    Route::get('/returns/{id}/pdf', 'returnPdf')->whereNumber('id')->name('ra.phones.returned.pdf');
+    Route::post('/returns/{id}/email', 'returnEmail')->whereNumber('id')->middleware('throttle:30,1,ra-invoice-email')->name('ra.phones.returned.email');
+    Route::post('/returns/{id}/whatsapp', 'returnWhatsapp')->whereNumber('id')->middleware('throttle:60,1,ra-invoice-wa')->name('ra.phones.returned.whatsapp');
     Route::get('/returns/new/{kind}', 'returnForm')->whereIn('kind', ['customer', 'supplier'])->name('ra.phones.return');
     Route::post('/returns/new/{kind}/check', 'returnCheck')->whereIn('kind', ['customer', 'supplier'])->middleware('throttle:60,1,ra-phones-return')->name('ra.phones.return.check');
     Route::post('/returns/new/{kind}', 'returnSave')->whereIn('kind', ['customer', 'supplier'])->middleware('throttle:30,1,ra-phones-return')->name('ra.phones.return.save');
@@ -123,6 +127,7 @@ Route::middleware('auth')->prefix('pos/accounts')->controller(X::class)->group(f
 Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {
     Route::get('/', 'accounts')->name('ra.accounts');
     Route::get('/dashboard', 'dashboard')->name('ra.accounts.dashboard');
+    Route::get('/profit', 'profit')->name('ra.accounts.profit');
     Route::get('/pay', 'pay')->name('ra.accounts.pay');
     Route::get('/new', 'create')->name('ra.accounts.new');
     Route::post('/new', 'store')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.store');
@@ -147,5 +152,7 @@ Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(f
     Route::delete('/money/{id}', 'moneyRemove')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.money.delete');
     Route::delete('/entry/{id}', 'entryRemove')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.entry.delete');
 });
+// Signed link to one return, sent by staff.
+Route::get('/pos/return-link/{id}', [P::class, 'returnLink'])->whereNumber('id')->middleware('throttle:60,1,ra-invoice-link')->name('ra.return-link');
 // Signed link to one invoice, sent to the customer by staff.
 Route::get('/pos/invoice-link/{sale}', [A::class, 'link'])->whereNumber('sale')->middleware('throttle:60,1,ra-invoice-link')->name('ra.invoice-link');

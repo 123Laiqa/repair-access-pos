@@ -107,9 +107,11 @@ final class RaShopReports
             ->leftJoin('ra_sale_line_costs as c', 'c.ra_sale_line_id', '=', 'l.id')->selectRaw($cols.', l.quantity as sold, 0 as returned, l.line_pence as gross, l.vat_pence as vat, 1 as restock')->get();
         $ids = $this->credits($shop, $from, $to, $branches)->pluck('ra_sale_return_id')->filter()->unique();
         $back = collect();
+        // A phone trader's bulk return can wait in QC or Unprocessed. The shop still has that phone, so its cost isn't lost.
+        $kept = \App\Services\Phones\PhoneTrade::shop($shop) ? ', CASE WHEN r.restock = 1 OR EXISTS (SELECT 1 FROM ra_phone_return_units x WHERE x.ra_sale_return_id = r.ra_sale_return_id AND x.ra_serial_unit_id = l.ra_serial_unit_id) THEN 1 ELSE 0 END as restock' : ', r.restock';
         foreach ($ids->chunk(500) as $part) $back = $back->concat(DB::table('ra_sale_return_lines as r')->join('ra_sale_lines as l', 'l.id', '=', 'r.ra_sale_line_id')->leftJoin('ra_products as p', 'p.id', '=', 'l.ra_product_id')
             ->leftJoin('ra_sale_line_costs as c', 'c.ra_sale_line_id', '=', 'l.id')->whereIn('r.ra_sale_return_id', $part)
-            ->selectRaw($cols.', 0 as sold, r.quantity as returned, r.amount_pence as gross, r.vat_pence as vat, r.restock')->get());
+            ->selectRaw($cols.', 0 as sold, r.quantity as returned, r.amount_pence as gross, r.vat_pence as vat'.$kept)->get());
         return $sold->concat($back)->each(function ($l) {
             $l->repair = $l->sku === RaSaleCosts::REPAIR_SKU;
             $back = (int) $l->returned > 0;
