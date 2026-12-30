@@ -72,7 +72,7 @@
     if (title && !main.querySelector('.ra-sample-tag.big')) title.before(make('ra-sample-tag big', 'Sample · for testing only'));
     // Phone Labs: a sample cannot be part of a real exchange.
     if (selling()) main.querySelector('[data-action="exchange-apply"]')?.closest('.card').remove();
-    if (inBasket()) main.querySelector('[data-action="exchange-pick"]')?.remove();
+    if (inBasket()) main.querySelector('[data-action="exchange-pick"]')?.closest('.card').remove();
   }
   new MutationObserver(mark).observe(root, {childList: true});
   mark();
