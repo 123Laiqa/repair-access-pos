@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
  */
 class RaLegalController extends Controller
 {
-    public const PRIVACY_UPDATED = '27 December 2026';
+    public const PRIVACY_UPDATED = '30 December 2026';
 
     /** The terms page only: the price rise notice went from 30 to 35 days. */
     public const TERMS_UPDATED = '27 December 2026';

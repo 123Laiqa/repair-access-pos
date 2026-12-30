@@ -40,14 +40,17 @@
 <ul>
     <li><b>The phones you sign in on:</b> the phone’s name, Android or iPhone, and when it was last used, so that you can see each phone and sign it out.</li>
     <li><b>Camera:</b> used only when you scan a barcode, take a stock photo or, if your shop uses this, take a picture of a seller and their ID when you buy a device. The pictures are saved to your shop’s records.</li>
-    <li><b>Microphone:</b> used only while you talk to Eva, the AI assistant, in a call you start or while you hold the talk button.</li>
-    <li><b>Bluetooth and location:</b> used only to connect a printer or card reader, if your shop uses them. We do not track where you are.</li>
+    <li><b>Microphone:</b> the app does not use it.</li>
+    <li><b>Bluetooth and location:</b> the app does not use them. We do not track where you are.</li>
     <li><b>Alerts:</b> if your shop uses them and you allow them, an address that lets us send alerts to that phone.</li>
 </ul>
-<p><b>Talking to Eva.</b> What you say goes to Google, whose Gemini service gives Eva her voice. Google also gets what Eva needs to help you, such as the names of pages and buttons, your role in the shop, your shop’s selling prices and what your shop has asked her to remember. If you ask about them, it also gets your reminders, and the website, username and email address of a sign-in you saved. Eva is never given your saved passwords.</p>
-<p><b>What we keep.</b> What you type to Eva is kept with your account, and our support team can read it. What you say in a call is not saved as words, unless your shop’s calls are kept. If they are, the screen tells you, and the words are saved as text in a private folder for that shop.</p>
 <p>The app has no advertising. To close your account and delete your details, ask your shop’s owner or contact us using the details in section 1.</p>
 @endif
+
+<h3 id="eva">Eva and the microphone on the POS website</h3>
+<p><b>Talking to Eva.</b> Eva, the AI assistant, is on the POS website and not in the phone app. The website uses your microphone only while you talk to her, in a call you start or while you hold the talk button, or while you film a clip in the video maker. What you say to Eva goes to Google, whose Gemini service gives her a voice. Google also gets what Eva needs to help you, such as the names of pages and buttons, your role in the shop, your shop’s selling prices and what your shop has asked her to remember. If you ask about them, it also gets your reminders, and the website, username and email address of a sign-in you saved. Eva is never given your saved passwords.</p>
+<p><b>What we keep.</b> What you type to Eva is kept with your account, and our support team can read it. What you say in a call is not saved as words, unless your shop’s calls are kept. If they are, the screen tells you, and the words are saved as text in a private folder for that shop.</p>
+<p><b>Video maker.</b> If your shop films a clip, its picture and sound are saved for your shop. The first recording is deleted once the finished video is saved, or after a day.</p>
 
 <h2 id="use">4. Why we use it</h2>
 <ul>
@@ -68,7 +71,7 @@
     <li>our hosting provider, which stores the service and its backups;</li>
     <li>our payment provider, which handles card payments;</li>
     <li>our email provider, which delivers sign-in codes and service emails;</li>
-    <li>Google, when you talk to Eva, so that she can hear you and answer;</li>
+    <li>Google, when you talk to Eva on the POS website, so that she can hear you and answer;</li>
     <li>providers a shop chooses to switch on, such as text messages, card terminals, accounting or delivery, which receive the data needed when the shop uses them; and</li>
     <li>professional advisers, and authorities when the law requires it.</li>
 </ul>

@@ -15,9 +15,9 @@ final class Tips
     {
         $day ??= CarbonImmutable::now('Europe/London');
         $n = (int) CarbonImmutable::parse('2026-01-05')->diffInDays(CarbonImmutable::parse($day->toDateString())); // a Monday
-        $ours = self::services();
+        $ours = \App\Services\RaAppWeb::inside() ? [] : self::services(); // what we offer is on the web, not in the phone app
         if ($n % 7 === 6 && $ours) return $ours[intdiv($n, 7) % count($ours)];
-        $tips = require resource_path('grow/tips.php');
+        $tips = array_values(array_filter(require resource_path('grow/tips.php'), fn ($t) => !\App\Services\RaAppWeb::webOnly("$t[0] $t[1]")));
         [$title, $body] = $tips[($ours ? $n - intdiv($n, 7) : $n) % count($tips)];
         return ['title' => $title, 'body' => $body, 'link' => null];
     }

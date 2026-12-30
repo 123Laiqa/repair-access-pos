@@ -77,6 +77,7 @@ checks the page against the Data safety answers. Either SPT's page gets a short 
 Owner's decision: the first public version is without Eva. `RA_MOBILE_APP_EVA` is off, so the POS gives the app no Eva button, AI view or
 pages about her, and refuses their addresses. The web POS is not affected. The app no longer asks for the microphone, Bluetooth, location,
 NFC or phone state (`mobile/staff/plugins/not-asked-for.js`), and the emulated phone check fails if one comes back.
+The POS AI chat, the video maker and the Business Growth Centre are left out of the app too, whatever that switch says; they stay on the web POS.
 
 Bringing her back needs a new build with the microphone, the Data safety form saying that voice is sent to Google while someone talks to her,
 the privacy page's phone-app part, and a listing that says the app has an AI assistant. Switch `RA_MOBILE_APP_EVA` on only after that build is out.

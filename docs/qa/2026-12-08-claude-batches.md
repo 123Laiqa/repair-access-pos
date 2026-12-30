@@ -2277,3 +2277,13 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Tests: `RaMobileTradeTest` (12), `RaMobileDeskTest`; `mobile/staff/test/trade-connected.cjs` opens every screen and does every job in a phone-sized browser
   against a running POS; the emulated Android check signs in as a made-up trader. Not tested: a real phone's camera reading a box of phones.
 - No migration. Rollback: `RA_MOBILE_TRADE_SHOPS=0`, or revert the merge.
+
+## Phone app without the AI chat, video maker and Growth Centre; privacy page wording (30 Dec 2026)
+
+- Inside the phone app only: the POS AI chat, the video maker (with filming) and the Business Growth Centre are refused, left out of the page list, search,
+  links, Plugins cards, guide answers and marketing tips; the Marketing page no longer says "AI banners and videos". `RaAppWeb::WEB_ONLY` holds the list.
+  The web POS is unchanged. Server only: the app takes its pages from the POS, so no new app file.
+- Privacy page: the app uses no microphone, Bluetooth or location; Eva, the website's microphone and the video maker have their own part, shown whether or
+  not `RA_PRIVACY_PHONE_APP` is on. Checked in code: the first recording goes when the finished video is saved, or by the hourly tidy after a day.
+- Tests: `RaAppWebTest` (10) opens every listed page and reads it for these names, and tries every address; `RaLegalPagesTest`, `RaPlayReviewerTest`.
+  Live, read only: release action `phoneaicheck`. No migration. Rollback: revert the merge.

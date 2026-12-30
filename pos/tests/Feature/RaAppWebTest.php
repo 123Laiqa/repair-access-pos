@@ -187,7 +187,7 @@ class RaAppWebTest extends TestCase
     private function everyEvaSwitch(): void
     {
         config(['ra_mobile_staff.app_eva' => false, 'ra_marketing.enabled' => true, 'ra_marketing.plans' => true, 'ra_marketing.screens' => 'all', 'ra_social_screens.shops' => 'all', 'ra_facebook_sell.shops' => 'all', 'ra_my_email.shops' => 'all', 'ra_logins.shops' => 'all',
-            'ra_eva_reminders.shops' => 'all', 'ra_eva_shop_notes.shops' => 'all', 'ra_live_chat.enabled' => true, 'ra_shop_jobs.shops' => 'all', 'ra_grow.academy' => 'all', 'ra_price_page.shops' => 'all', 'ra_storefront_themes.enabled' => true]);
+            'ra_eva_reminders.shops' => 'all', 'ra_eva_shop_notes.shops' => 'all', 'ra_live_chat.enabled' => true, 'ra_shop_jobs.shops' => 'all', 'ra_grow.academy' => 'all', 'ra_price_page.shops' => 'all', 'ra_storefront_themes.enabled' => true, 'ra_videos.shops' => 'all', 'ra_ai_feature_chat.shops' => RaShop::pluck('id')->implode(','), 'ra_grow.tips' => 'all', 'ra_grow.videos' => 'all']);
         foreach (RaShop::pluck('id') as $id) if (!DB::table('ra_branches')->where('ra_shop_id', $id)->exists()) DB::table('ra_branches')->insert(['ra_shop_id' => $id, 'name' => 'Main', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         foreach (User::all() as $u) DB::table('ra_login_vaults')->insert(['user_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id, 'recovery_check' => str_repeat('a', 64), 'recovery_wrap' => 'x', 'created_at' => now(), 'updated_at' => now()]);
     }
@@ -211,7 +211,7 @@ class RaAppWebTest extends TestCase
         foreach (['/pos', ...$list] as $p) {
             $page = $this->get($p);
             $this->assertNotSame('This page is not in the app.', $page->exception?->getMessage()); $this->assertNotSame(500, $page->status(), $p);
-            if ($page->isOk() && preg_match('/.{0,40}\bEva\b.{0,40}/', $this->words((string) $page->content()), $m)) $bad[] = "$p: $m[0]";
+            if ($page->isOk() && preg_match('/.{0,40}(?:\bEva\b|POS AI chat|[Mm]ake a video|[Vv]ideo maker|Growth Centre|AI banner|AI [Pp]lan|AI \+ Human).{0,40}/', $this->words((string) $page->content()), $m)) $bad[] = "$p: $m[0]";
             $read += (int) $page->isOk();
         }
         $this->assertGreaterThan(count($list) * 0.8, $read); // the rest are switched off in a sample shop
@@ -251,6 +251,29 @@ class RaAppWebTest extends TestCase
         $this->assertSame([], $this->naming($this->b));
         // What a look-only phone was allowed to send her is refused too.
         foreach (['/pos/eva/start', '/pos/eva/end', '/pos/agent/messages', '/pos/agent/view'] as $p) $this->postJson($p)->assertForbidden()->assertJsonPath('error', 'not_in_app');
+    }
+
+    public function test_the_ai_chat_video_maker_and_growth_centre_are_on_the_web_and_not_in_the_app(): void
+    {
+        $this->everyEvaSwitch(); $id = (int) $this->a->ra_shop_id;
+        config(['ra_mobile_staff.app_eva' => true, 'ra_marketing.screens' => '0']); // these stay out whatever is decided about her
+        $list = $this->phone($this->a)->getJson(self::API.'/pages')->assertOk();
+        $this->assertDoesNotMatchRegularExpression('/video maker|make a video|growth centre|AI plan|AI banner/i', $list->content());
+        foreach (['/pos/videos', '/pos/growth', '/pos/ai-feature-chat'] as $p) $this->assertNotContains($p, array_column($list->json('pages'), 'path'));
+        $this->enter($this->a); $this->flushHeaders(); $tried = 0;
+        foreach (app('router')->getRoutes() as $route) {
+            if (!Str::is(['ra.ai-feature-chat.*', 'ra.videos', 'ra.videos.*', 'ra.film', 'ra.film.*', 'ra.growth', 'ra.growth.*'], (string) $route->getName())) continue;
+            $r = $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class)->json($route->methods()[0], '/'.preg_replace('/\{[^}]+\}/', '1', $route->uri()));
+            if ($r->status() !== 404) { $tried++; $this->assertSame([403, 'not_in_app'], [$r->status(), $r->json('error')], $route->uri()); }
+        }
+        $this->assertGreaterThan(8, $tried);
+        $this->get('/pos/manage-features')->assertOk()->assertDontSee('POS AI chat')->assertDontSee('Business Growth Centre');
+        $this->get('/pos/marketing')->assertOk()->assertDontSee('AI banners')->assertDontSee('Make a video')->assertSee('posts to your social pages');
+        // The website is as it was.
+        $this->flushSession(); $this->app['auth']->forgetGuards(); $this->actingAs($this->a->fresh())->withSession(['ra_mfa_passed' => $this->a->id]);
+        $this->get('/pos/manage-features')->assertOk()->assertSee('POS AI chat')->assertSee('Business Growth Centre');
+        $this->get('/pos/marketing')->assertOk()->assertSee('Your Google Ads results, AI banners and videos, and posts to your social pages')->assertSee('Make a video');
+        $this->get('/pos/videos')->assertOk(); $this->get('/pos/ai-feature-chat')->assertOk();
     }
 
     public function test_without_eva_a_website_chat_and_its_settings_still_work_in_the_app(): void

@@ -23,7 +23,7 @@ mark.mf-hit{background:#fff1a8;padding:0 2px;border-radius:3px}
 @endif
 <p class="sub">Turn shop modules and their navigation on or off. Disabled pages also refuse direct access. Records stay saved. Only the shop owner can change these.</p>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
-@php $raHiddenMenu = \App\Services\RaMenuPrefs::canEdit(auth()->user()) ? \App\Services\RaMenuPrefs::hiddenFor(auth()->user()) : []; @endphp
+@php $raHiddenMenu = \App\Services\RaMenuPrefs::canEdit(auth()->user()) ? \App\Services\RaMenuPrefs::hiddenFor(auth()->user()) : []; $raHiddenMenu = array_filter($raHiddenMenu, fn ($l) => !\App\Services\RaAppWeb::webOnly($l)); @endphp
 @if($raHiddenMenu)
 <section class="mf-item" aria-labelledby="mf-menu-h" style="margin:14px 0">
 <h2 id="mf-menu-h" style="margin:0;font-size:17px">Menu buttons you switched off</h2>
