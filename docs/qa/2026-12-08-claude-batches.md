@@ -2366,3 +2366,11 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Not in the phone app: there the page stays as it was. Other shops are unchanged.
 - Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
 - 30 Dec: PR 497 live (a3d9a44), full run passed, on for the test shop only; checked on the server: 121 cards, 3 without a price.
+
+## 30 Dec 2026 - Public website on our own domain
+
+- Owner's request: the public sales website also lives on repairagent.uk. The domain's web folder was empty (403) and already had a valid certificate, so nothing was replaced and no DNS was changed.
+- Tool: `deploy/cpanel/public-site-copy.php` (actions `publicsitelook`, read-only, and `publicsite`). It copies the live site, swaps the draft privacy and terms pages and the empty contact boxes for the live POS versions, points canonical and sitemap at the new domain, and stops if anything else is on the domain.
+- Server check: 22 files read back the same; 17 addresses plus http and www answered as expected; log in, sign up and admin links redirect to the POS and Super Admin; mail record and 3 mailboxes unchanged.
+- Not included: the site has no enquiry or demo form, so nothing goes from it to the CRM yet. A price or free mode change updates only the original site; run `publicsite` again to refresh the copy.
+- Undo: empty the domain's web folder (keep `.well-known` and `cgi-bin`). Built copies are in `backups/public-site-*`.
