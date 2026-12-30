@@ -817,6 +817,11 @@ phoneswitches)
   "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$H/soft-access-crm" crm 2>&1 | tail -10
   ;;
 
+skipscheck)
+  # The three authenticator skips: counts only, and a made-up owner on shop 24 that is taken back in the same step.
+  "$PHP" "$ROOT/deploy/cpanel/skips-check.php" "$L" 2>&1 | tail -20
+  ;;
+
 twostepcheck)
   # Read-only: times and yes/no about two-step set-up; never a key, code or address.
   "$PHP" "$ROOT/deploy/cpanel/two-step-check.php" "$L" 2>&1 | tail -80
