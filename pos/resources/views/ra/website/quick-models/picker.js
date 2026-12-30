@@ -211,10 +211,10 @@
     mobile.addEventListener('change',()=>{if (!mobile.matches && drawer.classList.contains('open')) closeMenu()});
     syncDrawer();
   }
-  // PhoneLabs-only visual enhancement. The signed native receipt remains the
+  // Signed pilot visual enhancement. The signed native receipt remains the
   // source of truth; never infer success, payment or email from presentation.
   function decorateRepairReceipt() {
-    if (location.hostname !== 'testweb.phonelabs.co.uk' || S.view !== 'confirmation') return;
+    if (!['testweb.phonelabs.co.uk','testweb.mobileboothsheffield.co.uk'].includes(location.hostname) || S.view !== 'confirmation') return;
     const card = root.querySelector('main .card.stack.center:has(> [data-receipt-link])');
     if (!card || card.classList.contains('raq-repair-receipt')) return;
     const heading = card.querySelector(':scope > h1');
