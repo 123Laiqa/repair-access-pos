@@ -13,6 +13,7 @@
 @endif
 <div class="rc-scroll"><div class="rc-home"><div class="rc-figs"></div><h2 class="rc-hello">Pick a job, or just say it</h2><div class="rc-starts"></div></div><ol class="rc-log" aria-live="polite" aria-label="Conversation"></ol><p class="rc-note rc-team">Our support team can read this chat too. <button type="button" class="rc-report" data-start="{{ \App\Services\AgentChat\RaAgentChat::REPORT }}">Report something Eva said</button></p></div>
 <div class="rc-foot">
+<p class="rc-note rc-trial" role="status" hidden><span></span> <button type="button" class="rc-up">Upgrade</button></p>
 <p class="rc-err" role="alert" hidden></p>
 <p class="rc-ptt rc-say" role="status"></p>
 <div class="rc-bar"><span class="rc-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="rc-who"><b class="rc-say" role="status"></b><small>Your voice goes to Google while you talk.</small></span><span class="rc-times"><b class="rc-left"></b><small>On a call for <span class="rc-time">0:00</span></small></span>
@@ -26,4 +27,4 @@
 <p class="rc-note rc-voice"><span class="rc-short">Your voice goes to Google while you talk.</span> @if(\App\Services\AgentPro\EvaChats::on((int) $raMe->ra_shop_id)) Calls and typed chats are kept as text in your shop's own hosting. @else The words are not saved. @endif Please use made-up examples, not real customer details. @if(\App\Services\AgentPro\EvaHands::on($raMe)) Eva is told page and button names, and your selling prices with the model, repair or product they are for, not the rest of your records. @endif @if(\App\Services\AgentChat\RaAgentTyped::on($raMe)) What you type is read by Google's AI. Phone numbers, emails, IMEIs, postcodes and customer names we recognise are hidden from it first. @endif</p>
 </div></section>
 <script type="application/json" id="ra-chat-boot">{!! json_encode($raBoot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) !!}</script>
-@if(\App\Services\AgentPro\EvaHands::on($raMe)) <script src="{{ $raV('js/ra-eva-hands.js') }}" defer></script> @endif <script src="{{ $raV('js/ra-eva.js') }}" defer></script><script src="{{ $raV('js/ra-agent.js') }}" defer></script>
+@if(\App\Services\AgentPro\EvaHands::on($raMe) || \App\Services\AgentChat\RaAgentTyped::on($raMe)) <script src="{{ $raV('js/ra-eva-hands.js') }}" defer></script> @endif <script src="{{ $raV('js/ra-eva.js') }}" defer></script><script src="{{ $raV('js/ra-agent.js') }}" defer></script>

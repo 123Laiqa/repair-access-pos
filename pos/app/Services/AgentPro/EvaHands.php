@@ -2,7 +2,7 @@
 
 namespace App\Services\AgentPro;
 
-use App\Services\AgentChat\RaAgentChat;
+use App\Services\AgentChat\{RaAgentChat, RaAgentTrial};
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -14,10 +14,13 @@ use Illuminate\Support\Facades\Cache;
  */
 final class EvaHands
 {
+    /** True only while a typed message is worked on: the typed trial uses her tools without switching them on for the shop's calls. */
+    public static bool $typing = false;
+
     public static function on(object $u): bool
     {
-        return RaAgentChat::for($u) && EvaVoice::on((int) $u->ra_shop_id)
-            && EvaVoice::named((string) config('ra_eva_hands.shops'), (int) $u->ra_shop_id);
+        if (!RaAgentChat::for($u)) return false;
+        return (EvaVoice::on((int) $u->ra_shop_id) && EvaVoice::named((string) config('ra_eva_hands.shops'), (int) $u->ra_shop_id)) || (self::$typing && RaAgentTrial::named((int) $u->ra_shop_id) && AgentProSettings::ready());
     }
 
     /** What the browser needs: the address of the name check and the two lists. */
