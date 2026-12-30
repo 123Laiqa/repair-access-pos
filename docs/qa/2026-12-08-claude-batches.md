@@ -2328,3 +2328,7 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - CRM: `crm/password-eye/install.php` uses the same script. Release action `crmeye` (look only: `crmeyecheck`); rollback `code.tgz` in `backups/crm-eye-*`.
 - Apps (staff, trade view and practice screens, Super Admin app, trade shop app, Agent Pro, CRM staff): in the code for the next build; build 60 does not have it. The admin and CRM apps use the words Show/Hide, because they don't carry a picture library.
 - Tests: `RaPasswordEyeTest`; browser check of sign-in, sign-up, staff, account, lock, shutdown and hours pages at 1280px and 390px; all five apps opened as web builds. No migration. Rollback: revert the merge.
+
+## 30 Dec 2026: CRM contact names corrected
+
+- `crm/contacts/names.php` (actions `crmnameslook`, `crmnames`) corrects a person's name and role from a private file; anything else on the contact changing undoes it. Backs up the contacts table first (`backups/crm-names-*.sql.gz`). The names stay out of the repo.
