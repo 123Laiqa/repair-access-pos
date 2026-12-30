@@ -17,4 +17,9 @@ foreach ($q['grep'] ?? [] as $g) { if (time() > $end) exit("(out of time)\n"); f
     if (!$safe($p)) { echo "== $p refused\n"; continue; } $t = $read($p); $ls = explode("\n", $t); $done = -1; $c = 0; echo "== $p ".strlen($t).' bytes, '.count($ls)." lines\n";
     foreach ($ls as $i => $l) if (preg_match($g['find'], $l) && $c++ < ($g['max'] ?? 12)) for ($j = max($done + 1, $i - ($g['around'] ?? 0)); $j <= min(count($ls) - 1, $i + ($g['around'] ?? 0)); $j++) { echo ' '.($j + 1).': '.mb_substr($ls[$j], 0, 260)."\n"; $done = $j; }
 } catch (Throwable $e) { echo "== $p not read\n"; } }
+foreach ($q['tree'] ?? [] as $t) { $todo = [$t['dir']]; $seen = 0; while ($todo && time() < $end) { $d = array_shift($todo); if (preg_match('~/(node_modules|vendor|storage|admin|\.git)$~', $d)) continue;
+    try { $l = $uapi->invoke($cp, $u, 'Fileman', 'list_files', ['dir' => "/home/$u/$d", 'show_hidden' => 0]); } catch (Throwable) { continue; }
+    foreach ($l as $x) { if ($x['type'] === 'dir') { $todo[] = "$d/{$x['file']}"; continue; } if (!str_ends_with($x['file'], '.php') || (int) $x['size'] > 900000) continue; if (time() > $end) break; $seen++;
+        try { $c = $read("$d/{$x['file']}"); } catch (Throwable) { continue; } foreach (explode("\n", $c) as $i => $ln) if (preg_match($t['find'], $ln, $m, PREG_OFFSET_CAPTURE)) echo "$d/{$x['file']}:".($i + 1).': '.trim(mb_strcut($ln, max(0, $m[0][1] - 110), 260))."\n"; } }
+    echo "$seen files searched".($todo ? ', OUT OF TIME, left: '.implode(' ', array_slice($todo, 0, 12)) : '')."\n"; }
 echo "READ=done\n";
