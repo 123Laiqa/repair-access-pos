@@ -91,7 +91,7 @@ final class AiGuide
                 $paused ? 'AI answers are paused until next month. Answers from your own POS still work.' : ($a['messages_used'] >= $a['messages_a_day'] ? 'Answers from your own POS still work.' : null));
             foreach (['voice' => $a['ptt_a_month'] > 0 ? 'Live voice calls' : 'Voice', 'ptt' => 'Push to talk'] as $k => $name) {
                 if ($k === 'ptt' && $a['ptt_a_month'] < 1) continue;
-                if (EvaVoice::testing()) {
+                if (EvaVoice::testing($shop)) {
                     $l = EvaVoice::limits($shop)[$k === 'voice' ? 'live' : 'ptt'];
                     $add($name, min($l['used'], $l['limit']), $l['limit'], 'minutes', 'today');
                     continue;

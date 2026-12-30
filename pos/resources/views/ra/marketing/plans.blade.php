@@ -17,7 +17,7 @@
 @media(max-width:1180px){.ag-plans{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ag-plans{grid-template-columns:1fr}}
 </style>
 <section data-agent-plans><h2>Repair Agent plans</h2>
-<p class="muted">AI help for your shop, with marketing included. @if(\App\Services\RaKeepFree::on())<b>Free for now: nothing is charged.</b> @endif Some parts are still being built. We switch each one on when it’s ready.</p>
+<p class="muted">AI help for your shop, with marketing included. @if(!$bank && \App\Services\RaKeepFree::on())<b>Free for now: nothing is charged.</b> @endif Some parts are still being built. We switch each one on when it’s ready.</p>
 <div class="ag-plans">
 @foreach($agent as $p)
 @php $req = $open->get($p->id); @endphp

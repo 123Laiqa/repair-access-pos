@@ -33,7 +33,7 @@ final class AgentPro
         $voice = (int) (clone $own)->sum('voice_seconds');
         $ptt = (int) (clone $own)->sum('ptt_seconds');
         // While Eva is being tested, her daily limit replaces the plan's minutes, in the phone app as well.
-        $test = EvaVoice::testing() ? fn (string $mode, string $col) => max(0, EvaVoice::dayMinutes($shop, $mode) * 60 - (int) ($today->$col ?? 0)) : null;
+        $test = EvaVoice::testing($shop) ? fn (string $mode, string $col) => max(0, EvaVoice::dayMinutes($shop, $mode) * 60 - (int) ($today->$col ?? 0)) : null;
         $most = fn (int $minutes) => (int) floor($minutes * 60 * (int) AgentProSettings::all()['voice_day_percent'] / 100);
         return [
             'messages_used' => (int) ($today->messages ?? 0), 'messages_a_day' => $tier['messages'],
