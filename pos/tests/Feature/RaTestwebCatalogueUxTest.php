@@ -13,6 +13,9 @@ final class RaTestwebCatalogueUxTest extends TestCase
         $patched = RaTestwebCatalogueUx::render($html);
         $this->assertStringContainsString('ra signed testweb compatibility',$patched);
         $this->assertStringContainsString('data-ra-testweb-empty',$patched);
+        $this->assertStringContainsString('data-ra-testweb-empty-home',$patched);
+        $this->assertStringContainsString('catalogueLoaded&&', $patched);
+        $this->assertStringContainsString('Browse items for enquiry', $patched);
         $this->assertStringContainsString('compatibleDevices.some(device=>device&&exactId(device.id)&&String(device.id)===String(p.modelId))',$patched);
         $this->assertStringContainsString('Object.prototype.hasOwnProperty.call(item.branchStock,String(branch.id))',$patched);
         $this->assertStringContainsString('Online trade-in prices are not listed yet',$patched);

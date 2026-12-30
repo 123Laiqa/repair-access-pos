@@ -36,6 +36,7 @@ const cases=[
  {name:'Empty Sell',start:'sell',items:[],empty:'Online trade-in prices are not listed yet',contact:'Find our store'},
  {name:'Empty Sell with no accepting branch',start:'sell',items:[],empty:'Online trade-in prices are not listed yet',closeBranch:true,contact:'Contact our store'},
  {name:'Nonmatching existing product filter',start:'buy',items:[phone],filter:true,empty:'No matching products',contact:'Contact our store'},
+ {name:'Populated Sell stays intact',start:'sell',items:[{id:'priced-trade',channel:'sell',name:'Synthetic trade-in phone',cat:'Mobile Phones',brand:'Fixture',price:50,modelId:9,conditionId:7,condition:'Working',offerVersion:'fixture-version',storage:'128GB'}],populatedSell:true},
  {name:'Quote-only offer remains',start:'sell',items:[],quotes:[{channel:'sell',modelId:123,name:'Quote-only phone',cat:'Mobile Phones',brand:'Apple'}],quote:true},
 ];
 function html(t) {
@@ -72,6 +73,9 @@ function html(t) {
       assert.deepEqual(await recommendations.locator('[data-action="product"][data-value]').evaluateAll(es=>[...new Set(es.map(e=>e.dataset.value))]),t.related);
      }else assert.equal(await recommendations.count(),0);
      assert.ok(await page.locator('main [data-action="addbasket"]').count(),'native product action preserved');
+    }else if(t.populatedSell){
+     assert.equal(await page.locator('.cataloghero .eyebrow').innerText(),'GET AN ONLINE VALUATION');
+     assert.match(await page.locator('main #catalogresults').innerText(),/Synthetic trade-in phone/);
     }else if(t.quote){
      assert.match(await page.locator('main #catalogresults').innerText(),/Quote-only phone/);
      assert.equal(await page.locator('[data-ra-testweb-empty]').count(),0);
@@ -79,10 +83,34 @@ function html(t) {
      if(t.filter)await page.locator('#catalogsearch').fill('does not match');
      const empty=page.locator('[data-ra-testweb-empty]');
      assert.equal(await empty.locator('h3').innerText(),t.empty);
+     if(!t.filter)assert.equal(await page.locator('.cataloghero .eyebrow').innerText(),t.start==='sell'?'TRADE-IN ENQUIRIES':'PRODUCT ENQUIRIES');
      assert.equal(await empty.getByRole('button',{name:t.contact}).count(),1);
      assert.equal(await empty.getByRole('button',{name:'Reset filters'}).count(),Number(!!t.filter));
      await empty.getByRole('button',{name:t.contact}).click();
      await page.waitForURL('**/#/stores');
+    }
+    await page.goto('https://fixture.invalid/#/'+t.start);
+    const emptyHome=page.locator('[data-ra-testweb-empty-home]');
+    const populated=t.items.some(item=>item.channel===t.start);
+    if(!populated){
+     await emptyHome.waitFor();
+     const heading=t.start==='sell'?'Online trade-in prices are not listed yet':'No products are listed online yet';
+     assert.equal(await emptyHome.locator('h1').innerText(),heading);
+     assert.doesNotMatch(await page.locator('main').innerText(),/Reserve online|Get an online valuation|Get my price|Get my valuation|Online valuation|Get your valuation in store/);
+     if(t.quote){
+      await emptyHome.getByRole('link',{name:'Browse items for enquiry'}).click();
+      await page.waitForURL('**/#/sell/catalogue');
+      assert.match(await page.locator('main #catalogresults').innerText(),/Quote-only phone/);
+      assert.equal(await page.locator('.cataloghero .eyebrow').innerText(),'TRADE-IN ENQUIRIES');
+     }else{
+      const action=t.start==='sell'&&!t.closeBranch?'Find our store':'Contact our store';
+      await emptyHome.getByRole('button',{name:action}).click();
+      await page.waitForURL('**/#/stores');
+     }
+    }else{
+     await page.locator('.hero h1').waitFor();
+     assert.equal(await emptyHome.count(),0);
+     if(t.populatedSell) assert.match(await page.locator('main').innerText(),/Get an online valuation today/);
     }
     assert.deepEqual(posts,[]);
     assert.deepEqual(errors,[]);

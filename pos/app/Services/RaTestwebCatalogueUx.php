@@ -33,8 +33,37 @@ OLD;
 ${list.length?productGrid(list,S.section,'g4'):quoteCards()?'':`<div class="empty" data-ra-testweb-empty><h3>${sourceProducts().length?'No matching products':S.section==='sell'?'Online trade-in prices are not listed yet':'No products are listed online yet'}</h3><p>${sourceProducts().length?'Try a different search or reset filters.':S.section==='sell'&&storeList.some((b,i)=>acceptsTrade(i))?'Bring your device to the shop for an in-store valuation.':'Contact the shop to ask what is available.'}</p>${sourceProducts().length?btn('Reset filters','resetfilters','outline'):''}${navTabs.includes(S.section)&&storeList.length?btn(S.section==='sell'&&storeList.some((b,i)=>acceptsTrade(i))?'Find our store':'Contact our store','stores','outline'):''}</div>`}${quoteCards()}
 NEW;
 
+        $home = <<<'OLD'
+function home(){const s=S.section,heads=
+OLD;
+        $honestHome = <<<'NEW'
+function home(){const s=S.section;
+if(catalogueLoaded&&['buy','sell','accessories'].includes(s)&&navTabs.includes(s)&&!sourceProducts().length){
+ const quoteOnly=quoteItems.some(item=>item.channel===s),valuation=s==='sell',accepting=valuation&&storeList.some((b,i)=>acceptsTrade(i));
+ const heading=valuation?'Online trade-in prices are not listed yet':'No products are listed online yet';
+ const description=quoteOnly?'Browse the items available to enquire about.':accepting?'Bring your device to a participating store for an in-store valuation.':'Contact the shop to ask what is available.';
+ const action=quoteOnly?'<a class="btn dark" href="#/'+s+'/catalogue">Browse items for enquiry</a>':storeList.length?btn(accepting?'Find our store':'Contact our store','stores','dark'):'';
+ return '<section class="hero" data-ra-testweb-empty-home><div class="wrap"><div><div class="eyebrow">'+(valuation?'Trade-in enquiries':'Product enquiries')+'</div><h1>'+heading+'</h1><p>'+description+'</p>'+action+'</div><div class="heroart">'+heroArt(s)+'</div></div></section>'+giveawayBanner()+shopLocal();
+}
+const heads=
+NEW;
+        $catalogHeading = <<<'OLD'
+${S.section==='sell'?'Get an online valuation':'Explore the collection'}
+OLD;
+        $honestHeading = <<<'NEW'
+${catalogueLoaded&&['buy','sell','accessories'].includes(S.section)&&!sourceProducts().length?(S.section==='sell'?'Trade-in enquiries':'Product enquiries'):(S.section==='sell'?'Get an online valuation':'Explore the collection')}
+NEW;
+        $catalogIntro = <<<'OLD'
+${S.section==='repair'?'Choose your device to explore repair services.':S.section==='sell'?'Choose your device to find out what it could be worth.':'Premium technology. Better value.'}
+OLD;
+        $honestIntro = <<<'NEW'
+${catalogueLoaded&&['buy','sell','accessories'].includes(S.section)&&!sourceProducts().length?(S.section==='sell'?'Online trade-in prices are not listed yet.':'No products are listed online yet.'):(S.section==='repair'?'Choose your device to explore repair services.':S.section==='sell'?'Choose your device to find out what it could be worth.':'Premium technology. Better value.')}
+NEW;
+
         // Require each exact change once; custom/standalone layouts are unaffected.
-        if (substr_count($html, $recommendations) !== 1 || substr_count($html, $empty) !== 1) return $html;
-        return strtr($html, [$recommendations => $conservative, $empty => $help]);
+        foreach ([$recommendations,$empty,$home,$catalogHeading,$catalogIntro] as $marker) {
+            if (substr_count($html, $marker) !== 1) return $html;
+        }
+        return strtr($html, [$recommendations => $conservative, $empty => $help, $home => $honestHome, $catalogHeading => $honestHeading, $catalogIntro => $honestIntro]);
     }
 }
