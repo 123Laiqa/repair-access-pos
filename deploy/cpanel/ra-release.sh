@@ -1021,6 +1021,11 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+loginoff)
+  # Switches one POS login off or back on, from a private file. Only with the owner's yes for that login. Deletes nothing.
+  chmod 600 "$CTL/login-off.json"; "$PHP" "$ROOT/deploy/cpanel/login-off.php" "$H/repair-access" "$CTL/login-off.json"
+  ;;
+
 wrongnamecheck)
   # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
   "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
