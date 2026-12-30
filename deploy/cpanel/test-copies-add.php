@@ -44,6 +44,10 @@ foreach (App\Console\Commands\RaTestCopies::LABELS as $label) {
         $ok = !array_filter($rows, fn ($r) => (int) $r[0] !== $r[1]); $allOk = $allOk && $ok;
         echo "$label (shop $id): ".implode('; ', $did)."\n"; foreach ($rows as $w => [$old, $now]) echo "   $w: old $old, ours ".var_export($now, true).((int) $old === $now ? '' : '  DIFFERENT')."\n";
         echo '   Payments on account: '.json_encode(DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id')->where('s.ra_shop_id', $id)->groupBy('y.method')->selectRaw('y.method m, SUM(y.amount_pence) n')->pluck('n', 'm')).' old left to pay '.$p($a['Left to pay on sales'])."\n";
+        $in = DB::table('ra_serial_units as u')->join('ra_unit_details as t', 't.ra_serial_unit_id', '=', 'u.id')->where('u.ra_shop_id', $id)->where('u.status', 'in_stock');
+        $x1 = $d['Returns'][0]['IMEI']; echo '   Stock at purchase price only: '.(clone $in)->sum('t.purchase_pence').', extra costs on phones in stock: '.DB::table('ra_unit_costs')->where('ra_shop_id', $id)->whereNull('removed_at')->whereIn('ra_serial_unit_id', (clone $in)->pluck('u.id'))->sum('pence')
+            .', returned phone: purchase '.(clone $in)->where('u.serial', $x1)->value('t.purchase_pence').' extras '.DB::table('ra_unit_costs')->where('ra_shop_id', $id)->whereNull('removed_at')->whereIn('ra_serial_unit_id', (clone $in)->where('u.serial', $x1)->pluck('u.id'))->sum('pence')."\n";
+        foreach ($n('ra_phone_batches')->where('finished', 0)->get() as $b) echo "   open: $b->reference, $b->received_on, expected $b->expected_count, entered $b->unit_count\n";
         $new = (bool) preg_grep('/added/', $did);
         if ($keep && $ok && $new) { PhoneTrade::audit($id, $owner->id, 'test_copy.old_records_added', ['did' => count($did)]); DB::commit(); echo "   KEPT\n"; } else { DB::rollBack(); echo $new ? "   nothing kept\n" : "   nothing to do\n"; }
     } catch (Throwable $e) { DB::rollBack($level); $allOk = false; echo "$label: STOPPED, nothing kept: ".mb_substr(preg_replace('/\d{5,}/', '(number)', $e->getMessage()), 0, 200)."\n"; } finally { Carbon::setTestNow(); CarbonImmutable::setTestNow(); }
