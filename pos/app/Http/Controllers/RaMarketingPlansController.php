@@ -49,14 +49,7 @@ class RaMarketingPlansController extends Controller
         $plan = DB::table('ra_marketing_plans')->where('id', $d['plan_id'])->where('active', true)->first();
         abort_unless($plan, 404);
         if ($plan->price_pence === null) return back()->withErrors(['plan_id' => 'This plan has no price yet, so it can’t be chosen.']);
-        DB::transaction(function () use ($shop, $plan, $u) {
-            // Shops can combine services: a new choice only replaces a pending choice for the same service.
-            $sameService = DB::table('ra_marketing_plans')->get()->filter(fn ($p) => RaMarketingPlans::serviceOf($p) === RaMarketingPlans::serviceOf($plan))->pluck('id');
-            DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'requested')->whereIn('plan_id', $sameService)
-                ->update(['status' => 'cancelled', 'updated_at' => now()]);
-            DB::table('ra_marketing_plan_requests')->insert(['ra_shop_id' => $shop, 'plan_id' => $plan->id, 'requested_by' => $u->id, 'status' => 'requested',
-                'price_pence' => $plan->price_pence, 'created_at' => now(), 'updated_at' => now()]);
-        });
+        RaMarketingPlans::choose($shop, $plan, (int) $u->id);
         return back()->with('message', 'Thanks. Your choice of '.$plan->name.' is saved. Repair Access will contact you to set up payment, and nothing is charged until then.');
     }
 
