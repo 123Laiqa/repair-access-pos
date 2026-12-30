@@ -184,6 +184,8 @@ final class RaPluginCards
             self::audit($shop, (int) $by->id, 'resell.shop_toggle', ['service' => $item, 'enabled' => true]);
             return [$c['name'].' is on. You pay '.$c['price'].'.', null];
         }
+        if ($by->ra_role === 'owner' && RaBankTransfer::plansOpen($shop) && str_starts_with((string) DB::table('ra_marketing_plans')->where('id', (int) $item)->value('key'), 'agent-'))
+            return ['', route('ra.billing.bank.show', RaBankTransfer::plan($shop, (int) $item, (int) $by->id)->id)];
         RaMarketingPlans::choose($shop, DB::table('ra_marketing_plans')->where('id', (int) $item)->where('active', true)->first() ?? abort(404), (int) $by->id);
         return ['Your choice of '.$c['name'].' is saved. We’ll contact you to set up payment, and nothing is charged until then.', null];
     }

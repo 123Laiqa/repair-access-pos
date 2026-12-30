@@ -4,6 +4,7 @@ namespace App\Services\AgentChat;
 
 use App\Models\User;
 use App\Services\AgentPro\{AgentProSettings, EvaVoice};
+use App\Services\RaBankTransfer;
 use Illuminate\Support\Facades\{DB, Schema};
 
 /**
@@ -88,6 +89,7 @@ final class RaAgentTrial
     public static function upgrade(User $u, string $body): ?string
     {
         if (!self::of((int) $u->ra_shop_id) || !preg_match('/^(please |can (i|we) |(i|we)( would|d)? (want|like) to |how (do|can) (i|we) )*upgrade( please| now| (my|our) (plan|shop)| repair agent)*$/', trim(preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower(str_replace(["'", '’'], '', $body))) ?? ''))) return null;
+        if ($u->ra_role === 'owner' && RaBankTransfer::plansOpen((int) $u->ra_shop_id)) return 'Here are the plans and prices. Pick one and pay by bank transfer. It starts once we have your payment. If you need help, ask here and our team will answer.';
         return $u->ra_role === 'owner' ? 'Thank you. Our team can see this and will answer here with the plans and prices. Nothing changes until you choose one.' : 'Only the shop owner can upgrade. Please ask them to press Upgrade in their own chat.';
     }
 

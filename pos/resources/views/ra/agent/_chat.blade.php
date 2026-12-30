@@ -14,6 +14,7 @@
 <div class="rc-scroll"><div class="rc-home"><div class="rc-figs"></div><h2 class="rc-hello">Pick a job, or just say it</h2><div class="rc-starts"></div></div><ol class="rc-log" aria-live="polite" aria-label="Conversation"></ol><p class="rc-note rc-team">Our support team can read this chat too. <button type="button" class="rc-report" data-start="{{ \App\Services\AgentChat\RaAgentChat::REPORT }}">Report something Eva said</button></p></div>
 <div class="rc-foot">
 <p class="rc-note rc-trial" role="status" hidden><span></span> <button type="button" class="rc-up">Upgrade</button></p>
+@if($raMe->ra_role === 'owner' && \App\Services\RaBankTransfer::topupsOpen((int) $raMe->ra_shop_id))<p class="rc-note" style="margin:0 0 6px"><a style="color:var(--y)!important;font-weight:600;text-decoration:underline" href="{{ route('ra.billing.bank', [], false) }}#top-up">Top up Eva’s minutes</a></p>@endif
 <p class="rc-err" role="alert" hidden></p>
 <p class="rc-ptt rc-say" role="status"></p>
 <div class="rc-bar"><span class="rc-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="rc-who"><b class="rc-say" role="status"></b><small>Your voice goes to Google while you talk.</small></span><span class="rc-times"><b class="rc-left"></b><small>On a call for <span class="rc-time">0:00</span></small></span>

@@ -12,7 +12,7 @@
 @if($requests->isEmpty())<p class="muted">None yet.</p>@else
 <table class="table"><thead><tr><th>Shop</th><th>Plan</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody>
 @foreach($requests as $q)<tr><td>{{ $q->shop }}</td><td>{{ $q->plan }}</td><td>{{ $gbp($q->price_pence) }}</td><td>{{ ucfirst($q->status) }}</td>
-<td>@if($q->status === 'requested')<form method="POST" action="{{ route('ra.admin.marketing.plans.decide', $q->id) }}" style="display:inline">@csrf<input type="hidden" name="status" value="subscribed"><button class="btn primary small">Mark subscribed</button></form>@endif
+<td>@if($pay = $due->get($q->id))<a class="btn light small" href="{{ route('ra.admin.billing.bank', ['find' => $pay->reference]) }}">Waiting for bank transfer {{ $pay->reference }}</a> @elseif($q->status === 'requested')<form method="POST" action="{{ route('ra.admin.marketing.plans.decide', $q->id) }}" style="display:inline">@csrf<input type="hidden" name="status" value="subscribed"><button class="btn primary small">Mark subscribed</button></form>@endif
 <form method="POST" action="{{ route('ra.admin.marketing.plans.decide', $q->id) }}" style="display:inline">@csrf<input type="hidden" name="status" value="cancelled"><button class="btn light small">Cancel</button></form></td></tr>@endforeach
 </tbody></table>@endif</div>
 @foreach($plans->concat([null]) as $p)

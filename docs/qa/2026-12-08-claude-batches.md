@@ -2701,4 +2701,37 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - "Upgrade" under the chat asks our team in that same chat. Nothing is bought or changed by it.
 - Migration `2026_12_31_180000_add_typed_chat_trial`: three columns on `ra_agent_shops`. Up, down and up tried on SQLite only. Add it to `expected-pending-migrations.txt` and the switches to `SWITCH_ALLOW` at release.
 - Full suite in four parts, with main as of 30 Dec 21:30 UTC merged: 3,772 passed, 1 skipped, 0 failed. Looked at on phone and computer width.
+- Owner's answers, 30 Dec: the days start with the shop's first typed message or call; shops on a plan skip the trial; Google paid use is on (not checked from this branch). The trial is approved for ZZ Test Shop Claude only.
 - Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=` blank, or revert. The columns can stay.
+
+### 30 Dec 2026: typed chat trial for other shops, released OFF (PR 509, live 1301d7f)
+
+- Tests: full suite clean (1 skipped), 136 extra OK. Migration 2026_12_31_180000 up, down and up on MariaDB, then run live.
+- `RA_AGENT_TYPED_TRIAL_SHOPS` is not set, so no shop has the trial; the switch tool accepts only `0` and `24`. Turning it on needs the owner's yes.
+- Checked live: typed jobs still at shops 24 and 44 only; every shop's minutes with Eva unchanged.
+- Note: `RA_EVA_TEST_LIMITS` is on by default. While it is on, a shop with a paid plan gets the daily test minutes, not its plan's minutes.
+
+- Trial switched on for the test shop only (24), 30 Dec 21:48 UTC, on the owner's yes: `RA_AGENT_TYPED_TRIAL_SHOPS=24`, `RA_AGENT_TYPED_SHOPS=44`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=23`. Undo: `0`, `24,44`, `23,24`.
+- Rehearsed on the live system, all taken back (`typedtrialcheck`): 10 a day shared by two people, the used-up answers, one pot of 10 minutes for calls and push to talk, day 14 and day 15, no change at three other shops. Not tried: a real voice call, and running out inside a real sale.
+- Other shops wait: the POS still uses the Google key saved on 24 Dec, so paid use can't be confirmed.
+- Server tools added 30 Dec, each used once on the owner's yes: second owner login for a shop (`ownerloginadd`), one approved email from the support mailbox (`supportmailsend`), one shop's online payment paused and put back from a saved copy (`labspaypause`, `labspayback`; paused 22:14 to 22:16 UTC, now as before).
+## 31 Dec 2026: bank transfer for Eva top-ups and Repair Agent plans (branch `claude/beautiful-newton-md4bbb`, after 1301d7f with `claude/friendly-lovelace-9delul` merged)
+
+- Owner: "give them option to send the top up amount or the payment subscription amount into the bank transfer. And can you generate the reference number for me, please?"
+- **Off for every shop.** `RA_BANK_TRANSFER_SHOPS` (blank or `0`: nobody; `24`; `all`). `RA_BANK_TRANSFER_STAFF_USER_IDS` (blank): platform staff who are not Super Admins but may press Received. Someone from a shop never can.
+- Also hidden until the owner types our bank details, while **Keep it free** is on, on test copies and in the phone app. Top-ups also need Eva on in that shop and at least one top-up added. Super Admin's Bank payments page lists what is still missing.
+- **Shop owner:** Billing > Top-ups and plans by bank transfer, and Pay by bank transfer on the four Repair Agent plans. Shows amount, reference and bank details with copy buttons; "Waiting for your payment", then "Paid". "Upgrade" in the typed chat trial opens the plans instead of only asking our team.
+- **Super Admin > Bank payments:** shop, amount, reference, date, Received, Not received, who pressed what and when. A late payment can still be marked Received. Received can't be undone there.
+- **Bank details and top-ups** (Super Admins only): the details need the password again, are encrypted in the database, and are not in the code or the logs. No top-up price or minutes come with the code: **the owner sets them.**
+- **References:** EVA, shop number, payment number (`EVA00080001`), one for every payment, never reused, at most 18 letters and numbers. The database refuses a second one.
+- **Top-up minutes** are the owner's, for calls and push to talk together, used after the usual minutes, with no end date. A call that never tells us it ended counts in full (5 minutes, or 10 for push to talk), as the usual minutes do.
+- **Plans:** Received sets the plan and its tier (Plus is the tier called Premium), replaces an older Repair Agent plan and ends the typed chat trial. While a bank payment waits, "Mark subscribed" is refused. Cancelling the plan in Marketing plans takes the tier off again.
+- **Each month:** `ra:bank-renewals` (06:13 daily, only when the switch is on) makes the next payment 7 days before the month ends, at the price the shop chose. An unpaid month shows as Late. **The plan is not cut off by itself:** the owner has not said what should happen.
+- VAT is added only if it is on in Commissions & billing, as on our statements.
+- Card payment later: `RaBankTransfer::start()` is the one place that starts what was paid for. No card payment is built here.
+- Not covered: the monthly POS statements and the single marketing services. Still open from the trial: while `RA_EVA_TEST_LIMITS` is on, a paid plan gives the 10 test minutes a day, not the plan's minutes.
+- Migration `2026_12_31_190000_create_ra_bank_transfers`: five new tables, nothing existing changed. Up, down and up on SQLite and MariaDB 10.11. At release: add it to `expected-pending-migrations.txt` and the switch to `SWITCH_ALLOW`.
+- MariaDB, at the same moment: six top-ups got six references; six presses of Received added the minutes once.
+- Tests: `RaBankTransferTest` (10). Full suite: 3,783 tests, no failures, 1 skipped (the sales site built first with `website/posweb/build.py`). After that run only the colour of the Top up link in the chat changed; `RaBankTransferTest` and the `RaAgent` tests were run again (56 passed). `RaAgentTypedTest`'s ten-minute trial test sometimes fails by one second (359, not 360), also without this change. Looked at on phone and computer width with made-up details.
+- Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
+- Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.

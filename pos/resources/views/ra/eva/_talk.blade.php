@@ -12,6 +12,7 @@
 <p><button class="btn" id="eva-go" type="button">Start call</button></p>
 <p class="muted" id="eva-left"></p>
 <div class="eva-limits" id="eva-limits" aria-label="This shop's limits"></div>
+@if(\App\Services\RaBankTransfer::topupsOpen((int) auth()->user()->ra_shop_id))<p class="tiny"><a href="{{ route('ra.billing.bank') }}#top-up">Top up Eva’s minutes</a></p>@endif
 @else
 <p><b>Eva isn't connected yet.</b></p><p>In Super Admin, open Accounts and resell, then save your key under Google Gemini API.</p>
 @endif
