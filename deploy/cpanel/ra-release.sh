@@ -1221,6 +1221,10 @@ backupcompare)
 siteweblog)
   "$PHP" "$ROOT/deploy/cpanel/site-weblog.php" "$L" phonelabs.co.uk testweb.phonelabs.co.uk "2026-12-30 06:08:00" "2026-12-30 06:32:00" 2>&1 | tail -260
   ;;
+siterawlog)
+  # Read-only: the visit log behind the cPanel icon in WHM, only the booking lines of 30 Dec.
+  timeout 100 "$PHP" "$ROOT/deploy/cpanel/site-rawlog.php" "$L" phonelabs.co.uk testweb.phonelabs.co.uk /shop-request.php "2026-12-30 05:55:00" "2026-12-30 08:10:00" 2>&1 | tail -90
+  ;;
 paytrace)
   # Read-only: shop 3 online bookings of 30 Dec and the log around a failed payment.
   timeout 70 "$PHP" "$ROOT/deploy/cpanel/pay-trace.php" "$L" 3 "2026-12-29 20:00:00" "2026-12-30 20:50:00" 2>&1 | tail -120

@@ -1,0 +1,30 @@
+<?php
+// Read-only: a website's own visit log through WHM's cPanel icon (one short session, signed out at the end). Prints only the lines asked for, without addresses. Stops at the first refusal.
+// Usage: php site-rawlog.php /app <account domain> <website> <path> <from UTC> <to UTC>
+[, $dir, $domain, $site, $path, $from, $to] = $argv; require $dir.'/vendor/autoload.php'; $app = require $dir.'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use Illuminate\Support\Facades\Http;
+$cp = app(App\Services\RaHostingAutoSetup::class)->driver(); $f = $cp->findDomain($domain); if (count($f) !== 1) exit("STOP: account not found\n"); $u = $f[0]['user'];
+$clean = fn ($x) => mb_substr(preg_replace(['~https?://\S+~', '~cpsess\w+~', '~\b\d{1,3}(\.\d{1,3}){3}\b~', '~session=\S+~'], ['(link)', '(session)', '(address)', '(session)'], (string) $x), 0, 250);
+try { $d = (new ReflectionMethod($cp, 'whm'))->invoke($cp, 'create_user_session', ['api.version' => 1, 'user' => $u, 'service' => 'cpaneld']); } catch (Throwable $e) { exit('STOP: WHM refused the cPanel sign-in: '.$clean($e->getMessage())."\n"); }
+$url = $d['data']['url'] ?? $d['url'] ?? null; if (!$url) exit('STOP: WHM gave no cPanel link; answer has: '.implode(',', array_keys($d))."\n");
+echo "WHM opened the cPanel: yes\n";
+$jar = new GuzzleHttp\Cookie\CookieJar(); $web = fn () => Http::withOptions(['cookies' => $jar, 'allow_redirects' => ['max' => 5]])->withUserAgent('Mozilla/5.0')->connectTimeout(8)->timeout(40);
+$p = parse_url($url); $base = $p['scheme'].'://'.$p['host'].(isset($p['port']) ? ':'.$p['port'] : ''); $sess = preg_match('~/cpsess\w+~', $url, $m) ? $m[0] : '';
+try {
+    $r = $web()->get($url); echo 'signed in: '.$r->status()."\n"; if ($r->status() !== 200) throw new RuntimeException('cPanel did not let the session in');
+    $r = $web()->get("$base$sess/frontend/jupiter/raw/index.html"); echo 'Raw Access page: '.$r->status()."\n"; if ($r->status() !== 200) throw new RuntimeException('Raw Access page refused');
+    preg_match_all('~href="([^"]*getaccesslog[^"]*)"~i', $r->body(), $m); $links = array_values(array_unique(array_filter(array_map('html_entity_decode', $m[1]), fn ($l) => str_contains($l, $site)))); echo 'log links for the site: '.count($links)."\n";
+    foreach ($links as $l) {
+        $full = str_starts_with($l, 'http') ? $l : (str_starts_with($l, '/') ? $base.(str_contains($l, '/cpsess') ? '' : $sess).$l : "$base$sess/frontend/jupiter/raw/$l");
+        $r = $web()->get($full); $b = $r->body(); if (str_starts_with($b, "\x1f\x8b")) $b = (string) gzdecode($b);
+        $ls = explode("\n", $b); $n = 0; $first = $last = null; $out = []; $near = [];
+        foreach ($ls as $x) if (preg_match('~\[(\d\d)/(\w{3})/(\d{4}):(\d\d:\d\d:\d\d) ([+-]\d{4})\] "(\w+) ([^ ?"]*)[^"]*" (\d{3}) (\S+)(?: "[^"]*" "([^"]*)")?~', $x, $m)) {
+            $w = strtotime("$m[1] $m[2] $m[3] $m[4] $m[5]"); $first ??= $w; $last = $w; $n++;
+            if ($w < strtotime("$from UTC") || $w > strtotime("$to UTC") || $m[7] !== $path) continue;
+            $out[] = gmdate('H:i:s', $w)." $m[6] $m[7] status $m[8] size $m[9] ".(preg_match('/iPhone|Android|Windows|Macintosh|Linux/i', $m[10] ?? '', $k) ? $k[0] : '');
+        }
+        echo (str_contains($l, 'ssl') ? 'SSL' : 'plain').' log: '.$r->status().", $n visits".($first ? ', '.gmdate('d M H:i', $first).' to '.gmdate('d M H:i', $last).' UTC' : '')."; lines for $path in the window: ".count($out)."\n"; foreach (array_slice($out, 0, 60) as $o) echo "  $o\n";
+    }
+} catch (Throwable $e) { echo 'STOP: '.$clean($e->getMessage())."\n"; }
+finally { try { echo 'signed out: '.$web()->get("$base$sess/logout/")->status()."\n"; } catch (Throwable) { echo "sign-out not answered\n"; } }
+echo "RAWLOG=done\n";
