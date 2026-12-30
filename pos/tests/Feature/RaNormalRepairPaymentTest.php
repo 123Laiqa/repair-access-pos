@@ -25,6 +25,7 @@ class RaNormalRepairPaymentTest extends TestCase
     private array $created=[];
     private bool $rejectExplicit=false;
     private string $account='acct_merchant3';
+    private array $walletDomains=[];
     private string $failure='';
     private ?\Stripe\Checkout\Session $retrieved=null;
     private const HOST='testweb.phonelabs.co.uk';
@@ -103,6 +104,9 @@ class RaNormalRepairPaymentTest extends TestCase
         $accounts=\Mockery::mock();
         $accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>(object)['id'=>$this->account]);
         $client->accounts=$accounts;
+        $domains=\Mockery::mock();
+        $domains->shouldReceive('all')->andReturnUsing(fn()=>(object)['data'=>$this->walletDomains]);
+        $client->paymentMethodDomains=$domains;
         $this->partialMock(\App\Services\RaStripePaymentService::class,fn($m)=>$m->shouldReceive('clientForShop')->andReturn($client));
         $this->bind('pilot');
     }
@@ -574,5 +578,36 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertStringContainsString('-live-3-',$opts['idempotency_key']);
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
         Mail::assertNothingSent();
+    }
+
+    public function test_live_wallet_retry_rechecks_domain_and_workflow_before_verified_return(): void
+    {
+        $input=$this->liveFixture();
+        foreach (['apple_pay','google_pay'] as $method) {
+            DB::table('ra_payment_method_settings')->updateOrInsert(['ra_shop_id'=>3,'mode'=>'live','method'=>$method],['enabled'=>true]);
+            DB::table('ra_workflow_payment_methods')->updateOrInsert(['ra_shop_id'=>3,'workflow'=>'repair','method'=>$method],['allowed'=>true]);
+        }
+        $this->walletDomains=[(object)['domain_name'=>self::HOST,'enabled'=>true,'livemode'=>true,
+            'apple_pay'=>(object)['status'=>'active'],'google_pay'=>(object)['status'=>'active']]];
+        $first=$this->signedPost($input)->assertOk()->assertJsonPath('payElements.wallets.applePay',true)
+            ->assertJsonPath('payElements.wallets.googlePay',true);
+        $ref=$first->json('ref');
+        $this->withCredentials()->withCookie('__Host-repair_access_storefront',session()->getId());
+        DB::table('ra_workflow_payment_methods')->where(['ra_shop_id'=>3,'workflow'=>'repair','method'=>'apple_pay'])->update(['allowed'=>false]);
+        $this->walletDomains[0]->google_pay->status='inactive';
+        $this->signedPost($input)->assertOk()->assertJsonPath('payElements.sessionId','cs_live_fixture')
+            ->assertJsonPath('payElements.wallets.applePay',false)->assertJsonPath('payElements.wallets.googlePay',false);
+        $this->assertCount(1,$this->created);
+        $uri='/shop-paid.php?ref='.$ref.'&session_id=cs_live_fixture';
+        $return=function() use ($uri) {
+            StorefrontTenant::reset();$this->flushHeaders();
+            return $this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri);
+        };
+        $return()->assertOk()->assertDontSee('Payment received');
+        Mail::assertNothingSent();
+        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
+        $return()->assertOk()->assertSee('Payment received');
+        $this->assertSame(900,$this->service()::snapshot($this->saved($ref))['paid_pence']);
+        $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
     }
 }
