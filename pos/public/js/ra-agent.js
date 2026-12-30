@@ -11,7 +11,7 @@ const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/s
 const el = (tag, inside, set) => { const [t, ...c] = tag.split('.'), e = document.createElement(t); if (c.length) e.className = c.join(' '); if (t === 'button') e.type = 'button'; inside != null && e.append(...(Array.isArray(inside) ? inside.filter(x => x != null) : [inside])); return Object.assign(e, set || {}); };
 const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
 let chat = null, last = 0, left = B.left, use = B.use, pick = null, photo = null, busy = false, resend = null, spoken = null, seen = new Map();
-let work = null;
+let work = null, turn = null, halt = false, who = 'Eva', card_ = false; // a typed job: its number, whether Stop was pressed, who is at work, and whether a card waits for a tap
 const photos = new Map(); // message id => the picture chosen for its banner; it stays in this browser
 
 async function api(path, body, method) {
@@ -83,6 +83,17 @@ const CARDS = {
     return slip(wait ? 'yes' : done ? 'done' : 'plain', [el('div.rc-get', [el('span.rc-sw' + (done === c.on ? '.on' : ''), el('i')), el('span', [el('b', done ? c.name + (c.on ? ': on' : ': off') : c.title), ...(done ? [] : c.lines.map(x => el('small', x)))])])],
       wait ? 'Needs your yes' : done ? 'Done' : {declined: 'Left as it was', undone: 'Undone', expired: 'This card has expired'}[c.status] || 'Closed', c.status === 'expired' ? 'Ask me again.' : null, acts);
   },
+  // Models, prices and stock read back before anything is saved
+  job(d, m) {
+    const wait = d.status === 'waiting', stock = d.rows.some(r => r.stock !== null);
+    const act = (text, cls, what) => { const b = el('button.' + cls, text, {onclick: e => e.isTrusted && tap(b, async () => { const j = await api('/jobs/' + d.id, {answer: what, chat, after: last}); Object.assign(d, j.card); put(m); took(j); bottom(); if (j.carry && what === 'yes') tapped('The person tapped Yes on the price card. It is all saved. Now carry on with the booking: call book_repair.'); })}); return b; };
+    const rows = d.rows.map(r => el('div.rc-job', [el('b', r.model), r.new ? el('em', 'New') : null, el('span', r.repair || ''), el('b.rc-jp', r.price ? [r.price, r.was && r.was !== r.price ? el('small', 'was ' + r.was) : null] : ''),
+      r.stock !== null ? el('small', 'Stock: ' + r.stock + (r.had ? ' (was ' + r.had + ')' : '') + (r.part_new ? '. New part “' + r.part + '”, ' + r.sells + ' if sold on its own' : '')) : null]));
+    if (stock) rows.push(el('p.rc-tiny', 'Stock goes into ' + d.branch + '.'));
+    const done = d.status === 'done', half = d.saved && stock && wait;
+    return slip(wait ? 'yes' : done ? 'done' : 'plain', rows, wait ? (half && d.rows.some(r => r.price) ? 'Prices saved' : 'Needs your yes') : done ? 'Saved' : d.saved ? 'Prices saved' : {declined: 'Nothing was saved', expired: 'This card has expired'}[d.status] || 'Closed',
+      wait ? (half ? 'Tap Yes to put the stock in as well.' : stock ? (d.rows.some(r => r.price) ? 'Tap Yes to save the prices and the stock.' : 'Tap Yes to save the stock.') : 'Tap Yes, or type yes.') : d.status === 'expired' ? 'Ask me again.' : d.saved && !done ? 'The stock was left as it was.' : null, wait ? [act(half ? 'Yes, add stock' : 'Yes, save it', 'rc-main', 'yes'), act('No', 'rc-soft', 'no')] : null);
+  },
   usage() {
     const out = el('div.rc-use'), pick = ['today', 'month'].map(k => el('button', k === 'today' ? 'Today' : 'This month', {onclick: () => draw(k)}));
     const draw = k => {
@@ -134,7 +145,7 @@ function took(j) {
   if (j.chat && j.chat !== chat) open(j.chat);
   const at = photo; let fresh = 0;
   j.messages.forEach(m => { if (m.data && m.data.type === 'banner' && at && !seen.has(m.id)) { photos.set(m.id, at); photo = null; } fresh += put(m); });
-  if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
+  if ('trial' in j) trial(j.trial); if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
 }
 const state = () => { const none = !log.children.length; root.classList.toggle('rc-empty', none); document.body.classList.toggle('rc-quiet', none); };
 let titles = B.chats; const name = () => { const h = document.querySelector('.ap-top h1'), c = titles.find(x => x.id === chat); if (h) h.textContent = c ? c.title : (work && work.name()) || 'New chat'; };
@@ -152,6 +163,12 @@ function web(list) {
   const nav = document.querySelector('.rc-web'); if (!nav || !list) return; document.getElementById('ap-web').hidden = !list.length;
   nav.replaceChildren(...list.map(c => el('button', [el('time', c.at ? day(c.at) : ''), el('span', c.title), c.eva || c.new ? el('i', c.eva ? 'Eva' : 'New') : null], {onclick() { beside(c.url); }})));
 }
+/* The limited trial: what is left today, when it ends, and the way to upgrade. */
+function trial(t) {
+  const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
+  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
+}
+trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
   text = (text || '').trim(); if (busy || (!text && !file && !photo)) return;
   if (photo && !text) text = 'Make a banner';
@@ -162,10 +179,59 @@ async function send(text, file, branch) {
   try {
     let j;
     if (file) { const f = new FormData(); f.append('file', file, file.name); f.append('token', token); text && f.append('body', text); chat && f.append('chat', chat); f.append('after', last); branch && f.append('branch_id', branch); j = await api('/file', f); resend = file; }
-    else j = await api('/messages', {body: text, token, chat, after: last});
-    mine.remove(); wait.remove(); box.value = ''; attach(null); took(j); photo = null; if (j.go) setTimeout(() => leave(j.go), 700);
-  } catch (e) { mine.remove(); wait.remove(); state(); fail(e.say || 'Something went wrong. Try again.'); if (!box.value && !file) box.value = text; }
-  busy = false; size();
+    else {
+      if (B.typed && eva && eva.busy() && !root.classList.contains('rc-oncall')) eva.stop(); // push to talk stays connected for a while: typing takes over
+      j = await api('/messages', {body: text, token, chat, after: last, ...(B.typed ? {page: work ? work.address() : null, waiting: card_, call: !!(eva && eva.busy())} : {})});
+    }
+    mine.sent = true; mine.remove(); wait.remove(); box.value = ''; attach(null); took(j); photo = null; await carry(j); if (j.go) B.typed && full && isPage(j.go) && !/(classic|normal|old) view/i.test(text) ? beside(j.go) : setTimeout(() => leave(j.go), 700);
+  } catch (e) { mine.remove(); wait.remove(); state(); fail(e.say || 'Something went wrong. Try again.'); if (!box.value && !file && !mine.sent) box.value = text; }
+  busy = false; size(); if ($('.rc-job')) refresh(); // an older card shows what became of it
+}
+if (B.typed) document.body.classList.add('rc-typed');
+/* A typed job: the page beside the chat does each step, and the POS is told what it showed. */
+async function carry(j) {
+  // Loading Book Repair again would drop the customer already picked. And a customer typed straight into the boxes would be
+  // refused when the shop has them already, so a name goes through the customer search first.
+  const run_ = async (h, c) => {
+    // A card waits and something new was typed, such as "they gave a tenner". The old card is put away unsaved, the box is
+    // filled, and the same button brings a new card that shows it. The tap is still theirs.
+    const was = h.waits && h.waits();
+    if (was && /^(fill|press|open_page|show_address|booking_customer)$/.test(c.n)) {
+      if (c.n === 'open_page') { const l = await h.run('look'); if (l.page && l.page === c.a.page) return {waiting: 'Nothing is saved yet. The job is still open on the page, just as it was, and its card waits. Ask them to tap Yes.', ...l}; }
+      await h.run('go_ahead', {yes: false}); const r = await step_(h, c);
+      if (c.n !== 'fill' || r.error || r.choose || (r.not_found || []).length) return r;
+      const again = await h.run('press', {button: was}); return again.waiting ? {set: r.set, ...again} : {...r, note: `The card was put away and nothing is saved. Press "${was}" again when the page is right.`};
+    }
+    return step_(h, c);
+  };
+  const step_ = async (h, c) => {
+    const p = c.a && c.a.fields, who_ = f => /^(full |customer )?name\b/i.test(f.field) ? 'name' : /^(customer )?(tele)?phone\b/i.test(f.field) ? 'phone' : '';
+    if ((c.n === 'open_page' && c.a.page === 'Book Repair') || c.n === 'show_address' || (c.n === 'fill' && Array.isArray(p) && p.some(f => who_(f) === 'name'))) {
+      const l = await h.run('look'), at = u => new URL(u, location.origin), here = at(h.address() || '/'), on = here.pathname === '/pos/repairs/fast/new' && l.on_the_booking;
+      if (on && (c.n === 'open_page' || (c.n === 'show_address' && at(c.a.url).pathname === here.pathname && at(c.a.url).searchParams.get('add') === here.searchParams.get('add')))) return {note: 'It is open already with all this on it. Carry on from here.', ...l};
+      if (on && c.n === 'fill') {
+        const w = {}; p.forEach(f => { if (who_(f)) w[who_(f)] = f.value; }); const r = await h.run('booking_customer', w), rest = p.filter(f => !who_(f));
+        return r.error || r.choose || !rest.length ? r : {customer: r.customer, ...await h.run('fill', {...c.a, fields: rest})};
+      }
+    }
+    // The till opened again would lose the basket.
+    if (c.n === 'open_page' && c.a.page === 'Checkout') { const l = await h.run('look'); if (l && l.in_the_basket) return {note: 'The till is open already with this in the basket. Carry on from here and do not add it again.', ...l}; }
+    return h.run(c.n, c.a);
+  };
+  if (!j.do) { turn = null; return; } halt = false; turn = j.do.turn; if (!j.do.calls.length) return;
+  who = 'Repair Agent'; const wait = line('agent', el('p', '…')); wait.classList.add('rc-wait');
+  try {
+    while (j.do && j.do.calls.length) {
+      if (!work) work = panel(); work.hands = work.hands || work.attach(j.do.set, j.do.pages); const h = work.hands, results = []; h.start(tapped); log.append(wait); bottom();
+      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await run_(h, c));
+      j = await api('/messages/step', {turn, results, after: last, stop: halt}); if (!j.do || !j.do.calls.length) rest(); wait.remove(); took(j); turn = j.do ? j.do.turn : null;
+    }
+  } finally { wait.remove(); rest(); who = 'Eva'; }
+}
+/* A card was tapped. What happened goes back, so the job can carry on. */
+async function tapped(text) {
+  for (let i = 0; busy && i < 200; i++) await new Promise(r => setTimeout(r, 150)); if (!turn || busy) return;
+  busy = true; size(); try { const j = await api('/messages/step', {turn, told: text, after: last}); took(j); turn = null; await carry(j); } catch (e) { if (e.status !== 409) fail(e.say); } busy = false; size();
 }
 /* A file waiting in the message box */
 async function attach(f) {
@@ -204,15 +270,15 @@ function panel(first) {
   const go = el('button.rc-soft', 'Carry on here', {onclick() { const a = work.address(); if (a) location.href = a; }, hidden: full}), hide = el('button.rc-soft', 'Hide chat', {onclick() { const on = document.body.classList.toggle('rc-alone'); hide.textContent = on ? 'Show chat' : 'Hide chat'; }, hidden: !full}), back = el('button.rc-soft', 'Show page', {onclick: () => fold(false), hidden: true}), close = el('button.rc-soft', 'Close', {onclick() { show(false); }});
   const box = el('section.rc-work', [el('header', [title, back, hide, go, close]), note, frame, ask], {hidden: true}); box.setAttribute('aria-label', 'POS page'); if (first) frame.src = first; box.hidden = !first; full ? root.before(box) : document.body.append(box); document.body.classList.toggle('rc-working', !!first);
   const fold = on => { if (!full) return; on && document.body.classList.contains('rc-alone') && hide.click(); document.body.classList.toggle('rc-fold', on); back.hidden = !on; hide.hidden = on; };
-  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (on) fold(false); else { document.body.classList.remove('rc-fold', 'rc-alone'); eva && eva.stop(); work = null; box.remove(); shown(''); name(); } };
+  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (on) fold(false); else { document.body.classList.remove('rc-fold', 'rc-alone'); eva && eva.stop(); halt = true; card_ = false; work = null; box.remove(); shown(''); name(); } };
   const says = t => { note.textContent = t; note.hidden = !t; };
   const real = (b, run) => { const at = performance.now(); b.onclick = e => { if (e.isTrusted && performance.now() - at > 400) run(); }; return b; };
   const card = h => {
-    ask.hidden = !h; if (!h) return ask.replaceChildren(); says('');
+    card_ = !!h; ask.hidden = !h; if (!h) return ask.replaceChildren(); says(''); const by = who;
     ask.setAttribute('role', 'alertdialog'); ask.setAttribute('aria-label', h.what); ask.classList.toggle('gone', h.gone);
-    fold(false); root.querySelectorAll('.rc-say').forEach(x => x.textContent = 'Eva is waiting for your tap');
+    fold(false); root.querySelectorAll('.rc-say').forEach(x => x.textContent = by + ' is waiting for your tap');
     ask.replaceChildren(el('div.rc-slip.' + (h.gone ? 'no' : 'yes'), [el('div.rc-card', [el('small', h.page), el('b.rc-h', h.what + '?'), h.facts.length ? el('dl', h.facts.flatMap(([k, v]) => [el('dt', k), el('dd', v, {dir: 'auto'})])) : null]),
-      el('div.rc-tear', [el('div', [el('b.rc-h', 'Eva needs your yes'), h.ask ? el('p', h.ask) : h.gone ? el('p', 'Check this one. It may not be possible to undo it.') : null]), el('div.rc-acts', [real(el('button.rc-main', 'Yes'), () => h.yes()), real(el('button.rc-soft', 'No'), () => h.no())])])]));
+      el('div.rc-tear', [el('div', [el('b.rc-h', by + ' needs your yes'), h.ask ? el('p', h.ask) : h.gone ? el('p', 'Check this one. It may not be possible to undo it.') : null]), el('div.rc-acts', [real(el('button.rc-main', 'Yes'), () => h.yes()), real(el('button.rc-soft', 'No'), () => h.no())])])]));
   };
   const address = () => { try { const l = frame.contentWindow.location; return l.origin === location.origin ? l.pathname + l.search : null; } catch (e) { return null; } }; let was = first;
   frame.addEventListener('load', () => {
@@ -230,11 +296,11 @@ function panel(first) {
 }
 /* What Eva is doing, step by step, as it really happens */
 function step(t) {
-  if (!doing) { const list = el('ul'), li = line('eva', el('div.rc-doing', [el('b.rc-h', 'Eva is doing this'), list, el('button.rc-soft', 'Stop', {onclick: () => eva.stop()})])); log.append(li); state(); doing = {li, list}; }
+  if (!doing) { const list = el('ul'), li = line(who === 'Eva' ? 'eva' : 'agent', el('div.rc-doing', [el('b.rc-h', who + ' is doing this'), list, el('button.rc-soft', 'Stop', {onclick: () => { halt = true; eva && eva.stop(); }})])); log.append(li); state(); doing = {li, list}; }
   if (doing.list.lastChild && doing.list.lastChild.textContent === t) return;
   while (doing.list.children.length > 4) doing.list.firstChild.remove(); doing.list.append(el('li', [el('i', [icon('tick')]), t])); bottom();
 }
-function rest() { if (!doing) return; doing.li.classList.add('rc-over'); doing.li.querySelector('.rc-h').textContent = 'What Eva did'; doing.li.querySelector('button').remove(); doing = null; }
+function rest() { if (!doing) return; doing.li.classList.add('rc-over'); doing.li.querySelector('.rc-h').textContent = 'What ' + who + ' did'; doing.li.querySelector('button').remove(); doing = null; }
 /* In AI view every POS page opens beside the chat. Only the Classic view button leaves it. */
 const isPage = a => /^\/(pos|account|support)(\/|\?|$)/.test(a) && !/^\/pos\/agent(\/|\?|$)/.test(a);
 function shown(a) {
@@ -274,7 +340,7 @@ const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null; rest();
     fail(kind === 'used' ? used(mode) : kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
-    api('/state').then(j => { left = j.left; use = j.use; buttons(); }).catch(() => {});
+    api('/state').then(j => { left = j.left; use = j.use; buttons(); trial(j.trial); }).catch(() => {});
   },
 }});
 function talk(mode) {

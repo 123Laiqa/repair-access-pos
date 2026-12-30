@@ -5,4 +5,4 @@
 @elseif($state==='expired')<h1>Payment expired</h1><p>No repair has been arranged. The payment session expired without payment. Start a new request or choose another repair method.</p>
 @else<h1>Payment not confirmed</h1><p>Reference {{ $ref }}. Please wait for payment verification or contact the shop before paying again. A repair is not confirmed.</p><p><a href="{{ url()->full() }}">Refresh payment status</a></p>@endif
 <p><a href="/">Return to the shop</a></p>
-</main></body></html>
+</main>@include('ra.live_chat._tag')</body></html>

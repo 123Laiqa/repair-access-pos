@@ -88,5 +88,6 @@ ul.links{columns:2;padding-left:18px}@media(max-width:600px){ul.links{columns:1}
 <footer>
 <p>{{ $site['name'] }}@foreach($site['branches'] as $b) · <a href="/branches/{{ \App\Services\RaSeo::slug($b['name']) }}">{{ $b['name'] }}</a>@endforeach · <a href="/repairs">Repairs</a></p>
 </footer>
+@include('ra.live_chat._tag')
 </body>
 </html>

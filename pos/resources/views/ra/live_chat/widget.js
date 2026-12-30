@@ -37,7 +37,9 @@
     '.rac-link{border:0;background:none;color:#1d4ed8;text-decoration:underline;font:13px system-ui,sans-serif;cursor:pointer;padding:0}.rac-err{color:#b91c1c;font-size:13px;min-height:1em}' +
     '@media (max-width:760px){.rac-btn{right:14px;bottom:88px}.rac-name{display:none}.rac-tip{right:82px;bottom:94px}}' + // clear of the website's own bottom menu
     '@media (max-width:520px){.rac-panel{right:0;bottom:0;width:100vw;max-width:100vw;height:100%;max-height:100%;border-radius:0}}' +
-    '@media (prefers-reduced-motion:no-preference){.rac-panel{transition:opacity .15s}}';
+    '@media (prefers-reduced-motion:no-preference){.rac-panel{transition:opacity .15s}}' +
+    // A design that writes its buttons and headings in capitals must not change the chat's words.
+    '.rac-panel,.rac-panel *,.rac-tip,.rac-tip *,.rac-name{text-transform:none!important;letter-spacing:normal!important}';
 
   function boot(status) {
     var style = el('style', {}, css); document.head.appendChild(style);
@@ -69,6 +71,46 @@
     var err = el('p', {'class': 'rac-err', role: 'alert'});
     panel.appendChild(head); panel.appendChild(note); panel.appendChild(log); panel.appendChild(form);
     document.body.appendChild(nameTag); document.body.appendChild(tip); document.body.appendChild(btn); document.body.appendChild(panel);
+
+    // Keep the chat button clear of each design's own controls: it sits above any bar fixed to the bottom of the
+    // screen (menu, "Add to basket", a short notice) and steps aside while a menu, basket drawer or pop-up is open.
+    var parts = [btn, nameTag, tip, panel], settling = 0;
+    function pinned(node) {
+      for (; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+        var p = getComputedStyle(node).position;
+        if (p === 'fixed' || p === 'sticky') return node;
+      }
+      return null;
+    }
+    function under(box) {
+      var xs = [box.left + 2, (box.left + box.right) / 2, box.right - 2], ys = [box.top + 2, (box.top + box.bottom) / 2, box.bottom - 2];
+      for (var i = 0; i < xs.length; i++) for (var j = 0; j < ys.length; j++) {
+        var all = document.elementsFromPoint(xs[i], ys[j]);
+        for (var k = 0; k < all.length; k++) {
+          if (parts.some(function (own) { return own.contains(all[k]); })) continue;
+          var hit = pinned(all[k]); if (hit) return hit;
+          break;
+        }
+      }
+      return null;
+    }
+    function settle() {
+      settling = 0;
+      if (open || !document.elementsFromPoint) return;
+      btn.style.bottom = nameTag.style.bottom = tip.style.bottom = '';
+      var away = false, lift = 0;
+      for (var n = 0; n < 4; n++) {
+        var bar = under(btn.getBoundingClientRect()); if (!bar) break;
+        var r = bar.getBoundingClientRect(), h = window.innerHeight;
+        if (r.height > h * 0.5 || r.bottom < h - 160 || n === 3) { away = true; break; }
+        lift = Math.round(h - r.top + 10); btn.style.bottom = lift + 'px';
+      }
+      if (lift) { nameTag.style.bottom = (lift + 62) + 'px'; tip.style.bottom = (lift + 6) + 'px'; }
+      btn.style.visibility = nameTag.style.visibility = tip.style.visibility = away ? 'hidden' : '';
+    }
+    function later() { if (!settling) settling = setTimeout(settle, 120); }
+    ['scroll', 'resize', 'click', 'hashchange', 'transitionend'].forEach(function (name) { window.addEventListener(name, later, true); });
+    setInterval(function () { if (!document.hidden) settle(); }, 1000);
 
     function field(id, label, tag, attrs) { var w = el('div'); w.appendChild(el('label', {'for': id}, label)); var f = el(tag, attrs); f.id = id; w.appendChild(f); form.appendChild(w); return f; }
     var nameF, emailF, msgF;
@@ -136,12 +178,12 @@
     function setOpen(v) {
       open = v; panel.hidden = !v; btn.setAttribute('aria-expanded', v ? 'true' : 'false'); nameTag.hidden = v; if (v) { clearTimeout(tipTimer); tip.hidden = true; }
       if (v) { poll(); (msgF && !state ? nameF : msgF).focus(); } else btn.focus();
-      schedule();
+      schedule(); later();
     }
     btn.addEventListener('click', function () { setOpen(!open); });
     close.addEventListener('click', function () { setOpen(false); });
     panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
-    buildForm(); if (state) poll(); schedule(); tipTimer = setTimeout(showTip, 2500);
+    buildForm(); if (state) poll(); schedule(); settle(); tipTimer = setTimeout(showTip, 2500);
   }
 
   fetch(BASE + '/status', {headers: {Accept: 'application/json'}, credentials: 'same-origin'})

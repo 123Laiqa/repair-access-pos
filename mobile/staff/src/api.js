@@ -9,6 +9,8 @@ const store = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 export const defaultServer = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.serverUrl) || '';
+// This version has Eva and the microphone on Android, and says so; the server shows her to no version that doesn't (RA_MOBILE_ANDROID_EVA_SHOPS).
+const WITH_EVA = Platform.OS === 'android' ? { 'X-RA-App': 'eva' } : {};
 let server = null, token = null;
 
 export async function restore() {
@@ -30,7 +32,7 @@ const first = errors => errors && Object.values(errors)[0] && Object.values(erro
 
 async function call(method, path, body) {
   if (!server) throw new ApiError(0, { message: 'Set the POS address first.' });
-  const headers = { Accept: 'application/json' };
+  const headers = { Accept: 'application/json', ...WITH_EVA };
   const form = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body && !form) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
@@ -47,11 +49,10 @@ async function call(method, path, body) {
 export async function login(email, password, deviceName) {
   return call('POST', '/auth/login', { email, password, device_name: deviceName, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
 }
-export async function verify(challenge, code) {
-  const r = await call('POST', '/auth/mfa', { challenge_token: challenge, code });
-  token = r.token; await store.set('token', token); await store.del('view');
-  return r;
-}
+const signedIn = async r => { token = r.token; await store.set('token', token); await store.del('view'); return r; };
+export const verify = async (challenge, code) => signedIn(await call('POST', '/auth/mfa', { challenge_token: challenge, code }));
+// A shop admin with no authenticator yet: uses one of their three skips (RA_MFA_SKIPS_ENABLED on the server).
+export const skipSetup = async challenge => signedIn(await call('POST', '/auth/skip', { challenge_token: challenge }));
 export async function logout() { try { await call('POST', '/auth/logout'); } finally { token = null; await store.del('token'); } }
 export const context = () => call('GET', '/context');
 export const chooseBranch = id => call('POST', '/context/branch', { branch_id: id });

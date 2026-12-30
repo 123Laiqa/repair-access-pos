@@ -80,7 +80,7 @@ final class RaLocalPostcodeLookup
         $profile=self::testwebProfile($raw);
         // Additional explicitly enrolled signed previews may use the same validated dataset
         // once the complete original batch is enabled. This never enrolls their main sites.
-        if ($raw===self::TESTWEB_BATCH && in_array($shopId,[44,45],true)) return RaQuickModels::eligible($shopId);
+        if ($raw===self::TESTWEB_BATCH && (in_array($shopId,[44,45],true) || in_array($shopId,array_column(RaQuickModels::extraSites(),0),true))) return RaQuickModels::eligible($shopId);
         return $profile!==null && in_array($shopId,$profile,true) && self::approvedTestweb($shopId);
     }
 

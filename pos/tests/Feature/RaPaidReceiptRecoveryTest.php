@@ -93,6 +93,30 @@ final class RaPaidReceiptRecoveryTest extends TestCase
         $this->assertCount(3,$this->recipients());
     }
 
+    public function test_later_shops_recover_a_fresh_payment_once_but_never_an_old_backlog(): void
+    {
+        RaShop::query()->forceCreate(['id'=>31,'name'=>'Later shop','slug'=>'later-shop','contact_email'=>'later@example.test','status'=>'approved']);
+        RaBranch::query()->forceCreate(['id'=>35,'ra_shop_id'=>31,'name'=>'Later branch','is_active'=>true]);
+        DB::table('ra_booking_recipients')->insert(['ra_shop_id'=>31,'ra_branch_id'=>35,'email'=>'later-admin@example.test',
+            'active'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        $make=function (\Illuminate\Support\Carbon $paidAt): object {
+            $r=$this->row(['host'=>'testweb.fonehutoldham.com','payment_types'=>['card'],'signed_branch'=>35,'paid_at'=>$paidAt->toIso8601String()]);
+            foreach (['ra_storefront_requests','ra_public_repair_requests'] as $table)
+                DB::table($table)->where('reference',$r->reference)->update(['ra_shop_id'=>31,'ra_branch_id'=>35]);
+            DB::table('ra_audit_logs')->where('details->reference',$r->reference)->update(['ra_shop_id'=>31]);
+            return StorefrontRequests::table()->find($r->id);
+        };
+        $old=$make(now()->subHours(25)); $fresh=$make(now()->subHour());
+        $this->assertFalse(RaPaidReceiptRecovery::eligible($old));
+        $this->assertTrue(RaPaidReceiptRecovery::eligible($fresh));
+        $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        $this->assertSame(['fixture@example.test','later-admin@example.test'],$this->recipients());
+        $this->assertSame('pending',$this->state($old));
+        $this->travel(21)->minutes();
+        $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        $this->assertCount(2,$this->recipients());
+    }
+
     public function test_retry_pretransport_claim_and_failed_admin_preserves_sent_and_does_not_retry_ambiguous_sending(): void
     {
         $r=$this->row([],['email_state'=>'claimed','receipt_attempts'=>1,'receipt_claimed_at'=>now()->subHour()]);

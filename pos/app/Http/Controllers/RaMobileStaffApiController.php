@@ -44,6 +44,15 @@ class RaMobileStaffApiController extends Controller
         return $this->json($body, $status);
     }
 
+    /** Skip the authenticator setup at this sign-in, while the admin has skips left. */
+    public function skip(Request $r)
+    {
+        abort_unless($this->mobile->enabled() && \App\Services\RaMfaSkips::enabled(), 404);
+        $d = $r->validate(['challenge_token' => ['required', 'string', 'regex:/^ramfa_[A-Za-z0-9]{48}$/D']]);
+        [$status, $body] = $this->mobile->skip($d['challenge_token']);
+        return $this->json($body, $status);
+    }
+
     public function context(Request $r)
     {
         [$u, $s, $error] = $this->auth($r);
@@ -65,7 +74,7 @@ class RaMobileStaffApiController extends Controller
         [$u, $s, $error] = $this->auth($r);
         if ($error) return $error;
         return $this->json(['current_session_id' => (int) $s->id, 'sessions' => $this->mobile->list($u, false)->map(fn ($x) => [
-            'id' => (int) $x->id, 'device' => $x->device_name, 'platform' => $x->platform, 'last_used_at' => $x->last_used_at])->values()]);
+            'id' => (int) $x->id, 'device' => $x->device_name, 'platform' => RaMobileStaff::kind($x), 'last_used_at' => $x->last_used_at])->values()]);
     }
 
     public function revoke(Request $r, int $id)
@@ -225,7 +234,7 @@ class RaMobileStaffApiController extends Controller
         if (!\App\Services\RaMobilePush::enabled()) return $this->json(['error' => 'push_off'], 404);
         $d = $r->validate(['token' => 'required|string|max:200', 'remove' => 'sometimes|boolean']);
         if (!empty($d['remove'])) \App\Services\RaMobilePush::forget($u, $d['token']);
-        else \App\Services\RaMobilePush::register($u, $d['token'], (string) ($s->platform ?? 'android'));
+        else \App\Services\RaMobilePush::register($u, $d['token'], RaMobileStaff::kind($s));
         return $this->json(['ok' => true, 'alerts' => in_array($u->ra_role, \App\Services\RaMobilePush::ROLES, true)]);
     }
 
@@ -288,6 +297,7 @@ class RaMobileStaffApiController extends Controller
         $sub = Request::create('/pos/checkout', 'POST', ['branch_id' => $branch, 'checkout_token' => $d['id'], 'payment_method' => 'cash', 'tendered' => $d['tendered'], 'items' => $d['items']]);
         $sub->setUserResolver(fn () => $u);
         $sub->headers->set('Accept', 'application/json');
+        $sub->attributes->set('ra_price_agreed', true); // the customer has already paid what the phone app showed
         app()->instance('request', $sub);
         try {
             app(RaOperationsController::class)->completeSale($sub);
@@ -371,6 +381,7 @@ class RaMobileStaffApiController extends Controller
             'terminal_payment_id' => (int) $d['payment_id'], 'items' => $d['items']]);
         $sub->setUserResolver(fn () => $u);
         $sub->headers->set('Accept', 'application/json');
+        $sub->attributes->set('ra_price_agreed', true); // the customer has already paid what the phone app showed
         app()->instance('request', $sub);
         try {
             app(RaOperationsController::class)->completeSale($sub);

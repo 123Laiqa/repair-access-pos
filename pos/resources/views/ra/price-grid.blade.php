@@ -102,7 +102,7 @@
         body: JSON.stringify({product_id: Number(el.dataset.id), mode: mode, value: v})});
       const j = await res.json().catch(() => ({}));
       el.classList.remove('saving');
-      if (res.ok && j.ok) { el.value = j.display; el.dataset.was = j.display; el.classList.add('saved'); if (words) say('Saved: ' + (el.getAttribute('aria-label') || 'price') + (j.display === '' ? ', no price' : ' ' + (typeof mode !== 'undefined' && mode === 'stock' ? '' : '£') + j.display)); setTimeout(() => el.classList.remove('saved'), 1200); }
+      if (res.ok && j.ok) { el.value = j.display; el.dataset.was = j.display; el.classList.add('saved'); if (mode === 'till' && window.raGridPhones) raGridPhones.product(Number(el.dataset.id)); if (words) say('Saved: ' + (el.getAttribute('aria-label') || 'price') + (j.display === '' ? ', no price' : ' ' + (typeof mode !== 'undefined' && mode === 'stock' ? '' : '£') + j.display)); setTimeout(() => el.classList.remove('saved'), 1200); }
       else { el.classList.add('bad'); el.setAttribute('aria-invalid', 'true'); say(j.message || 'Not saved. Check the value and try again.'); }
     } catch (e) { el.classList.remove('saving'); el.classList.add('bad'); el.setAttribute('aria-invalid', 'true'); say('Not saved: no connection.'); }
   }
@@ -112,4 +112,5 @@
   });
 })();
 </script>
+@if($mode === 'till')@include('ra.phones._grid')@endif
 @endsection

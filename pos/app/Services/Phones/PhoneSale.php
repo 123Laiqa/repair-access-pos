@@ -22,6 +22,12 @@ final class PhoneSale
         return array_diff_key(PhoneTrade::TAXES, $s->margin_scheme_enabled && $b->tax_treatment === 'margin_preparation' ? [] : ['margin' => 1]);
     }
 
+    /** Where to pick it from: the branch, and its box and row when those are recorded. */
+    public static function spot(string $branch, ?string $box, ?string $row): string
+    {
+        return implode(', ', array_filter([$branch, trim((string) $box) !== '' ? 'box '.trim($box) : '', trim((string) $row) !== '' ? 'row '.trim($row) : '']));
+    }
+
     /**
      * What was scanned or typed: IMEIs, or a name after ";" for things without one.
      * @return array{rows: list<array>, bad: list<string>, pick: bool}
@@ -33,10 +39,10 @@ final class PhoneSale
             $q = PhoneTrade::clean(substr(ltrim($q), 1), 80);
             if (mb_strlen($q) < 2) return ['rows' => [], 'bad' => ['Type at least 2 letters after the ; sign.'], 'pick' => true];
             $rows = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $branch))->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0);
-            foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
-            $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity']);
-            $price = RaPriceLists::prices($shop, $list, $rows);
-            return ['rows' => $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => ''])->values()->all(), 'bad' => [], 'pick' => true];
+            if (PhoneRules::shop($shop)['exact'] === 'yes') $rows->where(fn ($x) => $x->where('p.name', $q)->orWhere('p.sku', $q)->orWhere('p.barcode', $q));
+            else foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
+            $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity', 's.box_number', 's.row_number']);
+            return ['rows' => self::shelf($shop, $branch, $list, $rows), 'bad' => [], 'pick' => true];
         }
         $serials = PhoneStock::serials($q);
         if (count($serials) > ($max = (int) config('ra_phone_trade.max_sell'))) return ['rows' => [], 'bad' => ["Add up to $max IMEIs at a time."], 'pick' => false];
@@ -47,6 +53,7 @@ final class PhoneSale
         $margin = DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->whereNull('ra_sale_line_id')->whereIn('serial', $serials)->where('eligibility_status', 'tax_approved')->pluck('serial')->flip();
         $taxes = self::taxes($shop, $branch);
         $rows = $bad = $unknown = [];
+        $trade = PhoneRules::shop($shop)['sale_price'] === 'trade' ? PhoneLevels::trade($shop) : [];
         $known = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->pluck('serial')->map('strtoupper')->flip();
         foreach ($serials as $s) {
             $u = $units->get($s);
@@ -55,10 +62,25 @@ final class PhoneSale
             if ($u->status !== 'in_stock') { $bad[] = "$s is ".($u->status === 'sold' ? 'already sold' : 'not for sale: '.PhoneMoves::name($u->status).($u->hold_note ? ' ('.$u->hold_note.')' : '')).'.'; continue; }
             if (!$u->is_active) { $bad[] = "$s: $u->name is switched off in your products."; continue; }
             if (isset($web[$u->serial])) { $bad[] = "$s is reserved for an online order."; continue; }
-            $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => $u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence),
-                'cost' => $u->cost, 'info' => (string) $u->extra_info, 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
+            $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => isset($trade[$kind = $trade ? PhoneLevels::kind($u) : '']) ? $trade[$kind] : ($u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence)),
+                'cost' => $u->cost, 'info' => (string) $u->extra_info, 'at' => self::spot((string) $u->branch, $u->box_number, $u->row_number), 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
         }
         return ['rows' => $rows, 'bad' => $bad, 'pick' => false, 'unknown' => $unknown];
+    }
+
+    /** Accessories as lines for the sale page. */
+    private static function shelf(int $shop, int $branch, mixed $list, \Illuminate\Support\Collection $rows): array
+    {
+        $price = RaPriceLists::prices($shop, $list, $rows);
+        $at = (string) DB::table('ra_branches')->where('id', $branch)->value('name');
+        return $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => '', 'at' => self::spot($at, $p->box_number, $p->row_number)])->values()->all();
+    }
+
+    /** One accessory by its number, ready to go on a sale at this branch. */
+    public static function thing(int $shop, int $branch, int $id, ?int $customer): ?array
+    {
+        $rows = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $branch))->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0)->where('p.id', $id)->get(['p.*', 's.quantity', 's.box_number', 's.row_number']);
+        return self::shelf($shop, $branch, RaPriceLists::available() ? RaPriceLists::resolve($shop, $customer)['list'] : null, $rows)[0] ?? null;
     }
 
     /** Takes $off from the lines in proportion, to the penny. @param list<int> $totals @return list<int> */
@@ -167,6 +189,11 @@ final class PhoneSale
         if ($credit) self::credit($user, $shop, $branch, $account, $sale, $credit, $d['token']);
         if ($banked) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(['bank_account_id' => $bank, 'bank_pence' => $banked]);
         if ($cur) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update($cur);
+        // Words changed on this sale only. The shop's usual ones stay as they are.
+        if (PhoneReturns::more() && ($own = array_intersect(['bank', 'terms'], (array) ($d['own'] ?? [])))) {
+            DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(array_combine(array_map(fn ($k) => "own_$k", $own), array_map(fn ($k) => trim((string) ($d["own_$k"] ?? '')), $own)));
+            PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_words', ['sale' => $sale, 'changed' => array_values($own)]); // never the bank details themselves
+        }
         if (!empty($d['order_id']) && PhoneOrders::on()) PhoneOrders::sold($shop, $branch, (int) $user->id, (int) $d['order_id'], $sale);
         if ($soldAt) PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_dated', ['sale' => $sale, 'date' => $d['sold_on']]);
         if (!empty($d['draft_id']) && PhoneRules::on()) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('id', $d['draft_id'])->delete();

@@ -21,5 +21,6 @@
 <script nonce="{{ $nonce }}">{!! \App\Services\TradeSite\Pictures::own($f.'.js') !!}</script>
 @endforeach
 <script nonce="{{ $nonce }}">T.init()</script>
+@include('ra.live_chat._tag')
 </body>
 </html>

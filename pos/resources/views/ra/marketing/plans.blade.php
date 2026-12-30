@@ -3,7 +3,7 @@
 @section('topbar','Marketing Studio')
 @section('content')
 <div class="page-head"><div><div class="eyebrow">MARKETING</div><h1>Marketing plans</h1>
-<p class="muted">Prices are per shop per month. Choosing doesn’t charge you: Repair Access contacts you first, then switches your plan on.</p></div></div>
+<p class="muted">Prices are per shop per month. @if($bank)Pay for a Repair Agent plan by bank transfer and it starts once we have your payment. For other services, Repair Access contacts you first. @else Choosing doesn’t charge you: Repair Access contacts you first, then switches your plan on.@endif</p></div></div>
 @include('ra.marketing._tabs')
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 @if($plans->isEmpty())<div class="card"><p>No plans yet. Repair Access will add them here soon.</p></div>
@@ -25,7 +25,9 @@
 <div class="p">@if($p->price_pence !== null){{ $gbp($p->price_pence) }} <small>a month</small>@else<small>Price to be confirmed</small>@endif</div>
 @if($p->summary)<p class="muted" style="margin:0">{{ $p->summary }}</p>@endif
 <ul>@foreach(preg_split('/\r?\n/', (string) $p->features) as $f)@if(trim($f) !== '')<li>{{ trim($f) }}</li>@endif @endforeach @foreach($jobsIn[$p->key] ?? [] as $job)<li>{{ \App\Services\ShopJobs\ShopJobs::JOBS[$job][0] }}</li>@endforeach</ul>
-<div class="go">@if($req)<span class="badge">{{ $req->status === 'subscribed' ? 'Your plan' : 'Chosen' }}</span>
+<div class="go">@if($pay = $req && $req->status === 'requested' ? $due->get($p->id) : null)<p style="margin:0 0 8px"><span class="badge">Waiting for your payment</span></p><a class="btn light" href="{{ route('ra.billing.bank.show', $pay->id) }}">See how to pay</a>
+@elseif($bank && $p->price_pence && ($req->status ?? null) !== 'subscribed')<form method="POST" action="{{ route('ra.billing.bank.pay') }}">@csrf<input type="hidden" name="kind" value="plan"><input type="hidden" name="item" value="{{ $p->id }}"><input type="hidden" name="token" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn primary" type="submit" aria-label="Pay for {{ $p->name }} by bank transfer">Pay by bank transfer</button></form>
+@elseif($req)<span class="badge">{{ $req->status === 'subscribed' ? 'Your plan' : 'Chosen' }}</span>
 @elseif(!$isOwner)
 @elseif($p->price_pence === null)<button class="btn light" type="button" disabled>Price coming soon</button>
 @else<form method="POST" action="{{ route('ra.marketing.plans.choose') }}">@csrf<input type="hidden" name="plan_id" value="{{ $p->id }}"><button class="btn primary" type="submit">Choose {{ $p->name }}</button></form>@endif</div></div>

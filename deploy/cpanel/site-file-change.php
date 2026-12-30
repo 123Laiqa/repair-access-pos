@@ -46,12 +46,12 @@ try {
         $now[$e['file']] = str_replace($e['find'], $e['replace'], $now[$e['file']]);
     }
     foreach ($p['files'] ?? [] as $x) { try { $had = $read($x['file']); } catch (Throwable) { $had = null; } if ($had !== null && $had !== '') $old[$x['file']] = $had; else $new[] = $x['file']; $now[$x['file']] = base64_decode($x['b64']); }
-    foreach ($p['away'] ?? [] as $x) { $t = $read($x); if ($t !== null && $t !== '') $old[$x] = $t; }
+    foreach ($p['away'] ?? [] as $x) { $t = $read($x); if ($t !== null && ($t !== '' || !empty($p['empty_away']))) $old[$x] = $t; }
     foreach ($now as $file => $text) if (str_ends_with($file, '.php') && !str_ends_with($file, '.blade.php')) { $t = tempnam(sys_get_temp_dir(), 'x'); file_put_contents($t, $text); exec(escapeshellarg(PHP_BINARY)." -l $t 2>&1", $o, $rc); unlink($t); if ($rc) { echo "FAIL $file does not read as PHP\n"; $bad++; } }
     foreach ($p['check'] as $path) { [$s, $z] = $open($path); echo "before $path: $s, $z bytes\n"; if ($s !== 200) $bad++; }
     echo count($old).' files change, '.count($new)." files are new, $bad problems\n"; if ($bad || $do !== 'apply') exit;
     $dir = 'ra-backups/site-before-'.gmdate('Ymd-His'); foreach ($old as $file => $text) { $cp->ensureDir($u, "$dir/".dirname($file)); $cp->copy($u, "$root/$file", "$dir/".dirname($file)); if ($exact("$dir/$file") !== $text) exit("FAIL: copy of $file is not the same; nothing changed\n"); }
-    file_put_contents($noteFile, json_encode($note = ['at' => gmdate('c'), 'dir' => $dir, 'old' => array_map('base64_encode', $old), 'new' => $new])); chmod($noteFile, 0600); echo 'backed up '.count($old)." files in $dir\n";
+    file_put_contents($noteFile, json_encode($note = ['at' => gmdate('c'), 'dir' => $dir, 'old' => array_map('base64_encode', $old), 'new' => $new])); chmod($noteFile, 0600); copy($noteFile, $k = preg_replace('/\.json$/', '-'.preg_replace('/[^a-z0-9]/', '-', $p['domain']).gmdate('-Ymd-His').'.json', $noteFile)); chmod($k, 0600); echo 'backed up '.count($old)." files in $dir\n";
     // New files first, so nothing ever points at a file that is not there yet.
     uksort($now, fn ($a, $b) => in_array($b, $new) <=> in_array($a, $new));
     foreach ($new as $file) $cp->ensureDir($u, dirname("$root/$file")); // a new file may need its folder

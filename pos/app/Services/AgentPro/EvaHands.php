@@ -2,7 +2,7 @@
 
 namespace App\Services\AgentPro;
 
-use App\Services\AgentChat\RaAgentChat;
+use App\Services\AgentChat\{RaAgentChat, RaAgentTrial};
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -14,16 +14,19 @@ use Illuminate\Support\Facades\Cache;
  */
 final class EvaHands
 {
+    /** True only while a typed message is worked on: the typed trial uses her tools without switching them on for the shop's calls. */
+    public static bool $typing = false;
+
     public static function on(object $u): bool
     {
-        return RaAgentChat::for($u) && EvaVoice::on((int) $u->ra_shop_id)
-            && EvaVoice::named((string) config('ra_eva_hands.shops'), (int) $u->ra_shop_id);
+        if (!RaAgentChat::for($u)) return false;
+        return (EvaVoice::on((int) $u->ra_shop_id) && EvaVoice::named((string) config('ra_eva_hands.shops'), (int) $u->ra_shop_id)) || (self::$typing && RaAgentTrial::named((int) $u->ra_shop_id) && AgentProSettings::ready());
     }
 
     /** What the browser needs: the address of the name check and the two lists. */
-    public static function browser(): array
+    public static function browser(?object $u = null): array
     {
-        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'everyday' => config('ra_eva_hands.everyday'), 'tells' => config('ra_eva_hands.tells_customer'), 'handsOff' => config('ra_eva_hands.person_only'), 'reminders' => route('ra.eva.reminders', [], false), 'notes' => route('ra.eva.notes.change', [], false), 'emails' => route('ra.my_email.eva', [], false), 'facebook' => route('ra.social.sell.eva', [], false)];
+        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'everyday' => config('ra_eva_hands.everyday'), 'tells' => config('ra_eva_hands.tells_customer'), 'handsOff' => [...config('ra_eva_hands.person_only'), ...EvaPhones::waits($u)], 'reminders' => route('ra.eva.reminders', [], false), 'notes' => route('ra.eva.notes.change', [], false), 'emails' => route('ra.my_email.eva', [], false), 'facebook' => route('ra.social.sell.eva', [], false)];
     }
 
     /** Of these texts, the ones written in our own screens. Anything else could be a customer, a product or a note, so it is held back. */

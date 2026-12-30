@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\{DB, Schema};
 final class Currency
 {
     /** code => [name, sign] */
-    public const LIST = ['USD' => ['US dollars', 'US$'], 'EUR' => ['Euros', '€'], 'INR' => ['Indian rupees', 'Rs '], 'AED' => ['UAE dirhams', 'AED ']];
-    public const FIELDS = ['currency' => 'nullable|in:USD,EUR,INR,AED', 'rate' => 'nullable|string|max:14'];
+    public const LIST = ['USD' => ['US dollars', 'US$'], 'EUR' => ['Euros', '€'], 'INR' => ['Indian rupees', 'Rs '], 'AED' => ['UAE dirhams', 'AED '], 'PKR' => ['Pakistani rupees', 'PKR ']];
+    public const FIELDS = ['currency' => 'nullable|in:USD,EUR,INR,AED,PKR', 'rate' => 'nullable|string|max:14'];
 
     public static function on(): bool
     {

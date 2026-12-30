@@ -96,6 +96,8 @@ final class RaPortalBoundary
             ? $request->is('admin', 'admin/*')
             : ($request->is('pos', 'pos/*', 'pending', 'reopen', 'close-or-reopen', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
                 || ($account && RaPortalHosts::accountStaffOnlyPath($request))
+                // "Skip for now" on the authenticator setup page (RaMfaSkips), whichever way the switch above is set.
+                || (config('ra_identity.mfa_skips_enabled') && $request->isMethod('POST') && $request->is('account/two-step/later'))
                 || ($request->isMethod('GET') && $request->is('support-access/enter')));
         // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.
         $trial = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::trialOnStaffHost()

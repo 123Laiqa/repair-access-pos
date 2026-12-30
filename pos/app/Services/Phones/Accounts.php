@@ -14,13 +14,43 @@ use Illuminate\Support\Str;
  */
 final class Accounts
 {
-    public const KINDS = ['customer' => 'Customer', 'supplier' => 'Supplier', 'bank' => 'Bank', 'staff' => 'Staff', 'expense' => 'Expense', 'other' => 'Other'];
+    public const KINDS = ['customer' => 'Customer', 'supplier' => 'Supplier', 'bank' => 'Bank', 'staff' => 'Staff', 'expense' => 'Expense', 'income' => 'Income', 'capital' => 'Capital', 'liability' => 'Liability', 'other' => 'Other'];
+    /** The address in its own boxes. Together they make the one address that invoices and the customer page use. */
+    public const ADDRESS = ['address_1' => ['Address line 1', 500], 'address_2' => ['Address line 2', 160], 'city' => ['City', 80], 'postcode' => ['Postcode', 16], 'country' => ['Country', 60]];
+    /** Balances that nobody owes: money in the bank, money earned, and money the owner put in. */
+    public const OWN = ['bank', 'income', 'capital'];
     public const METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank' => 'Bank transfer'];
     private const TENDER = ['cash' => 'cash', 'card' => 'card_recorded', 'bank' => 'bank_transfer_recorded'];
 
     public static function on(int $shop): bool
     {
         return PhoneTrade::shop($shop) && Schema::hasTable('ra_trade_accounts');
+    }
+
+    /** The mobile and address boxes, the day count and the rest of 2026_12_31_150000 are there. */
+    public static function more(): bool
+    {
+        return Schema::hasTable('ra_day_counts');
+    }
+
+    /** The word for more than one, for lists and headings. */
+    public static function many(string $kind): string
+    {
+        return ['staff' => 'Staff', 'other' => 'Other', 'income' => 'Income', 'capital' => 'Capital', 'liability' => 'Liabilities'][$kind] ?? (self::KINDS[$kind] ?? 'Other').'s';
+    }
+
+    /** An address in its boxes. One that was changed as a whole somewhere else goes in the first box, so nothing old is shown. */
+    public static function boxes(?object $a): array
+    {
+        $x = [];
+        foreach (self::ADDRESS as $k => $n) $x[$k] = (string) ($a->$k ?? '');
+        $whole = (string) ($a->address ?? '');
+        return self::joined($x) === $whole ? $x : ['address_1' => $whole] + array_fill_keys(array_keys(self::ADDRESS), '');
+    }
+
+    public static function joined(array $x): string
+    {
+        return implode(', ', array_filter(array_map(fn ($k) => trim((string) ($x[$k] ?? '')), array_keys(self::ADDRESS)), 'strlen'));
     }
 
     /** Every customer and supplier has a line on the account list. */
@@ -48,7 +78,7 @@ final class Accounts
             if ($to->$c && $to->$c != $from->$c) PhoneTrade::no('Both accounts are '.($c === 'ra_customer_id' ? 'customers. Merge the two customers on the Customers page first.' : 'suppliers with their own deliveries, so they can\'t be merged.'), 'into');
             $keep[$c] = $from->$c;
         }
-        foreach (['contact', 'phone', 'email', 'address', 'company_number', 'vat_number', 'terms_days', 'note'] as $c) if (($to->$c ?? '') === '' && ($from->$c ?? '') !== '') $keep[$c] = $from->$c;
+        foreach (array_merge(['contact', 'phone', 'email', 'address', 'company_number', 'vat_number', 'terms_days', 'note'], self::more() ? ['mobile'] : [], self::more() && ($to->address ?? '') === '' ? array_keys(self::ADDRESS) : []) as $c) if (($to->$c ?? '') === '' && ($from->$c ?? '') !== '') $keep[$c] = $from->$c;
         foreach (DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $from->id)->pluck('group_key', 'id') as $id => $g)
             if (DB::table('ra_account_entries')->where('account_id', $to->id)->where('group_key', $g)->exists()) PhoneTrade::no('These two accounts share a journal entry. Take that entry off first.', 'into');
         DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $from->id)->update(['account_id' => $to->id, 'updated_at' => now()]);
@@ -120,6 +150,81 @@ final class Accounts
         return $out;
     }
 
+    /**
+     * What each account owed before the first day, what was added and taken off in these dates, and so what it owed at the end of the last day.
+     * The same lines, on the same days, as the statement. @return array<int, array{0: int, 1: int, 2: int}> account => [before, plus, minus]
+     */
+    public static function between(int $shop, ?string $from, ?string $to): array
+    {
+        $out = [];
+        $end = $to ? \Carbon\CarbonImmutable::parse($to)->addDay()->format('Y-m-d') : null;
+        $add = function (int $id, ?string $on, int $p) use (&$out, $from, $end) {
+            $on = substr((string) $on, 0, 10);
+            if ($end && $on >= $end) return;
+            $out[$id] ??= [0, 0, 0];
+            if ($from && $on < $from) $out[$id][0] += $p; else $out[$id][$p >= 0 ? 1 : 2] += abs($p);
+        };
+        // Added up in the database by day, so a long history stays quick.
+        $rows = function ($q, string $id, string $on, string $sum, int $sign = 1) use ($add, $end) {
+            foreach ($q->when($end, fn ($w) => $w->where($on, '<', $end))->groupBy($id, DB::raw("SUBSTR($on, 1, 10)"))->select(DB::raw("$id as a"), DB::raw("SUBSTR($on, 1, 10) as d"), DB::raw("SUM($sum) as n"))->get() as $r) if ($r->a) $add((int) $r->a, $r->d, $sign * (int) $r->n);
+        };
+        $sale = fn (string $t, string $k) => DB::table("$t as $k")->join('ra_sales as x', 'x.id', '=', "$k.ra_sale_id")->join('ra_trade_accounts as a', fn ($j) => $j->on('a.ra_customer_id', '=', 'x.ra_customer_id')->on('a.ra_shop_id', '=', 'x.ra_shop_id'))
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('ra_retail_payment_accounts as p')->whereColumn('p.ra_sale_id', 'x.id'))->where('x.ra_shop_id', $shop)->where('x.status', 'completed');
+        $rows($sale('ra_retail_payment_accounts', 'pa'), 'a.id', 'x.created_at', 'x.total_pence');
+        $rows($sale('ra_retail_payment_events', 'e')->where('e.status', 'recorded')->where('e.applied_pence', '>', 0), 'a.id', 'e.received_at', 'e.applied_pence', -1);
+        $rows($sale('ra_retail_account_credits', 'k')->where('k.status', 'issued'), 'a.id', 'k.created_at', 'k.total_pence', -1);
+        $rows($sale('ra_sale_refunds', 'r')->where('r.status', 'completed'), 'a.id', 'r.completed_at', 'r.amount_pence');
+        // An account payment is counted once, whole, on the day it was paid. Its shares on sales come back off what was counted above.
+        $money = fn (string $way) => DB::table('ra_account_money as m')->where('m.ra_shop_id', $shop)->whereNull('m.removed_at')->where('m.direction', $way);
+        foreach (['in' => -1, 'out' => 1] as $way => $sign) {
+            $rows($money($way), 'm.account_id', 'm.paid_on', 'm.pence', $sign);
+            $rows($money($way)->whereNotNull('m.bank_account_id'), 'm.bank_account_id', 'm.paid_on', 'm.pence', -$sign);
+        }
+        $shares = [];
+        foreach ($money('in')->where('m.allocations', '!=', '[]')->pluck('m.allocations') as $j) foreach (json_decode($j, true) ?: [] as $x) $shares[] = (int) $x['event'];
+        foreach (array_chunk($shares, 500) as $ids) foreach ($sale('ra_retail_payment_events', 'e')->whereIn('e.id', $ids)->where('e.status', 'recorded')->get(['a.id as a', 'e.received_at as d', 'e.applied_pence as n']) as $r) {
+            $on = substr((string) $r->d, 0, 10);
+            if ($end && $on >= $end) continue;
+            $out[(int) $r->a] ??= [0, 0, 0];
+            if ($from && $on < $from) $out[(int) $r->a][0] += (int) $r->n; else $out[(int) $r->a][2] -= (int) $r->n;
+        }
+        $theirs = fn (string $t) => DB::table("$t as b")->join('ra_trade_accounts as a', fn ($j) => $j->on('a.ra_po_supplier_id', '=', 'b.ra_po_supplier_id')->on('a.ra_shop_id', '=', 'b.ra_shop_id'))->where('b.ra_shop_id', $shop);
+        $rows($theirs('ra_phone_batches'), 'a.id', 'b.received_on', 'b.cost_pence', -1);
+        $rows($theirs('ra_phone_returns')->where('b.kind', 'supplier'), 'a.id', 'b.returned_on', 'b.pence');
+        if (self::saleBank()) $rows(self::intoBank($shop), 'e.bank_account_id', 'x.created_at', 'e.bank_pence');
+        foreach (['>', '<'] as $side) $rows(DB::table('ra_account_entries as n')->where('n.ra_shop_id', $shop)->whereNull('n.removed_at')->where('n.pence', $side, 0), 'n.account_id', 'n.entry_on', 'n.pence');
+        return $out;
+    }
+
+    /** Money received and paid between two days, by the kind of account and by month. Nothing is counted twice. */
+    public static function flow(int $shop, array $branches, string $from, string $to): array
+    {
+        $kinds = []; $months = [];
+        $put = function (string $kind, string $month, int $in, int $out) use (&$kinds, &$months) {
+            $kinds[$kind] ??= [0, 0]; $months[$month] ??= [0, 0];
+            $kinds[$kind][0] += $in; $kinds[$kind][1] += $out; $months[$month][0] += $in; $months[$month][1] += $out;
+        };
+        for ($m = \Carbon\CarbonImmutable::parse($from)->startOfMonth(); $m->format('Y-m-d') <= $to; $m = $m->addMonth()) $months[$m->format('Y-m')] = [0, 0];
+        $utc = fn ($q, string $c) => $q->where($c, '>=', PhoneMoves::day($from))->where($c, '<', PhoneMoves::day($to, 1));
+        $month = fn ($at) => \Carbon\CarbonImmutable::parse($at, 'UTC')->setTimezone('Europe/London')->format('Y-m');
+        $sales = fn () => DB::table('ra_sales as s')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed');
+        // By the hour, so a payment just after midnight lands in the right UK month without reading every payment one by one.
+        $hour = fn ($q, string $at, string $sum) => $q->groupBy(DB::raw("SUBSTR($at, 1, 13)"))->select(DB::raw("SUBSTR($at, 1, 13) as h"), DB::raw("SUM($sum) as n"))->pluck('n', 'h');
+        // Money counted when the customer paid it on account is not counted again when it is used on a sale.
+        foreach ($hour($utc($sales()->join('ra_payments as p', 'p.ra_sale_id', '=', 's.id'), 'p.created_at')->whereNotIn('p.method', ['on_account', 'store_credit', 'loyalty_points', 'gift_card'])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_retail_payment_event_lines as v')->whereColumn('v.ra_payment_id', 'p.id')->where('v.reference', 'like', 'Account payment #%')), 'p.created_at', 'p.amount_pence') as $h => $n) $put('sales', $month($h.':00:00'), (int) $n, 0);
+        foreach ($hour($utc($sales()->join('ra_sale_refunds as f', 'f.ra_sale_id', '=', 's.id')->where('f.status', 'completed'), 'f.completed_at'), 'f.completed_at', 'f.amount_pence') as $h => $n) $put('sales', $month($h.':00:00'), 0, (int) $n);
+        foreach (DB::table('ra_account_money as m')->join('ra_trade_accounts as a', 'a.id', '=', 'm.account_id')->where('m.ra_shop_id', $shop)->whereIn('m.ra_branch_id', $branches)->whereNull('m.removed_at')->whereBetween('m.paid_on', [$from, $to])
+            ->groupBy('a.kind', 'm.direction', DB::raw('SUBSTR(m.paid_on, 1, 7)'))->get(['a.kind', 'm.direction', DB::raw('SUBSTR(m.paid_on, 1, 7) as at'), DB::raw('SUM(m.pence) as n')]) as $m) $put($m->kind, $m->at, $m->direction === 'in' ? (int) $m->n : 0, $m->direction === 'in' ? 0 : (int) $m->n);
+        // Costs paid on the Expenses page. A usual monthly cost is entered there as "other" and paid on its own account, so it is counted above.
+        if (Schema::hasTable('ra_expenses')) foreach (DB::table('ra_expenses')->where('ra_shop_id', $shop)->where(fn ($q) => $q->whereNull('ra_branch_id')->orWhereIn('ra_branch_id', $branches))->whereNull('removed_at')->where('method', '!=', 'other')->whereBetween('spent_on', [$from, $to])
+            ->groupBy(DB::raw('SUBSTR(spent_on, 1, 7)'))->select(DB::raw('SUBSTR(spent_on, 1, 7) as at'), DB::raw('SUM(total_pence) as n'))->pluck('n', 'at') as $at => $n) $put('expense', $at, 0, (int) $n);
+        $keys = array_merge(['sales'], array_keys(self::KINDS));
+        uksort($kinds, fn ($a, $b) => array_search($a, $keys, true) <=> array_search($b, $keys, true));
+        ksort($months);
+        return ['kinds' => $kinds, 'months' => $months];
+    }
+
     private static function saleBank(): bool
     {
         return Schema::hasColumn('ra_sale_extras', 'bank_account_id');
@@ -167,7 +272,8 @@ final class Accounts
         $words = ['opening' => 'Opening balance', 'journal' => 'Journal', 'bill' => 'Supplier bill', 'credit' => 'Credit'];
         foreach (DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $a->id)->whereNull('removed_at')->orderBy('id')->get() as $e)
             $out[] = [$e->entry_on.($e->kind === 'opening' ? ' 00:00:00' : ' '.substr($e->created_at, 11)), $words[$e->kind], implode(', ', array_filter([$e->reference, $e->note])), max(0, (int) $e->pence), max(0, -(int) $e->pence), null, ['entry' => (int) $e->id]];
-        usort($out, fn ($x, $y) => strcmp((string) $x[0], (string) $y[0]));
+        // In the same second, the sale or delivery comes before the money paid for it.
+        usort($out, fn ($x, $y) => [(string) $x[0], isset($x[6]['money'])] <=> [(string) $y[0], isset($y[6]['money'])]);
         $run = 0;
         foreach ($out as &$l) $l[] = $run += $l[3] - $l[4];
         return $out;
@@ -323,6 +429,17 @@ final class Accounts
         }
         $who = ['name' => $name, 'phone' => PhoneTrade::clean($d['phone'] ?? '', 60) ?: null, 'email' => trim((string) ($d['email'] ?? '')) ?: null];
         $address = trim(mb_substr((string) ($d['address'] ?? ''), 0, 500)) ?: null;
+        if (self::more()) {
+            if (array_key_exists('mobile', $d)) $row['mobile'] = PhoneTrade::clean($d['mobile'] ?? '', 60) ?: null;
+            if (array_intersect_key($d, self::ADDRESS)) {
+                $parts = [];
+                foreach (self::ADDRESS as $k => [$n, $max]) $parts[$k] = trim(mb_substr((string) ($d[$k] ?? ''), 0, $max)) ?: null;
+                if ($parts['postcode']) $parts['postcode'] = mb_strtoupper($parts['postcode']);
+                if (mb_strlen($address = self::joined($parts)) > 500) PhoneTrade::no('That address is too long.', 'address_1');
+                $address = $address ?: null;
+                $row += $parts;
+            }
+        }
         return DB::transaction(function () use ($user, $shop, $id, $d, $row, $who, $address) {
             $t = ['created_at' => now(), 'updated_at' => now()];
             if ($id) {
@@ -342,6 +459,32 @@ final class Accounts
             PhoneTrade::audit($shop, $user, 'accounts.added', ['account_id' => $new, 'kind' => $kind]);
             return $new;
         }, 3);
+    }
+
+    /** Customers or suppliers whose account was taken off, so they are not offered on a form. @return list<int> */
+    public static function gone(int $shop, string $col): array
+    {
+        return self::on($shop) ? DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('active', false)->whereNull('merged_into')->whereNotNull($col)->pluck($col)->map(fn ($v) => (int) $v)->all() : [];
+    }
+
+    /** Takes an account off every list, or puts it back. Its past sales, payments and papers stay as they are, so nothing in the books changes. */
+    public static function remove(int $user, int $shop, int $id, bool $off): void
+    {
+        DB::transaction(function () use ($user, $shop, $id, $off) {
+            $a = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->whereNull('merged_into')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($a, 404);
+            if ($off && ($b = self::balance($shop, self::find($shop, $id)))) PhoneTrade::no('This account still has '.PhoneTrade::money(abs($b)).($a->kind === 'bank' ? ' in it' : ' to settle').'. Bring it to zero first.', 'account');
+            if ($off && $a->ra_customer_id && PhoneOrders::on() && DB::table('ra_phone_orders')->where('ra_shop_id', $shop)->where('ra_customer_id', $a->ra_customer_id)->where('status', 'open')->exists()) PhoneTrade::no('This customer has an open order. Finish or close it first.', 'account');
+            if ($off && PhoneRules::on() && DB::table('ra_monthly_costs')->where('ra_shop_id', $shop)->where('account_id', $id)->where('active', true)->exists()) PhoneTrade::no('This account has a monthly cost. Stop that first.', 'account');
+            DB::table('ra_trade_accounts')->where('id', $id)->update(['active' => !$off, 'updated_at' => now()]);
+            PhoneTrade::audit($shop, $user, $off ? 'accounts.taken_off' : 'accounts.put_back', ['account_id' => $id]);
+        }, 3);
+    }
+
+    /** An account that was taken off and has money on it again comes back by itself, so no debt is ever out of sight. */
+    public static function wake(int $shop, array $balances): void
+    {
+        if ($ids = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('active', false)->whereNull('merged_into')->pluck('id')->filter(fn ($i) => ($balances[(int) $i] ?? 0) !== 0)->all()) DB::table('ra_trade_accounts')->whereIn('id', $ids)->update(['active' => true, 'updated_at' => now()]);
     }
 
     public static function merge(int $user, int $shop, int $from, int $to): void
@@ -365,6 +508,8 @@ final class Accounts
 
     private const COLUMNS = ['name' => ['name', 'account', 'account name', 'company', 'company name'], 'kind' => ['type', 'account type', 'kind'], 'contact' => ['contact', 'contact name'], 'phone' => ['phone', 'telephone', 'mobile'], 'email' => ['email', 'email address'], 'address' => ['address'],
         'company_number' => ['company number', 'company no', 'registration number'], 'vat_number' => ['vat number', 'vat no', 'vat'], 'balance' => ['balance', 'opening balance']];
+    /** Read only when the file has them. */
+    private const EXTRA = ['mobile' => ['mobile', 'mobile number', 'mobile phone'], 'address_1' => ['address line 1', 'address 1', 'address1'], 'address_2' => ['address line 2', 'address 2', 'address2'], 'city' => ['city', 'town'], 'postcode' => ['postcode', 'post code'], 'country' => ['country']];
 
     /** @return list<array> each with 'why' set when the row can't be added */
     public static function fromFile(int $shop, array $headings, array $rows): array
@@ -372,6 +517,13 @@ final class Accounts
         $norm = fn ($s) => trim(preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower((string) $s)));
         $at = [];
         foreach (self::COLUMNS as $f => $names) foreach ($headings as $i => $h) if (in_array($norm($h), $names, true)) { $at[$f] = $i; break; }
+        if (self::more()) {
+            foreach (self::EXTRA as $f => $names) foreach ($headings as $i => $h) if (in_array($norm($h), $names, true)) { $at[$f] = $i; break; }
+            // A file with one number keeps it as the phone, as before. With two, each goes in its own box.
+            foreach ($headings as $i => $h) if (in_array($norm($h), ['phone', 'telephone'], true)) { $at['phone'] = $i; break; }
+            if (($at['mobile'] ?? null) === ($at['phone'] ?? -1)) unset($at['mobile']);
+            if (isset($at['address']) && !isset($at['address_1']) && array_intersect_key($at, self::ADDRESS)) { $at['address_1'] = $at['address']; unset($at['address']); }
+        }
         if (!isset($at['name'])) PhoneTrade::no('The file needs a column called Name. Download our example to see the headings.', 'file');
         $have = self::query($shop)->get()->mapWithKeys(fn ($a) => [mb_strtolower($a->name) => true])->all();
         $kinds = array_change_key_case(array_flip(self::KINDS)) + ['both' => 'both', 'customer and supplier' => 'both', '' => 'customer'];
@@ -385,7 +537,7 @@ final class Accounts
             if ($b !== '' && preg_match('/^\((.+)\)$/', $b, $m)) $b = '-'.$m[1];
             if ($x['name'] === '') $x['why'] = 'Type a name.';
             elseif (isset($have[$k])) $x['why'] = 'You already have an account with this name.';
-            elseif (!isset($kinds[mb_strtolower($x['kind'])])) $x['why'] = 'Type must be Customer, Supplier, Both, Bank, Staff, Expense or Other.';
+            elseif (!isset($kinds[mb_strtolower($x['kind'])])) $x['why'] = 'Type must be Customer, Supplier, Both, Bank, Staff, Expense, Income, Capital, Liability or Other.';
             elseif ($b !== '' && !preg_match('/^-?\d{1,8}(\.\d{1,2})?$/D', $b)) $x['why'] = 'Balance must be a number like 120.50, or -120.50 when you owe them.';
             elseif ($x['email'] !== '' && !filter_var($x['email'], FILTER_VALIDATE_EMAIL)) $x['why'] = 'The email address is not right.';
             $x['row'] = $n + 2;
@@ -458,6 +610,53 @@ final class Accounts
         }
         foreach (DB::table('ra_account_entries')->where('ra_shop_id', $shop)->whereNull('removed_at')->where('kind', '!=', 'journal')->groupBy('kind')->select('kind', DB::raw('SUM(pence) as n'))->pluck('n', 'kind') as $k => $n)
             $put($k === 'bill' ? 'Costs' : ($k === 'credit' ? 'Costs' : 'Opening'), ['opening' => 'Opening balances', 'bill' => 'Supplier bills', 'credit' => 'Credits given and received'][$k], -(int) $n);
+        $order = array_flip(['Money', 'Accounts', 'Sales', 'VAT', 'Costs', 'Opening']);
+        $t = array_values(array_filter($t, fn ($r) => $r[2] !== 0));
+        usort($t, fn ($a, $b) => [$order[$a[0]], mb_strtolower($a[1])] <=> [$order[$b[0]], mb_strtolower($b[1])]);
+        return $t;
+    }
+
+    /** The same two sides for some dates only: what was added on each side from the first day to the last. */
+    public static function trialBetween(int $shop, ?string $from, ?string $to): array
+    {
+        $t = [];
+        $put = function (string $group, string $name, int $p, ?int $id = null) use (&$t) { $k = $group.'|'.($id ?? $name); $t[$k] ??= [$group, $name, 0, $id]; $t[$k][2] += $p; };
+        $end = $to ? \Carbon\CarbonImmutable::parse($to)->addDay()->format('Y-m-d') : null;
+        $in = fn ($q, string $c) => $q->when($from, fn ($w) => $w->where($c, '>=', $from))->when($end, fn ($w) => $w->where($c, '<', $end));
+        $ways = ['cash' => 'Cash', 'card_recorded' => 'Card payments', 'card' => 'Card payments', 'bank_transfer_recorded' => 'Bank transfers, no account chosen', 'bank' => 'Bank transfers, no account chosen'];
+        $way = fn (string $m) => $ways[$m] ?? ucfirst(str_replace('_', ' ', $m));
+        $names = self::query($shop)->get()->keyBy('id');
+        foreach (self::between($shop, $from, $to) as $id => [, $plus, $minus]) if ($a = $names[$id] ?? null) $put($a->kind === 'bank' ? 'Money' : 'Accounts', $a->name, $plus - $minus, $id);
+        $s = fn () => DB::table('ra_sales as x')->where('x.ra_shop_id', $shop)->where('x.status', 'completed');
+        $tot = $in($s(), 'x.created_at')->selectRaw('COALESCE(SUM(subtotal_pence),0) as n, COALESCE(SUM(vat_pence),0) as v')->first();
+        $put('Sales', 'Sales before VAT', -(int) $tot->n); $put('VAT', 'VAT on sales', -(int) $tot->v);
+        foreach ($in($s()->join('ra_payments as p', 'p.ra_sale_id', '=', 'x.id'), 'p.created_at')->groupBy('p.method')->select('p.method', DB::raw('SUM(p.amount_pence) as n'))->pluck('n', 'method') as $m => $n) $put('Money', $way($m), (int) $n);
+        $credits = $in($s()->join('ra_retail_account_credits as k', 'k.ra_sale_id', '=', 'x.id')->where('k.status', 'issued'), 'k.created_at')->selectRaw('COALESCE(SUM(k.net_pence),0) as n, COALESCE(SUM(k.vat_pence),0) as v')->first();
+        $put('Sales', 'Returns', (int) $credits->n); $put('VAT', 'VAT on sales', (int) $credits->v);
+        foreach ($in($s()->join('ra_sale_refunds as r', 'r.ra_sale_id', '=', 'x.id')->leftJoin('ra_retail_payment_accounts as p', 'p.ra_sale_id', '=', 'x.id')->where('r.status', 'completed'), 'r.completed_at')
+            ->groupBy('r.method', DB::raw('CASE WHEN p.id IS NULL THEN 0 ELSE 1 END'))->select('r.method', DB::raw('CASE WHEN p.id IS NULL THEN 0 ELSE 1 END as acct'), DB::raw('SUM(r.amount_pence) as n'))->get() as $r) {
+            $put('Money', $way($r->method), -(int) $r->n);
+            if (!$r->acct) $put('Sales', 'Refunds, VAT included', (int) $r->n);
+        }
+        // A payment on account counts once, on the day it was paid. Its shares on sales come back off on the day they were counted above.
+        $shares = [];
+        foreach (DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at')->get(['direction', 'method', 'pence', 'paid_on', 'bank_account_id', 'allocations']) as $m) {
+            $on = substr((string) $m->paid_on, 0, 10);
+            if (!$m->bank_account_id && (!$from || $on >= $from) && (!$end || $on < $end)) $put('Money', $way($m->method), $m->direction === 'in' ? (int) $m->pence : -(int) $m->pence);
+            if ($m->direction === 'in') foreach (json_decode($m->allocations, true) ?: [] as $x) $shares[] = (int) $x['event'];
+        }
+        foreach (array_chunk($shares, 500) as $ids) foreach ($in(DB::table('ra_payments as p')->join('ra_retail_payment_event_lines as v', 'v.ra_payment_id', '=', 'p.id')->whereIn('v.ra_retail_payment_event_id', $ids), 'p.created_at')->groupBy('p.method')->select('p.method', DB::raw('SUM(p.amount_pence) as n'))->pluck('n', 'method') as $m => $n) $put('Money', $way($m), -(int) $n);
+        if (self::saleBank()) $put('Money', $way('bank'), -(int) $in(self::intoBank($shop), 'x.created_at')->sum('e.bank_pence'));
+        $b = $in(DB::table('ra_phone_batches')->where('ra_shop_id', $shop), 'received_on')->selectRaw('COALESCE(SUM(cost_pence),0) as n, COALESCE(SUM(CASE WHEN ra_po_supplier_id IS NULL THEN cost_pence ELSE 0 END),0) as none')->first();
+        $put('Costs', 'Phones bought', (int) $b->n); $put('Accounts', 'Deliveries with no supplier', -(int) $b->none);
+        $put('Costs', 'Phones returned to suppliers', -(int) $in(DB::table('ra_phone_returns')->where('ra_shop_id', $shop)->where('kind', 'supplier'), 'returned_on')->sum('pence'));
+        if (Schema::hasTable('ra_expenses')) foreach ($in(DB::table('ra_expenses as e')->join('ra_expense_categories as c', 'c.id', '=', 'e.ra_expense_category_id')->where('e.ra_shop_id', $shop)->whereNull('e.removed_at'), 'e.spent_on')->groupBy('c.name', 'e.method')->select('c.name', 'e.method', DB::raw('SUM(e.total_pence) as n'), DB::raw('SUM(e.vat_pence) as v'))->get() as $e) {
+            $put('Costs', $e->name, (int) $e->n - (int) $e->v); $put('VAT', 'VAT on expenses', (int) $e->v); $put('Money', $way($e->method), -(int) $e->n);
+        }
+        foreach ($in(DB::table('ra_account_entries')->where('ra_shop_id', $shop)->whereNull('removed_at')->where('kind', '!=', 'journal'), 'entry_on')->groupBy('kind')->select('kind', DB::raw('SUM(pence) as n'))->pluck('n', 'kind') as $k => $n)
+            $put($k === 'opening' ? 'Opening' : 'Costs', ['opening' => 'Opening balances', 'bill' => 'Supplier bills', 'credit' => 'Credits given and received'][$k], -(int) $n);
+        // What is left over belongs to sales with no customer account behind them.
+        if ($rest = -array_sum(array_column($t, 2))) $put('Accounts', 'Customers without an account', $rest);
         $order = array_flip(['Money', 'Accounts', 'Sales', 'VAT', 'Costs', 'Opening']);
         $t = array_values(array_filter($t, fn ($r) => $r[2] !== 0));
         usort($t, fn ($a, $b) => [$order[$a[0]], mb_strtolower($a[1])] <=> [$order[$b[0]], mb_strtolower($b[1])]);

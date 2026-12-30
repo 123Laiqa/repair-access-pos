@@ -9,7 +9,8 @@ use Illuminate\Http\Request;
  * Admins must pass an authenticator check in every session. Until they have enrolled, only the setup page,
  * the two-step page and sign-out are available. Support identities are checked by RaSupportGrantGuard instead.
  * A new shop account that a Super Admin gave the seven-day setup window may choose "Set up later" until
- * its deadline (RaMfaDeferral); sensitive actions still need setup first.
+ * its deadline (RaMfaDeferral); sensitive actions still need setup first. Shop admins may also skip setup at
+ * three sign-ins (RaMfaSkips), with the same sensitive actions held back.
  */
 class RaRequireMfa
 {
@@ -49,14 +50,22 @@ class RaRequireMfa
         }
         // Approved seven-day setup window for new shop accounts: everything except sensitive actions until the deadline.
         if (!$u->hasMfa() && ($window = app(\App\Services\RaMfaDeferral::class)->active($u))) {
-            if (\App\Services\RaMfaDeferral::protectedRoute($route)) {
-                if ($request->expectsJson()) return response()->json(['message' => 'Set up two-step sign-in before doing this.'], 403);
-                return redirect()->route('ra.mfa.setup')->withErrors(['code' => 'Set up two-step sign-in before doing this. It only takes a minute.']);
-            }
+            if (\App\Services\RaMfaDeferral::protectedRoute($route)) return $this->setupFirst($request);
             if ($request->expectsJson() || $request->session()->get('ra_mfa_later') === $u->id) return $next($request);
             return redirect()->route('ra.mfa.setup');
         }
+        // One of the three skips was used at this sign-in: everything except sensitive actions.
+        if (!$u->hasMfa() && app(\App\Services\RaMfaSkips::class)->skipped($u, $session->get(\App\Services\RaMfaSkips::SESSION))) {
+            return \App\Services\RaMfaDeferral::protectedRoute($route) ? $this->setupFirst($request) : $next($request);
+        }
         if ($request->expectsJson()) return response()->json(['message' => 'Two-step verification required.'], 403);
         return redirect()->route($u->hasMfa() ? 'ra.mfa.challenge' : 'ra.mfa.setup');
+    }
+
+    /** A sensitive action, asked for before the authenticator is set up. */
+    private function setupFirst(Request $request)
+    {
+        if ($request->expectsJson()) return response()->json(['message' => 'Set up two-step sign-in before doing this.'], 403);
+        return redirect()->route('ra.mfa.setup')->withErrors(['code' => 'Set up two-step sign-in before doing this. It only takes a minute.']);
     }
 }

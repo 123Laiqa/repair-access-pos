@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentShares as Shares, RaAgentStock};
+use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTrial, RaAgentTyped};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
 use App\Services\RaSupportChat;
 use Illuminate\Http\{JsonResponse, Request};
@@ -26,9 +26,9 @@ class RaAgentChatController extends Controller
         return response()->json($d)->header('Cache-Control', 'no-store, private');
     }
 
-    private function now(User $u, object $t, int $after, ?string $go = null): JsonResponse
+    private function now(User $u, object $t, int $after, ?string $go = null, ?array $do = null): JsonResponse
     {
-        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'go' => $go]);
+        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id), 'go' => $go] + ($do ? ['do' => $do] : []));
     }
 
     public function show(Request $r)
@@ -43,15 +43,38 @@ class RaAgentChatController extends Controller
         $u = $this->person($r);
         $t = $r->integer('chat') ? Chat::chat($u, $r->integer('chat')) : null;
         if ($t && $r->boolean('read')) app(RaSupportChat::class)->shopRead($t);
-        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u)]);
+        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id)]);
     }
 
     public function send(Request $r): JsonResponse
     {
         $u = $this->person($r);
-        $d = $r->validate(['body' => 'required|string|max:4000', 'token' => ['required', 'regex:/^[A-Za-z0-9-]{8,64}$/'], 'chat' => 'nullable|integer', 'after' => 'nullable|integer|min:0']);
-        [$t, $go] = Chat::send($u, $d['chat'] ?? null, $d['body'], $d['token']);
-        return $this->now($u, $t, (int) ($d['after'] ?? 0), $go);
+        $d = $r->validate(['body' => 'required|string|max:4000', 'token' => ['required', 'regex:/^[A-Za-z0-9-]{8,64}$/'], 'chat' => 'nullable|integer', 'after' => 'nullable|integer|min:0',
+            'page' => 'nullable|string|max:500', 'waiting' => 'nullable|boolean', 'call' => 'nullable|boolean']);
+        [$t, $go, $do] = Chat::send($u, $d['chat'] ?? null, $d['body'], $d['token'], array_intersect_key($d, ['page' => 1, 'waiting' => 1, 'call' => 1])) + [2 => null];
+        return $this->now($u, $t, (int) ($d['after'] ?? 0), $go, $do);
+    }
+
+    /** A typed job goes on: what the page beside the chat answered, or that a card on it was tapped. */
+    public function step(Request $r): JsonResponse
+    {
+        $u = $this->person($r);
+        $d = $r->validate(['turn' => 'required|uuid', 'after' => 'nullable|integer|min:0', 'results' => 'nullable|array|max:8', 'told' => 'nullable|string|max:60000', 'stop' => 'nullable|boolean']);
+        [$t, $go, $do] = RaAgentTyped::step($u, $d['turn'], $d['results'] ?? null, $d['told'] ?? null, (bool) ($d['stop'] ?? false));
+        return $this->now($u, $t, (int) ($d['after'] ?? 0), $go, $do);
+    }
+
+    /** The tap on a card with prices, models and stock. */
+    public function job(Request $r, int $id): JsonResponse
+    {
+        $u = $this->person($r);
+        abort_unless(RaAgentTyped::on($u), 404);
+        $d = $r->validate(['answer' => 'required|in:yes,no', 'chat' => 'required|integer', 'after' => 'nullable|integer|min:0']);
+        $t = Chat::chat($u, (int) $d['chat']);
+        $done = RaAgentJobs::answer($u, $id, $d['answer'] === 'yes', true);
+        Chat::answer($t, $done['answer']);
+        if ($d['answer'] === 'yes') RaAgentTyped::noted((int) $t->id, true);
+        return $this->json($this->now($u, $t, (int) ($d['after'] ?? 0))->getData(true) + ['card' => RaAgentJobs::card($u, $id), 'carry' => $done['booking']]);
     }
 
     /** A stock file. It is read, checked and let go: only its name and the numbers found stay in the chat. */
@@ -85,7 +108,7 @@ class RaAgentChatController extends Controller
     public function task(Request $r): JsonResponse
     {
         $u = $this->person($r);
-        abort_unless(EvaHands::on($u), 404);
+        abort_unless(EvaHands::on($u) || RaAgentTyped::on($u), 404);
         Shares::count((int) $u->ra_shop_id, (int) $u->id, 'tasks', 1);
         return $this->json(['use' => Shares::use($u)]);
     }

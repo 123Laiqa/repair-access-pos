@@ -16,8 +16,9 @@
 @media(max-width:800px){.pa-two{grid-template-columns:1fr;max-height:86vh;overflow:auto;min-height:0}.pa-l,.pa-r{overflow:visible;padding:26px 18px 12px;border:0}.pa-r{border-top:1px solid #e8eef5;padding-bottom:26px}.pp dialog.pa{padding:0}.pp-bar .pa-drop{flex:1 1 100%}.pa-drop .pa-pl{width:100%}.pa-cats{width:100%!important}.pp-bar .pa-pl:not(#paCat){flex:1 1 auto;min-width:0}.pp-bar .pa-pl select{width:100%;max-width:none}.pp-c .r .nm small{display:block;color:var(--m);font-size:13px}}
 .pa-drop{position:relative}.pp button.pa-pl{padding:0 15px;gap:9px;font-size:14.5px;cursor:pointer}.pa-pl i{font-style:normal}.pa-pl b{font-size:15px;font-weight:650;color:var(--d);flex:1;text-align:left}.pa-cats{position:absolute;z-index:950;top:calc(100% + 8px);left:0;width:330px;max-height:min(640px,72vh);overflow:auto;background:#fff;border-radius:20px;box-shadow:0 18px 50px #0b1f3b33,0 0 0 1px #dbe6f2;padding:12px}.pa-cats p,.pa-h{color:#1162c0;font-weight:650;font-size:14px;margin:4px 10px 6px!important;letter-spacing:0}.pa-h{margin-top:14px!important}.pa-cats button{display:flex;gap:14px;align-items:center;width:100%;border:0;background:none;border-radius:14px;padding:4px 10px;min-height:54px;font-size:16px;font-weight:600;color:var(--d);text-align:left}.pa-cats button span:nth-child(2){flex:1}.pa-cats button:hover,.pa-cats [aria-selected=true]{background:#eef5fd}.pa-cats>button>svg:last-child:not(.pa-ic){color:#1162c0}.pa-cats hr{border:0;border-top:1px solid #e3ebf4;margin:9px 8px}.pa-cats .new{color:#1162c0}.pa-cats .new .pp-plus{width:44px;height:44px;border-radius:12px}
 </style>
+@includeWhen(!empty($data['more']), 'ra.prices._accessory_types_style')
 @php
-    $view = fn (string $v) => route('ra.prices.accessories', array_filter(['cat' => $data['mode'] === 'loose' ? 'none' : $data['cat'], 'sub' => $data['sub'], 'brand' => $data['brand'], 'model' => $data['model'], 'q' => $q, 'view' => $v]));
+    $view = fn (string $v) => route('ra.prices.accessories', array_filter(['cat' => $data['mode'] === 'loose' ? 'none' : $data['cat'], 'sub' => $data['sub'], 'brand' => $data['brand'], 'model' => $data['model'], 'type' => empty($data['more']) ? 0 : $data['type'], 'add' => $data['add'] ?? '', 'q' => $q, 'view' => $v]));
     $url = fn (string $t) => route('ra.prices', ['tab' => $t] + array_filter(['type' => $data['type'], 'brand' => $data['brand']]));
 @endphp
 <div class="pp" id="pp">
@@ -33,7 +34,7 @@
 <form class="pp-find {{ $q !== '' ? 'has' : '' }}" method="GET" action="{{ route('ra.prices.accessories') }}" role="search"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg><input type="search" name="q" value="{{ $q }}" maxlength="80" placeholder="Search" aria-label="Search your accessories"></form>
 </div></div>
 @if($data['cats'])
-<div class="pp-bar">
+<div class="pp-bar{{ !empty($data['more']) && in_array($data['mode'], ['box', 'any'], true) && $data['sub'] ? ' pt-pair' : '' }}">
 <div class="pa-drop"><button type="button" class="pa-pl on" id="paCat" aria-haspopup="listbox" aria-expanded="false" aria-label="Category"><i>Category</i><b></b><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m3 5.500 5 5 5-5"/></svg></button><div class="pa-cats" id="paCats" role="listbox" aria-label="Categories" hidden></div></div>
 <label class="pa-pl" id="paSubP"><span>Subcategory</span><select id="paSub" aria-label="Subcategory"></select></label><select id="paType" aria-label="Device type" hidden></select><select id="paBrand" aria-label="Brand" hidden></select><select id="paModel" aria-label="Model" hidden></select>
 @if(\App\Services\Prices\RaFindAccessories::ready())<a class="pp-man" href="{{ route('ra.prices.accessories.find', array_filter(['brand' => $data['mode'] === 'model' ? $data['brand'] : 0, 'model' => $data['model']])) }}"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>Find accessories</a>@endif
@@ -42,12 +43,13 @@
 <a href="{{ $view('table') }}" @if($data['view'] === 'table') aria-current="true" @endif><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2.500" width="12" height="11" rx="2"/><path d="M2 6.500h12M6.500 6.500v7"/></svg>Table</a>
 <a href="{{ $view('suggested') }}" @if($data['view'] === 'suggested') aria-current="true" @endif><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 13V9M8 13V3M13 13V6"/></svg>Suggested prices</a>
 </nav></div></div>
+@if(!empty($data['more']))<div id="paSort" hidden></div>@endif
 <div id="ppBody" class="pp-card"><p style="padding:26px" class="pp-none">Loading your prices…</p></div>
 <div id="ppPages"></div>
 <p class="pp-hint"><span id="paHint"></span>@if(\App\Http\Controllers\RaPriceStockController::on(auth()->user())) Your website shows an accessory once it is in stock. <a href="{{ route('ra.price-stock', array_filter(['tab' => 'accessories', 'cat' => $data['cat'], 'brand' => $data['brand']])) }}">Set how many you have</a>@endif</p>
 @else
 <div class="pp-card" style="padding:34px 30px"><h2 style="font-size:22px;margin:0 0 8px;color:var(--d)">Start with these categories</h2><p class="pp-none" style="font-size:15px;margin:0 0 16px">You can rename, add or remove any of them.</p>
-<p style="display:flex;flex-wrap:wrap;gap:9px;margin:0 0 22px">@foreach(config('ra_price_page.accessories') as [$n, $g])<span class="pa-tag">{{ $n }}</span>@endforeach</p>
+<p style="display:flex;flex-wrap:wrap;gap:9px;margin:0 0 22px">@foreach(empty($data['more']) ? array_column(config('ra_price_page.accessories'), 0) : array_keys(array_filter(\App\Services\Prices\RaAccessoryKinds::usual(), fn ($c) => $c['when'] === 'start')) as $n)<span class="pa-tag">{{ $n }}</span>@endforeach</p>
 <form method="POST" action="{{ route('ra.prices.accessories.start') }}">@csrf<button class="pp-go">Use these categories</button></form>@if($data['loose'])<p class="pp-none" style="margin:14px 0 0">Your {{ $data['loose'] }} accessories are put into them by name. Prices stay the same, and the ones you publish show on your website in these categories.</p>@endif</div>
 @endif
 <div class="pp-pill" id="ppPill" role="status" hidden><span></span><a class="go" href="{{ route('ra.prices.accessories.check') }}">Check and go live</a></div>

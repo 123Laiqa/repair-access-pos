@@ -45,6 +45,7 @@
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
 #   backuplist read-only: folders and files in our home and backups folders with size and date; deletes nothing
 #   capacitycheck read-only: sizes and limits of our own hosting, before any move
+#   livechatcheck / livechaton / livechatoff  see or switch website chat for the shop ids in control file live-chat-shops (Eva's choice untouched)
 #   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   evatest    asks Eva the sample questions in eva-questions.json and prints what she said
 #   devicemarketpreview / devicemarketload  preview or load the approved buy and sell market prices, shown only; no shop's own price changes; devicemarketundo shows the earlier list again
@@ -112,7 +113,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
+declare -A SWITCH_ALLOW=([RA_BANK_TRANSFER_SHOPS]='0|24' [RA_AGENT_PRO_VOICE_LONG_SHOPS]='23,24|23' [RA_AGENT_TYPED_TRIAL_SHOPS]='0|24' [RA_EVA_SHOP_MINUTES]='none|44:200' [RA_PHONE_GRID_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_PHONE_SIGNS_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_LAYOUT_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_CHANGES_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_AGENT_TYPED_SHOPS]='0|24|44|24,44' [RA_MFA_SKIPS_ENABLED]='true|false' [RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_MOBILE_ANDROID_EVA_SHOPS]='0|24|all' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0|all' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_TYPES_SHOPS]='0|24|all' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
   [RA_MOBILE_BOOTH_TESTWEB]='true|false' [RA_WORKING_TESTWEB_CHECKOUT]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_PHONELABS_EXCHANGE_ENABLED]='true|false' [RA_PHONELABS_EXCHANGE_RECONCILE]='true|false'
@@ -244,6 +245,10 @@ rehearse)
   LEFT=$(pending "$W" | wc -l); echo "pending after: $LEFT"; [ "$LEFT" = 0 ] || OK=0
   (cd "$W" && "$PHP" artisan route:cache --no-ansi && "$PHP" artisan route:clear --no-ansi >/dev/null) && echo "ROUTE_CACHE=ok" || { echo "ROUTE_CACHE=FAIL"; OK=0; }
   smoke "$W" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" && echo "STEP2=ok" || { echo "STEP2=FAIL"; OK=0; }
+  # Information only, never a reason to pass or fail: how many of the approved accessory suggestions each shop shows without and with the new
+  # types. On this copy, rolled back there; shop numbers and counts, no names. Skipped when the list is not on the server.
+  if [ -f "$CTL/market-accessory-prices-20261226.csv" ]; then echo "== accessory suggestions on the copy, before and after RA_ACCESSORY_TYPES_SHOPS"
+    timeout 600 "$PHP" -d memory_limit=768M "$ROOT/deploy/cpanel/accessory-market-prices.php" "$W" "$CTL/market-accessory-prices-20261226.csv" count 2>&1 | tail -60; fi
   echo "== 3. roll the code back, keep the upgraded database"
   rsync -a --delete "${EXCL[@]}" "$L/" "$W/"
   (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
@@ -370,7 +375,7 @@ starteron|starteroff)
 switches)
   # Owner-approved on/off switches only. Every line is checked against SWITCH_ALLOW before anything changes; a dated copy of
   # the .env is kept and restored if the smoke test fails. Prints only the switch names and their new values.
-  REQ=$(tr -dc 'A-Za-z0-9_=|,\n' < "$CTL/switches" 2>/dev/null)
+  REQ=$(tr -dc 'A-Za-z0-9_=|,:\n' < "$CTL/switches" 2>/dev/null)
   # Keep this independent from payment, exchange and legacy switches. The old
   # filtered string only selects the guard. Never use it to write a host list.
   # Each isolated pilot switch must be the only entry in its request.
@@ -415,7 +420,7 @@ switches)
       N=${LINE%%=*}
       V=${LINE#*=}
       case "$N" in
-        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME)
+        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME|RA_QUICK_MODELS_ALL)
           [[ "$V" == true || "$V" == false || "$V" == off ]] || quick_reject ;;
         RA_QUICK_MODELS_TARGETS)
           if [[ -n "$V" && "$V" != off ]]; then
@@ -431,6 +436,22 @@ switches)
       [[ -z "${QUICK_SEEN[$N]:-}" ]] || quick_reject
       QUICK_SEEN[$N]=1
     done <<< "$REQ"
+  fi
+  if [[ "$REQ" == *RA_TESTWEB_EXTRA_SITES* ]]; then
+    # Test websites added without a release. One exact line; the deployed code decides which sites are valid.
+    QUICK=1
+    extra_reject() { rm -f "$CTL/switches"; echo "FAIL: invalid extra test website list; nothing changed"; exit 1; }
+    REQ=$(LC_ALL=C tr -dc 'A-Za-z0-9_=,.:\n-' < "$CTL/switches") || extra_reject
+    { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; } || extra_reject
+    [[ "$REQ" == RA_TESTWEB_EXTRA_SITES=* && "$REQ" != *$'\n'* ]] || extra_reject
+    V=${REQ#*=}
+    if [[ -n "$V" && "$V" != off ]]; then
+      "$PHP" -r '
+        require $argv[1]."/app/Services/RaCollectionRollout.php";
+        require $argv[1]."/app/Services/RaQuickModels.php";
+        exit(\App\Services\RaQuickModels::extraSites($argv[2]) ? 0 : 1);
+      ' -- "$L" "$V" || extra_reject
+    fi
   fi
   EXCHANGE_KEY=
   if [[ "$REQ" == *RA_PHONELABS_EXCHANGE* ]]; then
@@ -775,6 +796,11 @@ phoneevacheck)
   timeout 400 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 23 2>&1 | tail -60
   ;;
 
+phoneevanew)
+  # Read-only, the same way, as an Android version built with Eva: is she there for these shops, and do the billing pages stay out?
+  APP=eva timeout 300 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 23 44 19 46 47 48 2>&1 | tail -40
+  ;;
+
 phoneaicheck)
   # Read-only, the same way: which pages of the phone app speak of any AI, for the sample shop, the test shop and Phone Labs.
   WORD='(?:AI|[Mm]ake a video|[Vv]ideo maker|Growth Centre)' timeout 500 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 3 2>&1 | tail -90
@@ -789,6 +815,65 @@ phoneswitches)
   # Read-only: the phone app's switches, which pages have an AI company set up, and how many CRM logins have two-step. No keys or names.
   "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$L" 2>&1 | tail -40
   "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$H/soft-access-crm" crm 2>&1 | tail -10
+  ;;
+
+locktimes)
+  # Read-only: when a database step last waited too long, and on which table. Values are left out.
+  for f in $(ls -t "$L"/storage/logs/laravel*.log | head -2); do
+    tail -c 6000000 "$f" | grep -a "1205 Lock wait" | sed -E 's/^\[([^]]*)\].*SQL: ([a-z ]+ .?[a-z_]+).*/\1 | \2/' | cut -c1-120 | tail -6
+  done
+  ;;
+
+evaexam)
+  # Eva's test for the phone trader menu on the real voice model, as the test shop's owner. Saves nothing, turns nothing on.
+  U=$("$PHP" "$L/artisan" tinker --execute="echo 'ID='.App\Models\User::where('ra_shop_id',24)->where('ra_role','owner')->where('ra_status','active')->min('id');" 2>/dev/null | grep -oE "ID=[0-9]+" | cut -d= -f2)
+  C=""; [ "$(head -1 "$HOME/ra-release-control/evaexam-mode" 2>/dev/null)" = changes ] && C="--changes"
+  timeout 1500 "$PHP" "$L/artisan" ra:eva-exam "$U" $C 2>&1 | tail -150
+  ;;
+
+typedlook)
+  # Read-only: which shops have the typed chat that does jobs.
+  "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" 2>&1 | tail -20
+  ;;
+
+typedaddress)
+  # Read-only: the Repair Agent page at the shop's own address, as its owner gets it.
+  "$PHP" "$ROOT/deploy/cpanel/typed-address-check.php" "$L" 2>&1 | tail -20
+  ;;
+
+typednext)
+  # The typed chat's code on this branch, tried in a private copy before it is live: the test shop's owner, Google for real, all taken back.
+  W=$H/ra-typed-next; rm -rf "$W"; mkdir -p "$W"
+  rsync -a --exclude='storage/' --exclude='bootstrap/cache/*.php' --exclude='tests/' --exclude='.env' --exclude='public/' "$L/" "$W/"
+  mkdir -p "$W/storage/app" "$W/storage/framework/cache/data" "$W/storage/framework/sessions" "$W/storage/framework/views" "$W/storage/logs" "$W/public"; ln -s "$L/.env" "$W/.env"
+  rsync -a "$R/app/Services/AgentChat/" "$W/app/Services/AgentChat/"; rsync -a "$R/resources/eva/" "$W/resources/eva/"
+  timeout 200 "$PHP" "$ROOT/deploy/cpanel/typed-next-check.php" "$W" 2>&1 | tail -50
+  rm -rf "$W"; echo "private copy deleted"
+  ;;
+
+typedrelay)
+  # A browser test on a made-up shop asks Google through here for up to 7 minutes. Changes nothing.
+  timeout 460 "$PHP" "$ROOT/deploy/cpanel/typed-relay.php" "$L" "$CTL" 2>&1 | tail -5
+  ;;
+
+typedcheck)
+  # The same, and four typed messages answered by Google as the test shop's owner, all taken back.
+  timeout 200 "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" ask 2>&1 | tail -40
+  ;;
+
+evaminutes)
+  # Read-only: minutes a day with Eva, by shop, and what each person of shop 44 has left.
+  "$PHP" "$ROOT/deploy/cpanel/eva-minutes-check.php" "$L" 44 2>&1 | tail -40
+  ;;
+
+phonepages)
+  # Read-only: the phone trader pages for the test shop and the test copies, and that shops 19, 3 and 44 do not have them.
+  timeout 300 "$PHP" "$ROOT/deploy/cpanel/phone-pages-check.php" "$L" 24 46 47 48 19 3 44 2>&1 | tail -20
+  ;;
+
+skipscheck)
+  # The three authenticator skips: counts only, and a made-up owner on shop 24 that is taken back in the same step.
+  "$PHP" "$ROOT/deploy/cpanel/skips-check.php" "$L" 2>&1 | tail -20
   ;;
 
 twostepcheck)
@@ -834,6 +919,12 @@ marketpreview|marketload|marketundo)
   "$PHP" "$ROOT/deploy/cpanel/market-prices.php" "$L" "$HOME/ra-release-control/market-repair-prices-20261226.csv" "$(case "$ACTION" in marketload) echo apply;; marketundo) echo undo;; *) echo preview;; esac)" 2>&1 | tail -120
   ;;
 
+accpricepreview|accpriceload|accpriceundo)
+  # The approved accessory suggestions from ~/ra-release-control/market-accessory-prices-20261226.csv. The preview is rolled back.
+  F=$CTL/market-accessory-prices-20261226.csv; [ -f "$F" ] || { echo "no accessory list"; exit 1; }; chmod 600 "$F"
+  "$PHP" -d memory_limit=768M "$ROOT/deploy/cpanel/accessory-market-prices.php" "$L" "$F" "$(case "$ACTION" in accpriceload) echo apply;; accpriceundo) echo undo;; *) echo preview;; esac)" 2>&1 | tail -90
+  ;;
+
 devicesheetcheck)
   # Read-only: condition names and counts for each shop.
   "$PHP" "$ROOT/deploy/cpanel/device-sheet-check.php" "$L" 2>&1 | tail -150
@@ -857,6 +948,11 @@ pricepagecheck)
 googlecheck)
   # Read-only: yes/no, counts and dates; never a key.
   "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -90
+  ;;
+
+googlekeyproject)
+  # Read-only: which Google project Eva's key belongs to; never the key.
+  "$PHP" "$ROOT/deploy/cpanel/google-key-project.php" "$L" 2>&1 | tail -20
   ;;
 
 salessite)
@@ -915,6 +1011,11 @@ siteopencheck)
   "$PHP" "$ROOT/deploy/cpanel/site-open-check.php" "$CTL/site-open" --images 2>&1 | tail -90
   ;;
 
+siteread)
+  # Read-only: folders and named parts of files of one shop's own website, from a private list. Never .env files.
+  "$PHP" "$ROOT/deploy/cpanel/site-read.php" "$L" "$CTL/site-read.json" 2>&1 | tail -260
+  ;;
+
 sitechangelook|sitechangeapply|sitechangeundo|sitechangeexact)
   # Named files of one shop's own website, from a private plan; backs up first and puts everything back if a page stops opening.
   "$PHP" "$ROOT/deploy/cpanel/site-file-change.php" "$L" "${ACTION#sitechange}" "$CTL/site-change-plan.json" "$CTL/site-change-undo.json" 2>&1 | tail -90
@@ -957,6 +1058,12 @@ testwebordercheck|testweborders)
   "$PHP" "$ROOT/deploy/cpanel/testweb-orders.php" "$L" "$CTL/testweb-orders" $OPT 2>&1 | tail -40
   ;;
 
+livechatcheck|livechaton|livechatoff)
+  # Website chat for the shop ids in the control file live-chat-shops. Check changes nothing; on/off changes only the chat button tick.
+  case "$ACTION" in livechaton) OPT=on;; livechatoff) OPT=off;; *) OPT=;; esac
+  "$PHP" "$ROOT/deploy/cpanel/live-chat-shops.php" "$L" "$CTL/live-chat-shops" $OPT 2>&1 | tail -80
+  ;;
+
 themecheck)
   # Read-only: chosen, installed and published theme per shop, and what its web addresses show.
   "$PHP" "$ROOT/deploy/cpanel/theme-check.php" "$L" 2>&1 | cut -c1-400 | tail -120
@@ -987,6 +1094,11 @@ livecompare)
 supportmaillook)
   # Read-only: whether our own support mailbox's domain can send email. Changes nothing.
   "$PHP" "$ROOT/deploy/cpanel/mail-domain-look.php" "$L" repairagent.uk support 2>&1 | tail -40
+  ;;
+
+supportmailsend)
+  # One approved email from our support mailbox, once, from the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/support-mail-send.php" "$L" repairagent.uk support "$HOME/ra-support-mail" "$CTL/support-mail.json" 2>&1 | tail -20
   ;;
 
 supportmailonce)
@@ -1029,6 +1141,97 @@ loginoff)
 planprices)
   # Read-only: what the Plugins page can sell and which prices are missing.
   "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
+  ;;
+
+labspaylook|labspaypause|labspayback)
+  # Shop 3 only, on the owner's yes 30 Dec 2026: online payment paused until its owner approves. "back" needs the owner's own yes.
+  K="$H/backups/online-pay-shop3-before.json"; M=look
+  if [ "$ACTION" = labspaypause ]; then M=pause; [ -e "$K" ] && { echo "STOPPED: already paused once, copy kept"; exit 0; }; fi
+  [ "$ACTION" = labspayback ] && M=back
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 3 "$K" "$M" "owner asked: paused until the shop approves its test website" 2>&1 | tail -20
+  ;;
+
+onlinepaylook)
+  # Read-only: which shops have online payment on. On/off only.
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
+  ;;
+
+newshopslook)
+  # Read-only: what is already there before shops or branches are added. The list is a private control file.
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
+  ;;
+
+newshopsplan|newshopsset)
+  # Owner, 30 Dec 2026: adds the shops and branches in a private list. plan changes nothing; set applies it. Emails nobody.
+  M=plan; [ "$ACTION" = newshopsset ] && M=apply
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-set.php" "$L" "$CTL/new-shops-set.json" "$H/backups/new-shops-before-$TS.json" "$M" 2>&1 | tail -30
+  ;;
+
+testsiteslook)
+  # Read-only: which shops' test websites exist and open.
+  "$PHP" "$ROOT/deploy/cpanel/test-sites-look.php" "$L" 2>&1 | tail -90
+  ;;
+
+onlinepaypausecheck|onlinepaypause)
+  # Owner, 30 Dec 2026: no online payment for the two shops without their own Stripe keys. Pay at Store stays on.
+  M=look; [ "$ACTION" = onlinepaypause ] && M=pause
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
+  ;;
+
+typedtrialcheck)
+  # The typed chat trial rehearsed on the test shop: settings changed in the script only, everything taken back.
+  timeout 150 "$PHP" "$ROOT/deploy/cpanel/typed-trial-check.php" "$L" 2>&1 | tail -90
+  ;;
+
+ownerloginlook)
+  # Read-only: owner logins of the shops in the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-look.php" "$L" "$H/ra-release-control/owner-logins.json" 2>&1 | tail -80
+  ;;
+
+crmoneemaillook)
+  # Read-only: one CRM client and its contacts, by the domain in the private control file.
+  "$PHP" "$ROOT/crm/contacts/one-email-look.php" "$H/soft-access-crm" "$(tr -d ' \r\n' < "$H/ra-release-control/crm-one-domain")" 2>&1 | tail -30
+  ;;
+
+crmoneemailadd)
+  # Adds one contact email to one CRM client from the private control file; overwrites nothing.
+  "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
+  ;;
+
+ownerloginadd)
+  # Adds a second owner login to one shop from the private control file; sends nothing.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-add.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -20
+  ;;
+
+backupcompare)
+  # Read-only: what differs between the newest two database backups, sizes only.
+  "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
+  ;;
+
+siteweblog)
+  "$PHP" "$ROOT/deploy/cpanel/site-weblog.php" "$L" phonelabs.co.uk testweb.phonelabs.co.uk "2026-12-30 06:08:00" "2026-12-30 06:32:00" 2>&1 | tail -260
+  ;;
+paytrace)
+  # Read-only: shop 3 online bookings of 30 Dec and the log around a failed payment.
+  timeout 70 "$PHP" "$ROOT/deploy/cpanel/pay-trace.php" "$L" 3 "2026-12-29 20:00:00" "2026-12-30 20:50:00" 2>&1 | tail -120
+  ;;
+
+aftertestweb)
+  # Read-only check of the shops' test websites after a release.
+  "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 15:02:00" 2>&1 | tail -40
+  ;;
+
+publicsitelook)
+  # Read-only: is our own domain ready for the public website, and what is there now.
+  "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
+  ;;
+
+publicsite)
+  # Owner, 30 Dec 2026: our public website on our own domain. Copies it there; the website it copies, POS, CRM, Super Admin, DNS and mailboxes are untouched.
+  OUT="$H/backups/public-site-$TS"; mkdir -p "$OUT"
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" build "$PUB/site" "$OUT" repairagent.uk pos.phonelabsburnley.co.uk superadmin.phonelabsburnley.co.uk 2>&1 | tail -8
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL: not built; nothing changed"; exit 1; }
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" put "$L" "$OUT" repairagent.uk 2>&1 | tail -40
   ;;
 
 wrongnamecheck)
@@ -1134,6 +1337,20 @@ crmnameslook|crmnames)
   "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
   ;;
 
+crmcompanycheck|crmcompany)
+  # Company details into empty places on client records, from a private file. crmcompanycheck saves nothing; crmcompany backs up first.
+  C=$H/soft-access-crm; F=$CTL/crm-company.json; chmod 600 "$F"; W=
+  if [ "$ACTION" = crmcompany ]; then
+    B=$H/backups/crm-company-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" clients client_branches contacts pos_mappings | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && chmod 600 "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
+  fi
+  "$PHP" "$ROOT/crm/contacts/company-fill.php" "$C" "$F" $W
+  ;;
+crmcompanylook)
+  # Read-only: what each client already holds.
+  "$PHP" "$ROOT/crm/contacts/company-look.php" "$H/soft-access-crm" 2>&1 | tail -80
+  ;;
 crmcontactslook|crmcontactsload)
   # The shops' own phone, email and website, and each person's role, from two private files.
   C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"
@@ -1251,6 +1468,18 @@ playreviewer|playreviewerrenew|playreviewerclose)
   (cd "$L" && "$PHP" artisan ra:play-reviewer --file="$D/reviewer-login.txt" --apply --no-ansi 2>&1 | tail -4)
   ls -l "$D" | awk 'NR>1{print $1,$5,$9}'
   ;;
+testcopiesaddcheck|testcopiesadd)
+  # Later old-POS changes (one return, one open delivery) into shop 19's test copies, once only. add: the whole database is backed up first.
+  D=$H/ra-test-copies/changes-20261230.json; [ -s "$D" ] || { echo "FAIL: no data file"; exit 1; }; chmod 600 "$D"
+  if [ "$ACTION" = testcopiesadd ]; then
+    umask 077; B="$H/backups/pos-before-test-copies-$(date +%Y%m%d-%H%M%S).sql.gz"
+    printf '[client]\nhost=%s\nuser=%s\npassword="%s"\n' "$(envget DB_HOST "$L/.env")" "$(envget DB_USERNAME "$L/.env")" "$(envget DB_PASSWORD "$L/.env")" > "$H/.rarel.cnf"
+    mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$L/.env")" | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && [ "$(stat -c %s "$B")" -gt 500000 ] || { echo "FAIL: backup"; exit 1; }; echo "backup $B $(du -h "$B" | cut -f1)"
+    "$PHP" "$ROOT/deploy/cpanel/test-copies-add.php" "$L" 19 load "$D" 2>&1 | tail -70
+  else "$PHP" "$ROOT/deploy/cpanel/test-copies-add.php" "$L" 19 check "$D" 2>&1 | tail -70; fi
+  ;;
+
 testcopiesshow|testcopieslook|testcopiesmake|testcopiesaddresses|testcopiesloadcheck|testcopiesload|testcopiesrenew|testcopiesoff)
   # Test copies of shop 19's POS on its own domain (owner, 29 Dec 2026). They can't message anyone or take a card. The logins go to a private file, never printed.
   D=$H/ra-test-copies; STEP=${ACTION#testcopies}; umask 077; mkdir -p "$D"; [ -e "$D/old-records.json" ] && chmod 600 "$D/old-records.json"

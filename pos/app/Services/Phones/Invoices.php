@@ -33,12 +33,33 @@ final class Invoices
         return Words::say(self::lang($shop, $sale), 'Invoice '.$d['document_number'].' from '.$d['seller']['name'].'. Total '.PhoneTrade::money((int) $d['totals']['gross_pence']).'.')."\n".self::link($sale);
     }
 
+    /** How the sale was paid when it was made, in words. */
+    public static function ways(array $d): string
+    {
+        $say = ['cash' => 'Cash', 'card_recorded' => 'Card', 'card' => 'Card', 'bank_transfer_recorded' => 'Bank transfer', 'on_account' => 'On account'];
+        $of = ($d['payment']['version'] ?? null) === 2 ? array_column($d['payment']['tenders'] ?? [], 'method') : array_filter([(string) ($d['payment']['method'] ?? '')]);
+        $out = array_values(array_unique(array_map(fn ($m) => $say[$m] ?? ucfirst(str_replace('_', ' ', $m)), $of)));
+        if ((int) $d['totals']['gross_pence'] > (int) $d['payment']['paid_pence'] && !in_array('On account', $out, true)) $out[] = 'On account';
+        return implode(', ', $out) ?: 'Nothing to pay';
+    }
+
+    /** Who a sale's invoice would go to. */
+    public static function to(int $shop, int $sale): object
+    {
+        $s = DB::table('ra_sales as s')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->where('s.ra_shop_id', $shop)->where('s.id', $sale)->first(['s.id', 's.ra_customer_id', 'c.name', 'c.phone', 'c.email']) ?? abort(404);
+        $a = Accounts::forCustomer($shop, $s->ra_customer_id);
+        $s->grp = (string) ($a->whatsapp_group ?? '');
+        $s->language = (string) ($a->language ?? '');
+        return $s;
+    }
+
     /** Extra lines under an invoice's totals: balances, bank details, notes and terms. */
     public static function under(int $shop, int $sale): array
     {
         $x = PhoneSale::forSale($sale);
         $set = self::settings($shop);
-        return ['balance' => $x && $set->show_balance && isset($x->balance_after_pence) ? [(int) $x->balance_before_pence, (int) $x->balance_after_pence] : null, 'bank' => $set->bank_details, 'payment_note' => $set->payment_note, 'terms' => $set->invoice_terms, 'receipt_terms' => $set->receipt_terms];
+        $own = in_array($x->currency ?? '', ['USD', 'EUR'], true) ? PhoneRules::shop($shop)['bank_'.strtolower($x->currency)] : ''; // agreed in dollars or euros, paid to that account
+        return ['balance' => $x && $set->show_balance && isset($x->balance_after_pence) ? [(int) $x->balance_before_pence, (int) $x->balance_after_pence] : null, 'bank' => $x->own_bank ?? ($own ?: $set->bank_details), 'payment_note' => $set->payment_note, 'terms' => $x->own_terms ?? $set->invoice_terms, 'receipt_terms' => $set->receipt_terms];
     }
 
     public static function pdf(int $shop, int $sale): string
@@ -47,13 +68,15 @@ final class Invoices
         $m = fn (int $p) => PhoneTrade::money($p);
         $u = self::under($shop, $sale);
         $p = new PhonePdf(trim($d['seller']['name'].'  Invoice '.$d['document_number']), Words::paper($shop, $a?->ra_customer_id));
-        $p->text(40, 800, (string) $d['seller']['name'], 17, true);
-        $p->text(555, 802, $d['has_margin'] ? 'Margin scheme invoice' : 'Invoice', 13, true, 'r');
-        $p->text(555, 785, (string) $d['document_number'], 10, false, 'r');
-        $p->text(555, 771, \Carbon\Carbon::parse($d['issued_at'])->format('j F Y'), 10, false, 'r');
+        $o = Papers::top($p, $shop); // a logo pushes the first lines down
+        $p->text(40, 800 - $o, (string) $d['seller']['name'], 17, true);
+        $p->text(555, 802 - $o, $d['has_margin'] ? 'Margin scheme invoice' : (PhoneRules::shop($shop)['invoice_title'] ?: 'Invoice'), 13, true, 'r');
+        $p->text(555, 785 - $o, (string) $d['document_number'], 10, false, 'r');
+        $p->text(555, 771 - $o, \Carbon\Carbon::parse($d['issued_at'])->format('j F Y'), 10, false, 'r');
+        $p->text(555, 757 - $o, 'Payment: '.self::ways($d), 10, false, 'r');
         $left = array_merge(PhonePdf::wrap(implode("\n", array_filter([$d['seller']['branch_name'], $d['seller']['address'], $d['seller']['phone']])), 250, 9), $d['seller']['vat_number'] ? ['VAT number '.$d['seller']['vat_number']] : []);
-        foreach ($left as $n => $l) $p->text(40, 784 - $n * 12, $l);
-        $y = min(745, 784 - count($left) * 12 - 14);
+        foreach ($left as $n => $l) $p->text(40, 784 - $o - $n * 12, $l);
+        $y = min(733, 784 - count($left) * 12 - 14) - $o;
         $p->line($y + 12);
         $p->text(40, $y - 4, 'Invoice to', 8, true, 'l', 0.4);
         $to = PhonePdf::wrap(implode("\n", array_filter([$d['buyer']['name'] ?: 'Walk-in customer', $d['buyer']['address'], $a?->company_number ? 'Company number '.$a->company_number : null, ($v = $x?->customer_vat_number ?: $a?->vat_number) ? 'VAT number '.$v : null])), 300, 9.5);
@@ -136,14 +159,21 @@ final class Invoices
         return ['words' => self::line($shop, $sale, $d), 'open' => $a->whatsapp_group];
     }
 
-    public static function whatsapp(object $user, int $shop, int $sale, string $phone, string $key): string
+    /** A phone number the way WhatsApp wants it. */
+    public static function number(string $phone): string
     {
-        \App\Support\TestCopy::stop($shop, 'phones');
-        [$d] = self::sale($shop, $sale);
         $n = preg_replace('/\D/', '', $phone);
         if (str_starts_with($n, '00')) $n = substr($n, 2);
         if (str_starts_with($n, '0')) $n = '44'.substr($n, 1);
         if (!preg_match('/^\d{10,15}$/D', $n)) PhoneTrade::no('Type the customer\'s WhatsApp number.', 'phone');
+        return $n;
+    }
+
+    public static function whatsapp(object $user, int $shop, int $sale, string $phone, string $key): string
+    {
+        \App\Support\TestCopy::stop($shop, 'phones');
+        [$d] = self::sale($shop, $sale);
+        $n = self::number($phone);
         DB::table('ra_sale_sends')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_sale_id' => $sale, 'how' => 'whatsapp', 'sent_to' => $n, 'files' => 'link', 'status' => 'opened', 'request_key' => $key, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
         $words = self::line($shop, $sale, $d);
         return "https://wa.me/$n?text=".rawurlencode($words);

@@ -11,7 +11,7 @@ final class PhoneDrafts
 
     public static function save(int $shop, int $branch, int $user, ?int $id, ?int $customer, array $data): ?int
     {
-        $data = array_intersect_key($data, array_flip(['sale_type', 'note', 'sold_on', 'lines', 'discount', 'discount_type', 'charge', 'charge_name', 'currency', 'rate', 'order_id']));
+        $data = array_intersect_key($data, array_flip(['sale_type', 'note', 'sold_on', 'lines', 'discount', 'discount_type', 'charge', 'charge_name', 'currency', 'rate', 'order_id', 'own', 'own_bank', 'own_terms']));
         $cur = ($data['currency'] ?? '') && preg_match('/^\d{1,5}(\.\d{1,6})?$/D', (string) ($data['rate'] ?? '')) && (float) $data['rate'] > 0 ? [$data['currency'], (int) round((float) $data['rate'] * 1000000)] : null;
         $data['lines'] = array_map(fn ($l) => ['s' => (string) ($l['s'] ?? ''), 'i' => (int) ($l['i'] ?? 0), 'n' => PhoneTrade::clean($l['n'] ?? '', 180), 'q' => max(1, (int) ($l['q'] ?? 1)), 'p' => (string) ($l['p'] ?? ''), 't' => $l['t'] ?? null], array_values($data['lines'] ?? []));
         if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->exists()) $customer = null;
@@ -48,10 +48,10 @@ final class PhoneDrafts
             array_push($bad, ...$f['bad']);
         }
         foreach ($x['lines'] as $l) if ($l['s'] === '') {
-            $p = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $d->ra_branch_id))->where('p.ra_shop_id', $shop)->where('p.id', $l['i'])->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0)->first(['p.id', 'p.name', 'p.cost_pence', 's.quantity']);
+            $p = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $d->ra_branch_id))->where('p.ra_shop_id', $shop)->where('p.id', $l['i'])->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0)->first(['p.id', 'p.name', 'p.cost_pence', 's.quantity', 's.box_number', 's.row_number']);
             if (!$p) { $bad[] = ($l['n'] ?: 'One item').' is not in stock now.'; continue; }
             if ($p->quantity < $l['q']) $bad[] = "Only $p->quantity of $p->name left.";
-            $rows[] = ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => self::price($l['p']), 'q' => min($l['q'], (int) $p->quantity), 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => $l['t'] ?? 'standard', 'info' => '', 'typed' => true];
+            $rows[] = ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => self::price($l['p']), 'q' => min($l['q'], (int) $p->quantity), 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => $l['t'] ?? 'standard', 'info' => '', 'at' => PhoneSale::spot($at ??= (string) DB::table('ra_branches')->where('id', $d->ra_branch_id)->value('name'), $p->box_number, $p->row_number), 'typed' => true];
         }
         return ['id' => (int) $d->id, 'branch' => (int) $d->ra_branch_id, 'customer' => (int) $d->ra_customer_id ?: null, 'corrects' => $d->corrects_sale_id, 'lines' => $rows, 'bad' => $bad, 'updated_at' => $d->updated_at] + array_diff_key($x, ['lines' => 1]);
     }
