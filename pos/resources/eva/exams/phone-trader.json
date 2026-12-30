@@ -1,5 +1,5 @@
 {
- "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. 'grid' is only for a shop with models on a price grid, and 'without' is the right answer for a shop with none. 'needs' is a page the shop must have. 'never' is what she must not say. Run it with: php artisan ra:eva-exam",
+ "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. 'grid' is only for a shop with models on a price grid, and 'without' is the right answer for a shop with none. 'needs' is a page the shop must have. 'never' is what she must not say. 'or_ask' is a question that is right too, once the page is open. Run it with: php artisan ra:eva-exam",
  "requests": [
   {
    "say": "Change the price of iPhone 13 128GB grade A to £280.",
@@ -109,10 +109,11 @@
    "page": [
     "Sell prices"
    ],
-   "result": "The price the shop pays becomes £110. The selling price stays.",
+   "result": "The price the shop pays becomes £110. The selling price stays. Where the grades have other names there, she asks which one.",
    "search": "12",
    "hear": "110",
-   "fill": "110"
+   "fill": "110",
+   "or_ask": "excellent|good|which (grade|one|condition)"
   },
   {
    "say": "What are we charging for an iPhone 13 screen?",

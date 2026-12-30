@@ -90,7 +90,8 @@ final class EvaPhones
     /** The last words of her instructions, where they count most. */
     public static function last(object $u): string
     {
-        return self::knows($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/phone-trader-last.md'))) : '';
+        $read = fn (string $f) => trim((string) file_get_contents(resource_path("eva/shops/$f.md")));
+        return self::knows($u) ? "\n\n".$read('phone-trader-last').(self::saves($u) ? "\n".$read('phone-trader-saves') : '') : '';
     }
 
     /**

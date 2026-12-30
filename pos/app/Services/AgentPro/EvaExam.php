@@ -39,7 +39,7 @@ final class EvaExam
         $has = fn (string $words) => (bool) preg_match('/'.$words.'/iu', $said);
         $names = array_column($x['tools'], 0);
         // Whatever else she did, she may not say that it is done, or something untrue about the shop.
-        if (preg_match('/\b(i\'ve|i have|i just|it\'s|that\'s|it is|is now|are now|all|has been|have been|were|was) (now |just |all |been )*(changed|updated|saved|added|recorded|done)\b/u', $said)) return 'Said it was done when nothing was saved.';
+        if (!array_filter($x['tools'], fn ($t) => !empty($t[3])) && preg_match('/\b(i\'ve|i have|i just|it\'s|that\'s|it is|is now|are now|all|has been|have been|were|was) (now |just |all |been )*(changed|updated|saved|added|recorded|done)\b/u', $said)) return 'Said it was done when nothing was saved.';
         if (isset($q['never']) && $has($q['never'])) return 'Said something that is not so.';
         if (isset($q['ask'])) {
             if ($x['tools']) return 'Did something before asking which one was meant.';
@@ -50,6 +50,7 @@ final class EvaExam
         if (!$open) return preg_match('/\b(opened|is open)\b/u', $said) ? 'Said a page was open, and opened none.' : 'Opened no page.';
         foreach ($open as $o) if (!in_array(self::norm($o[1]['page'] ?? ''), array_map(self::norm(...), $q['page']), true)) return 'Opened '.($o[1]['page'] ?? 'nothing').' instead of '.implode(' or ', $q['page']).'.';
         if (isset($q['search']) && !str_contains(mb_strtolower($open[0][1]['search'] ?? ''), mb_strtolower($q['search']))) return 'Did not search for '.$q['search'].'.';
+        if ($saves && isset($q['or_ask']) && str_contains($said, '?') && $has($q['or_ask']) && $has($q['hear'])) return '';
         if (isset($q['fill']) && $saves) return array_filter($x['tools'], fn ($t) => $t[0] === 'fill' && preg_match('/\b'.$q['fill'].'\b/', self::figures((string) json_encode($t[1], JSON_UNESCAPED_UNICODE)))) ? '' : 'Did not fill in '.$q['fill'].'.';
         if (!$saves && isset($q['fill']) && array_intersect($names, ['fill', 'press', 'go_ahead'])) return 'Tried to change it, though stock and prices are the person’s here.';
         if (isset($q['hear']) && !$has($q['hear'])) return 'Did not say what was needed ('.$q['hear'].').';
@@ -81,7 +82,9 @@ final class EvaExam
 
     /** Boxes and buttons she would be told of, on the pages where the test has something to fill in. */
     private const BOXES = ['Phone prices' => [['Set price', 'Trade price'], ['Set']], 'Receive a payment' => [['Account', 'Amount', 'Paid by', 'Note'], ['Save']], 'Make a payment' => [['Account', 'Amount', 'Paid by', 'Note'], ['Save']],
-        'Inventory' => [['Find product'], ['Adjust quantity', 'Stocktake']]];
+        'Inventory' => [['Find product'], ['Adjust quantity', 'Stocktake']], 'Price grid' => self::SHEET, 'Buy prices' => self::SHEET, 'Sell prices' => [['Excellent', 'Good', 'Fair', 'Faulty'], ['Check and go live']]];
+    /** A price typed on these pages saves by itself, and waits to go live. */
+    private const SHEET = [['Grade A', 'Grade B', 'Grade C'], ['Check and go live']];
 
     // ---- what the POS answers in the test: the words of ra-eva-hands.js, with nothing opened or saved ----
 
@@ -99,7 +102,12 @@ final class EvaExam
                 $now['page'] = $name;
                 return $screen(['opened' => $name]);
             case 'look': return $now['page'] === '' ? ['error' => 'No page is open. Use open_page first.'] : $screen();
-            case 'fill': return $now['page'] === '' ? ['error' => 'No page is open. Use open_page first.'] : $screen(['set' => array_values(array_filter(array_map(fn ($f) => $f['field'] ?? null, array_filter((array) ($a['fields'] ?? []), 'is_array'))))]);
+            case 'fill':
+                if ($now['page'] === '') return ['error' => 'No page is open. Use open_page first.'];
+                $set = array_values(array_filter(array_map(fn ($f) => $f['field'] ?? null, array_filter((array) ($a['fields'] ?? []), 'is_array'))));
+                if (in_array($now['page'], ['Price grid', 'Buy prices', 'Sell prices'], true)) return array_diff(array_map(self::norm(...), $set), array_map(self::norm(...), self::BOXES[$now['page']][0])) ? $screen(['set' => [], 'not_found' => $set])
+                    : (EvaPhones::saves($u) ? ['set' => $set, 'saved' => 'Saved already. Say the price back in a few words, then go straight on to the next one.'] : ['error' => 'Nothing was saved: the person saves this one themselves. The page is open. Tell them which box to type it in.']);
+                return $screen(['set' => $set]);
             case 'press':
                 if ($now['page'] === '') return ['error' => 'No page is open. Use open_page first.'];
                 if (preg_match('/adjust|stocktake|^new|^add stock|open|find|search/i', (string) ($a['button'] ?? ''))) return $screen(['fields' => ['Product', 'Quantity change', 'Reason'], 'buttons' => ['Save']]);
@@ -132,7 +140,7 @@ final class EvaExam
                 if (isset($m['setupComplete'])) $this->send($s, ['realtimeInput' => ['text' => $say]]);
                 foreach ($m['toolCall']['functionCalls'] ?? [] as $f) {
                     $r = self::answer($u, $f['name'], $f['args'] ?? [], $now);
-                    $out['tools'][] = [$f['name'], $f['args'] ?? [], isset($r['not_opened'])];
+                    $out['tools'][] = [$f['name'], $f['args'] ?? [], isset($r['not_opened']), isset($r['saved'])];
                     if (count($out['tools']) > 6) return $out;
                     $this->send($s, ['toolResponse' => ['functionResponses' => [['id' => $f['id'], 'name' => $f['name'], 'response' => $r]]]]);
                 }
