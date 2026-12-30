@@ -16,6 +16,6 @@ $api2 = new ReflectionMethod($cp, 'api2');
 foreach ([['Stats', 'lastvisitors'], ['LastVisitors', 'lastvisitors']] as [$mod, $fn]) try { $r = $api2->invoke($cp, $u, $mod, $fn, ['domain' => $site, 'ssl' => 1]); echo "== $mod::$fn ".count($r)." rows\n"; foreach (array_slice($r, 0, 5) as $x) echo ' '.mb_substr($hide(json_encode($x)), 0, 300)."\n"; } catch (Throwable $e) { echo "== $mod::$fn not read: ".$why($e); }
 // What reached the POS from every shop website through its forwarding file (the POS's own web log, on our side).
 $by = []; $h = @fopen('/home/phonelabs/access-logs/pos-origin.phonelabsburnley.co.uk-ssl_log', 'r'); while ($h && ($l = fgets($h)) !== false)
-    if (preg_match('/^(\S+) .*?\[(\d\d)\/(\w{3})\/(\d{4}):(\d\d:\d\d:\d\d) ([+-]\d{4})\] "(\w+) ([^ ?"]*)[^"]*" (\d{3}) (\S+) "[^"]*" "([^"]*)"/', $l, $m) && ($w = strtotime("$m[2] $m[3] $m[4] $m[5] $m[6]")) >= $t($from) && $w <= $t($to))
+    if (preg_match('/^(\S+) .*?\[(\d\d)\/(\w{3})\/(\d{4}):(\d\d:\d\d:\d\d) ([+-]\d{4})\] "(\w+) ([^ ?"]*)[^"]*" (\d{3}) (\S+) "[^"]*" "([^"]*)"/', $l, $m) && ($w = strtotime("$m[2] $m[3] $m[4] $m[5] $m[6]")) >= $t($from) && $w <= $t($to) && !(preg_match('/curl/i', $m[11]) || ($m[9] < 400 && preg_match('/\.(css|js|png|jpe?g|webp|svg|woff2?|ico)$/', $m[8]))))
         echo ' '.gmdate('H:i:s', $w)." from ".substr(md5($m[1]), 0, 4)." $m[7] ".mb_substr($m[8], 0, 60)." $m[9] $m[10] ".(preg_match('/HeadlessChrome|curl|bot|iPhone|Android|Windows|Macintosh|Linux/i', $m[11], $b) ? $b[0] : 'other')."\n";
 echo "WEBLOG=done\n";
