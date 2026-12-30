@@ -305,13 +305,13 @@ class RaServiceQuote
         return round(2 * $r * asin(min(1, sqrt($a))), 2);
     }
 
-    /** Band containing $miles: min inclusive, max exclusive, except the last band whose max is inclusive. */
-    public function bandFor(int $shopId, string $type, float $miles): ?array
+    /** Band containing $miles: min inclusive, max exclusive. Legacy callers keep inclusive final max. */
+    public function bandFor(int $shopId, string $type, float $miles, bool $maxExclusive = false): ?array
     {
         $bands = $this->bands($shopId, $type);
         $last = count($bands) - 1;
         foreach ($bands as $i => $b) {
-            if ($miles >= $b['min'] && ($miles < $b['max'] || ($i === $last && $miles <= $b['max']))) return $b;
+            if ($miles >= $b['min'] && ($miles < $b['max'] || (!$maxExclusive && $i === $last && $miles <= $b['max']))) return $b;
         }
         return null;
     }
@@ -390,7 +390,7 @@ class RaServiceQuote
                     $pin = $to ? $this->branchPin($shopId, isset($ctx['branch_id']) ? (int) $ctx['branch_id'] : null) : null;
                     if ($to && $pin) $miles = self::haversineMiles($pin[0], $pin[1], $to[0], $to[1]);
                 }
-                if ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles))) {
+                if ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles, $signedRepair && $strictLocal))) {
                     $distance = ['type' => 'distance_band', 'miles' => $miles, 'band' => [$band['min'], $band['max']], 'label' => $strictLocal ? "Distance charge ({$miles} approximate straight-line miles)" : "Distance charge ({$miles} miles)", 'price_pence' => $band['price_pence']];
                 } elseif ($miles !== null) {
                     return $no('Sorry, this address is outside our service area.');
@@ -407,6 +407,11 @@ class RaServiceQuote
         if ($distance && $cfg->charge_enabled) {
             if ($feeMode === 'replace') $parts = array_values(array_filter($parts, fn ($p) => $p['type'] !== 'named_charge'));
             $parts[] = $distance;
+        }
+        // The active standard postal charge must be configured independently of
+        // optional return postage. A deliberately configured £0 is valid.
+        if ($signedRepair && $method === 'postal' && $cfg->charge_enabled && !$named) {
+            return $no('Please contact the shop to confirm the service fee.');
         }
         // Q19: postal repairs list return postage as its own line. The customer pays by default; when the shop
         // pays, the line is shown at £0 so the customer can see return postage is included.

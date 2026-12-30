@@ -31,8 +31,12 @@ final class RaSignedRepairActivationTest extends TestCase
             parse_str(parse_url($r->url(),PHP_URL_QUERY)??'',$q);
             $pc=RaLocalPostcodeLookup::format($q['postcode']??'');
             $unknown=$pc==='BT99 9ZZ';
+            // Synthetic points at exact straight-line distance boundaries. No real geodata.
+            $miles=['BB11 1AB'=>2.99,'BB11 1AD'=>3.00,'BB11 1AE'=>4.99,'BB11 1AF'=>5.00,
+                'BB11 1AG'=>6.99,'BB11 1AH'=>7.00,'BB11 1AJ'=>9.99,'BB11 1AL'=>10.00,'BB11 1AN'=>10.01][$pc]??null;
+            $latitude=$miles!==null?53.789+rad2deg($miles/3958.8):($pc==='M1 1AE'?53.483487:53.789);
             return Http::response(['status'=>$unknown?'no_matches':'ok','source'=>'local_index','postcode'=>$pc,
-                'postcode_location'=>$unknown?null:['latitude'=>$pc==='M1 1AE'?53.483487:53.789,'longitude'=>-2.24,'source'=>'ONSPD_NOV_2026_GB','approximate'=>true],
+                'postcode_location'=>$unknown?null:['latitude'=>$latitude,'longitude'=>-2.24,'source'=>'ONSPD_NOV_2026_GB','approximate'=>true],
                 'postcode_unverified'=>$unknown,'manual_entry'=>true,'addresses'=>$unknown?[]:[['line1'=>'Fixture Building','town'=>'Sampleton','postcode'=>$pc]]],200);
         }]);
         $seen=[];
@@ -149,6 +153,57 @@ final class RaSignedRepairActivationTest extends TestCase
         }
         $this->assertSame(0,DB::table('ra_storefront_requests')->count());
         $this->assertSame(0,DB::table('ra_public_repair_requests')->count());
+        Mail::assertNothingSent();
+    }
+    public function test_signed_collection_exact_cutoff_and_each_price_band_preserves_legacy_last_inclusive():void
+    {
+        $shop=3;$host='testweb.phonelabs.co.uk';$svc=app(RaServiceQuote::class);
+        $this->saveModes($shop,['collection']);
+        $svc->saveBands($shop,'collect_my_device',[['min'=>0,'max'=>3,'price'=>'0'],['min'=>3,'max'=>5,'price'=>'10'],
+            ['min'=>5,'max'=>7,'price'=>'15'],['min'=>7,'max'=>10,'price'=>'20']]);
+        $this->assertSame(2000,$svc->bandFor($shop,'collect_my_device',10.00)['price_pence']);
+        $this->assertNull($svc->bandFor($shop,'collect_my_device',10.00,true));
+        foreach(['BB11 1AA'=>[0,0.0],'BB11 1AB'=>[0,2.99],'BB11 1AD'=>[1000,3.0],
+            'BB11 1AE'=>[1000,4.99],'BB11 1AF'=>[1500,5.0],'BB11 1AG'=>[1500,6.99],
+            'BB11 1AH'=>[2000,7.0],'BB11 1AJ'=>[2000,9.99]] as $pc=>[$fee,$miles]) {
+            $r=$this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>$pc]]);
+            $r->assertOk()->assertJsonPath('available',true)->assertJsonPath('feePence',$fee);
+            $this->assertEquals($miles,$r->json('miles'));
+        }
+        foreach(['BB11 1AL','BB11 1AN'] as $pc)
+            $this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>$pc]])
+                ->assertOk()->assertJsonPath('available',false)->assertJsonPath('reason_code','outside_service_area');
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_signed_postal_requires_explicit_standard_fee_not_return_only():void
+    {
+        $shop=44;$host='testweb.houseofrepairs.uk';$svc=app(RaServiceQuote::class);
+        $prefix='shop.websiteFulfilment.repair.postal';
+        $this->saveModes($shop,['postal']);
+        $svc->saveCharges($shop,['postal_return'=>['price'=>'5','active'=>true]]);
+        $quote=['action'=>'repair_quote','method'=>'postal','address'=>['postcode'=>'BB11 1AA']];
+        foreach(['customer','shop'] as $payer){
+            $svc->setReturnPayer($shop,$payer);
+            $this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'.enabled',false);
+            $this->signed($host,'/shop-request.php',$quote)->assertStatus(422)->assertJsonPath('error','Please contact the shop to confirm the service fee.');
+        }
+        $svc->saveCharges($shop,['postal_repair'=>['price'=>'0','active'=>true]]);
+        $svc->setReturnPayer($shop,'customer');
+        $this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'.enabled',true)->assertJsonPath($prefix.'.standard.feePence',500);
+        $this->signed($host,'/shop-request.php',$quote)->assertOk()->assertJsonPath('feePence',500);
+        $svc->setReturnPayer($shop,'shop');
+        $this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'.standard.feePence',0);
+        $svc->saveCharges($shop,['postal_repair'=>['price'=>'10','active'=>true],'postal_return'=>['price'=>'5','active'=>true]]);
+        $svc->setReturnPayer($shop,'customer');
+        $this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'.standard.feePence',1500);
+        $this->signed($host,'/shop-request.php',$quote)->assertOk()->assertJsonPath('feePence',1500);
+        $svc->saveCharges($shop,['postal_repair'=>['price'=>'10','active'=>false]]);
+        $this->saveModes($shop,['postal'],['postal']);
+        $this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'.enabled',true)->assertJsonPath($prefix.'.standard.feePence',0);
+        $this->signed($host,'/shop-request.php',$quote)->assertOk()->assertJsonPath('feePence',0)->assertJsonPath('feePayer','shop');
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
         Mail::assertNothingSent();
     }
 }
