@@ -224,7 +224,9 @@ final class RaInlineRepairCheckout
             if ($klarna) $eligible=['klarna']; // Dedicated hosted session, no wallet domain lookup.
             $wallets=['applePay'=>false,'googlePay'=>false];
             // A failed domain lookup never prevents a verified card payment or advertises an unregistered wallet.
-            if (!$pinned && array_intersect(['apple_pay','google_pay'],$eligible)) {
+            $refreshWallets=$pinned && $mode==='live' && $shop===3 && $p['host']==='testweb.phonelabs.co.uk'
+                && $p['checkout_style']===self::STYLE && (!empty($p['wallets']['applePay']) || !empty($p['wallets']['googlePay']));
+            if ((!$pinned || $refreshWallets) && array_intersect(['apple_pay','google_pay'],$eligible)) {
                 try {
                     $domains=$client->paymentMethodDomains->all(['domain_name'=>$p['host'],'enabled'=>true,'limit'=>10],['stripe_version'=>self::API]);
                     $wallets=self::activeWallets($domains->data??[],$p['host'],$eligible,$mode==='live');
@@ -283,6 +285,10 @@ final class RaInlineRepairCheckout
                     || !str_starts_with($s->url,'https://checkout.stripe.com/')) return $blocked;
                 $result=['kind'=>($klarna?'klarna':'fallback'),'url'=>$s->url];
             } else {
+                // A retry may narrow the original offer, never add a wallet or change the Stripe session.
+                if ($refreshWallets) {
+                    foreach ($wallets as $name=>$active) $p['wallets'][$name]=$active && !empty($p['wallets'][$name]);
+                }
                 $envelope=self::browserEnvelope($s,$row,$p,$merchant['pk']);
                 if (!$envelope) return $blocked;
                 $result=['kind'=>'elements','payment'=>$envelope];
