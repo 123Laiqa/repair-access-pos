@@ -2374,5 +2374,6 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Left out on purpose because a shop has to prove them: star ratings, customer counts, reviews, finance adverts.
 - A theme belongs to a shop, not a branch. A branch that needs its own look needs its own shop entry.
 - Tests: `RaOwnLookThemesTest` (8), `deploy/cpanel/test_postcode_switches.py` (5). Browser check at 1440px and 390px with sample stock: 200 of 200 (search, price finder to booking, tracking, menu, all four tabs, an empty shop, no sideways scroll, no script errors, no Walk-in), and text contrast at least 4.5 to 1 on plain backgrounds.
+- Full suite: 3,623 tests, 3,622 pass, 1 skipped. `RaSalesSiteTest` needs `python3 website/posweb/build.py` run first.
 - Not checked: a real POS shop, a real testweb address, checkout.
 - Undo: `RA_OWN_LOOK_SHOPS=0`, or revert the commit. No migration.
