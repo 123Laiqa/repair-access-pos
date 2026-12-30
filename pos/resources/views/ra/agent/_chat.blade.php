@@ -1,7 +1,7 @@
 {{-- The Repair Agent chat itself: the same box full size (AI view) and in the corner of every other page. --}}
 @php
     $raMe = auth()->user();
-    $raBoot = \App\Services\AgentChat\RaAgentChat::boot($raMe, $size === 'full') + ['user' => $raMe->id, 'all' => Route::has('ra.all-pages') ? route('ra.all-pages', [], false) : route('ra.pos', [], false), 'open' => $open ?? null, 'chats' => $chats ?? []];
+    $raBoot = \App\Services\AgentChat\RaAgentChat::boot($raMe, $size === 'full') + ['user' => $raMe->id, 'all' => Route::has('ra.all-pages') ? route('ra.all-pages', [], false) : route('ra.pos', [], false), 'open' => $open ?? null, 'chats' => $chats ?? [], 'pays' => \App\Services\RaBankTransfer::provable($raMe)];
     $raV = fn ($f) => asset($f).'?v='.filemtime(public_path($f));
 @endphp
 @if($size === 'corner')

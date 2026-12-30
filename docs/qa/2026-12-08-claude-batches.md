@@ -2724,3 +2724,16 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Tests: `RaBankTransferTest` (10). Full suite: 3,783 tests, no failures, 1 skipped (the sales site built first with `website/posweb/build.py`). After that run only the colour of the Top up link in the chat changed; `RaBankTransferTest` and the `RaAgent` tests were run again (56 passed). `RaAgentTypedTest`'s ten-minute trial test sometimes fails by one second (359, not 360), also without this change. Looked at on phone and computer width with made-up details.
 - Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
 - Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.
+
+### Added the same day: the payment screenshot goes to Eva, and our team answers in the CRM (same branch)
+
+- Owner, on the same call: "they will mention that reference number in the payment. And they will send the screenshot to Eva maybe, and she will forward it to the CRM for us to verify."
+- **Shop owner:** in the chat with Eva, Add file, pick the picture, then press the payment it is for. Eva answers with the amount and reference. Up to 5 for each payment. It starts nothing. A payment marked Not received goes back to Waiting, so it is looked at again. No AI reads the picture. Not in the phone app; the owner only.
+- **CRM > Bank payments** (`crm/bank-payments`, people with `finance.manage` or `finance.authorise`): shop, amount, reference, date, screenshot, Received, Not received, who pressed what. Received starts the top-up or plan in the POS. The payment and the picture stay in the POS; the CRM asks for them with the signed connection Train Eva uses and stores only its audit log. No CRM database change.
+- Super Admin > Bank payments still works and shows the same screenshots and answers. A CRM person is shown there as "Amy (CRM)".
+- Switch: `RA_BANK_TRANSFER_CRM` (off) opens the POS's signed address to the CRM page. The chat part follows `RA_BANK_TRANSFER_SHOPS`.
+- Migration `2026_12_31_200000_create_ra_bank_transfer_pictures`: one new table, and a name column on our own `ra_bank_transfer_events`. Up, down and up on SQLite and MariaDB 10.11.
+- Pictures are made smaller, encrypted and kept in private storage. **They are not deleted by themselves:** nobody has said how long to keep them.
+- Nothing alerts the team when a screenshot arrives; they open the page.
+- Tests: full suite 3,787, no failures, 1 skipped. `RaBankTransferTest` (now 14) and `BankPaymentsTest` (4) in the stand-in CRM from `claude/kind-dirac-dcyuf8`, as the CRM's own source is not here. Also run together in a browser with real signed calls: screenshot sent in the chat, seen in the CRM, Received pressed there, plan started. **Not tried on the real CRM:** `install.php <crm> --check` says whether its files are as expected; `check.php <crm>` draws the page.
+- Undo: `RA_BANK_TRANSFER_CRM=false` closes it to the CRM; for the CRM page, put back its `routes/web.php` and `resources/views/layout.blade.php`. Leave the table.

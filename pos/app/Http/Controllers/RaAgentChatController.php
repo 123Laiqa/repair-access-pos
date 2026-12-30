@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTrial, RaAgentTyped};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
-use App\Services\RaSupportChat;
+use App\Services\{RaBankTransfer, RaSupportChat};
 use Illuminate\Http\{JsonResponse, Request};
 use Illuminate\Support\Facades\DB;
 
@@ -86,6 +86,27 @@ class RaAgentChatController extends Controller
         $name = mb_strimwidth(preg_replace('/[^\P{C}]/u', '', basename((string) $r->file('file')->getClientOriginalName())), 0, 80, '…') ?: 'File';
         [$t, $new] = Chat::say($u, $d['chat'] ?? null, trim((string) ($d['body'] ?? '')) ?: 'Check this file', $d['token'], ['type' => 'file', 'name' => $name], 'Load my stock');
         if ($new && Chat::spend($u, $t)) RaAgentStock::check($r, $u, $t, $name);
+        return $this->now($u, $t, (int) ($d['after'] ?? 0));
+    }
+
+    /** A screenshot of a bank payment to us. Eva passes it on with the shop, the amount and the reference; our team checks the bank. */
+    public function payment(Request $r): JsonResponse
+    {
+        $u = $this->person($r, true);
+        $d = $r->validate(['file' => 'required|file|max:4096', 'payment' => 'required|integer', 'token' => ['required', 'regex:/^[A-Za-z0-9-]{8,64}$/'], 'chat' => 'nullable|integer', 'after' => 'nullable|integer|min:0'],
+            ['file.max' => 'That picture is too big. Send a screenshot.', 'file.uploaded' => 'That picture is too big. Send a screenshot.']);
+        $p = collect(RaBankTransfer::provable($u))->firstWhere('id', (int) $d['payment']);
+        abort_unless($p, 404, 'That payment is not waiting any more.');
+        $jpeg = RaBankTransfer::readPicture($r->file('file'));
+        [$t, $new] = Chat::say($u, $d['chat'] ?? null, 'Screenshot of my payment '.$p['reference'], $d['token'], ['type' => 'file', 'name' => 'Payment screenshot'], 'Payment '.$p['reference']);
+        if ($new) {
+            try {
+                RaBankTransfer::addPicture((int) $u->ra_shop_id, $p['id'], (int) $u->id, $jpeg);
+                $say = 'Thank you. I sent your screenshot to our team with your shop’s name, the amount '.$p['amount'].' and the reference '.$p['reference'].". They check our bank, and your payment then shows as Paid.\nYour payment: ".route('ra.billing.bank.show', $p['id'], false);
+            } catch (\Illuminate\Validation\ValidationException $e) { $say = $e->validator->errors()->first(); }
+            catch (\Throwable $e) { report($e); $say = 'Your screenshot could not be sent just now. Please try again.'; }
+            Chat::answer($t, $say);
+        }
         return $this->now($u, $t, (int) ($d['after'] ?? 0));
     }
 
