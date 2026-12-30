@@ -134,8 +134,7 @@ class RaStripeSettingsController extends Controller
                 ->whereNotNull('snapshot_sha256')->whereNotIn('status', ['completed', 'expired_verified'])->exists(),
                 409, 'Reconcile the existing online payments before replacing payment credentials.');
             if ($credentialsChange && $mode === 'live' && $existing && (\App\Services\RaQuickModels::checkoutShop($shop)
-                || ($shop===27 && \Illuminate\Support\Facades\Schema::hasTable(RaOwnerMerchant::TABLE)
-                    && DB::table(RaOwnerMerchant::TABLE)->where('ra_shop_id',$shop)->exists()))) {
+                || \App\Services\RaTestwebPaymentReview::ownerConfigScope($shop,$mode))) {
                 abort_if(DB::table('ra_storefront_requests')->where('ra_shop_id',$shop)
                     ->where('status','awaiting_payment')->whereIn('kind',['buy','repair'])->exists(),
                     409,'Reconcile pending website payments before replacing live keys.');
@@ -189,18 +188,33 @@ class RaStripeSettingsController extends Controller
         $shop = $this->owner($request);
         $data = $request->validate(['mode' => 'required|in:test,live', 'enabled' => 'required|boolean']);
         $enabled = (bool) $data['enabled'];
+        $review = $enabled && \App\Services\RaTestwebPaymentReview::ownerConfigScope($shop,$data['mode']);
+        $pin = null; $before = null;
         if ($enabled) {
             $request->validate(['acceptance_confirmed' => 'required|accepted']);
             app(RaStripePaymentService::class)->assertMode($data['mode']);
             abort_unless(config('ra_stripe.checkout_enabled') && config('ra_financial.actions_enabled')
                 && config('ra_stripe.mode') === $data['mode'], 409, 'The deployment payment gate is still off for this mode.');
+            if ($review) {
+                $pin = \App\Services\RaTestwebPaymentReview::savedPin($shop);
+                $before = DB::table('ra_stripe_settings')->where('ra_shop_id',$shop)->where('mode',$data['mode'])->first();
+                abort_unless($pin && $before,409,'Confirm the correct live merchant before enabling online checkout.');
+                try { $account=app(RaStripePaymentService::class)->clientForShop($shop,$data['mode'])->accounts->retrieve(); }
+                catch (\Throwable) { abort(409,'The confirmed live merchant could not be verified. Review the saved keys again.'); }
+                abort_unless(\App\Services\RaTestwebPaymentReview::matchesReviewedAccount($pin,$account)
+                    && (($account->capabilities->card_payments??null)==='active'||($account->capabilities->klarna_payments??null)==='active'),
+                    409,'The live account does not match the confirmed merchant or active payment capability.');
+            }
         }
-        DB::transaction(function () use ($request, $shop, $data, $enabled) {
+        DB::transaction(function () use ($request, $shop, $data, $enabled, $review, $pin, $before) {
             $settings = DB::table('ra_stripe_settings')->where('ra_shop_id', $shop)->where('mode', $data['mode'])->lockForUpdate()->first();
             // The publishable and secret keys are required; the webhook signing secret is optional.
             abort_unless($settings && (!$enabled || ($settings->publishable_key && $settings->secret_key_encrypted)),
                 409, 'Save the matching publishable key and secret key first.');
             if ($enabled) {
+                if ($review) abort_unless($before->publishable_key===$settings->publishable_key
+                    && $before->secret_key_encrypted===$settings->secret_key_encrypted
+                    && $pin===\App\Services\RaTestwebPaymentReview::savedPin($shop),409,'The saved keys or merchant review changed. Review them again.');
                 $readiness = app(RaStripePaymentService::class)->localReadiness($shop, $data['mode'], $settings);
                 abort_unless($readiness['can_enable'], 409, implode(' ', $readiness['activation_blockers']));
             }

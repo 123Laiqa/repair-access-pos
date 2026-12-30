@@ -49,6 +49,8 @@ class RaNormalRepairPaymentTest extends TestCase
         foreach ([1,2] as $id) RaShop::create(['name'=>'Reserved'.$id,'slug'=>'reserved'.$id,'contact_email'=>'reserved'.$id.'@example.test','status'=>'approved']);
         $target=$this->providedData()['merchant']??3;
         if ($target===27) config(['ra_quick_models.checkout_sites'=>['testweb.mobileboothsheffield.co.uk'=>[27,31]]]);
+        if ($target===26) config(['ra_postcode.top_mobile_rejected_merchant'=>['account_sha256'=>hash('sha256','acct_old_fixture26'),
+            'pk_sha256'=>hash('sha256','pk_live_old_fixture26'),'business_sha256'=>hash('sha256','Wrong synthetic merchant')]]);
         if ($target!==3) [$this->host,$targetBranch]=self::CANDIDATES[$target];
         foreach (['pilot', 'other'] as $name) {
             $shop = RaShop::forceCreate(($name==='pilot' && $target!==3?['id'=>$target]:[])+['name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
