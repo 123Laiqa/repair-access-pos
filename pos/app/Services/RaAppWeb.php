@@ -55,13 +55,12 @@ final class RaAppWeb
         request()->attributes->set(self::SESSION, $phone);
     }
 
-    /** Is Eva on in this phone's app? Everywhere, or only in an Android version built with her or the private iPhone test app, for the shops named. */
+    /** Is Eva on in this phone's app? Everywhere, or only in an Android version built with her, for the shops named. */
     private static function eva(): bool
     {
         if (config('ra_mobile_staff.app_eva')) return true;
         $phone = request()->attributes->get(self::SESSION);
-        $shops = [RaMobileStaff::WITH_EVA => 'android_eva_shops', RaMobileStaff::IPHONE_TEST => 'iphone_test_eva_shops'][$phone->platform ?? ''] ?? null;
-        return $shops && EvaVoice::named((string) config("ra_mobile_staff.$shops"), (int) $phone->ra_shop_id);
+        return $phone && $phone->platform === RaMobileStaff::WITH_EVA && EvaVoice::named((string) config('ra_mobile_staff.android_eva_shops'), (int) $phone->ra_shop_id);
     }
 
     /** This page or list is for the phone app, and Eva is off there: say nothing about her. Always false on the web. */
