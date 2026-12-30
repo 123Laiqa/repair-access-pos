@@ -2352,3 +2352,9 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Owner's yes typed in this chat. `crmphone` 10:38 UTC: 28 of 28 page checks on live, sign-in, stylesheet and font answer 200. Not tried on a real phone.
 - `crmnames`: 21 changes, all from a private file (names, roles, three contacts, four clients, six POS links with the shop's services page shut). Read back.
 - Undo: `code.tgz` and `db.sql.gz` in `backups/crm-phone-*`; contacts, clients and POS links in `backups/crm-names-20261230-054014.sql.gz`.
+
+## 30 Dec 2026: CRM staff page LIVE
+
+- Owner's yes typed in this chat. `RA_STAFF_MAILBOXES=true`; `crmstaffpage` 10:56 UTC, all page checks pass on live; owner's second sign-in address added.
+- `crmstaffmailcheck` asks the real mail server about a mailbox that doesn't exist: proves the connection, changes nothing. No mailbox or login was made.
+- Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.

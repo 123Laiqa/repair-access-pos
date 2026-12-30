@@ -1059,6 +1059,11 @@ crmphonecheck|crmphone)
   echo "CRMPHONE=ok"
   ;;
 
+crmstaffmailcheck)
+  # Read-only: the CRM's way to the mail server, asked about a mailbox that doesn't exist.
+  "$PHP" "$ROOT/crm/staff-page/mail-check.php" "$H/soft-access-crm"
+  ;;
+
 crmstaffpagecheck|crmstaffpage)
   # One staff member's page: permissions, login reset, second sign-in address, work mailbox. Asks the POS for mailboxes (RA_STAFF_MAILBOXES there). Backs up code and database first; goes back by itself if a check fails.
   C=$H/soft-access-crm; A=$ROOT/crm/staff-page; B=$H/backups/crm-staff-page-$TS; M=database/migrations/2026_12_30_110000_create_user_sign_in_emails.php
