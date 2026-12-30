@@ -1004,6 +1004,11 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+adslook)
+  # Read-only: Google Ads set-up in the CRM and the POS, yes/no and counts.
+  "$PHP" "$ROOT/crm/ads-setup/look.php" crm "$H/soft-access-crm"; "$PHP" "$ROOT/crm/ads-setup/look.php" pos "$H/repair-access"
+  ;;
+
 crmstaffpagecheck|crmstaffpage)
   # One staff member's page: permissions, login reset, second sign-in address, work mailbox. Asks the POS for mailboxes (RA_STAFF_MAILBOXES there). Backs up code and database first; goes back by itself if a check fails.
   C=$H/soft-access-crm; A=$ROOT/crm/staff-page; B=$H/backups/crm-staff-page-$TS; M=database/migrations/2026_12_30_110000_create_user_sign_in_emails.php
