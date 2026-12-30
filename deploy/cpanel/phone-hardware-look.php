@@ -6,9 +6,11 @@ $app = require $argv[1].'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Co
 use Illuminate\Support\Facades\{DB, Schema};
 if (($argv[2] ?? '') === 'crm') {
     $u = App\Models\User::all(); $on = fn ($x) => $x->hasMfa(); $is = fn ($x) => !isset($x->is_active) || $x->is_active;
-    $t = $u->filter(fn ($x) => preg_match('/\btaswar\b/i', $x->name.' '.strtok((string) $x->email, '@')));
-    echo 'CRM logins '.$u->count().', active '.$u->filter($is)->count().' | two-step on: '.$u->filter($on)->count().', active ones '.$u->filter($is)->filter($on)->count()."\n";
-    echo 'logins named taswar: '.$t->count().' | two-step on: '.($t->isEmpty() ? '-' : $t->map(fn ($x) => $on($x) ? 'yes' : 'no')->implode(', '))."\n";
+    foreach (['taswar', 'abbas'] as $n) { // anywhere in the name or address, however it is spelled together
+        $t = $u->filter(fn ($x) => stripos($x->name.' '.$x->email, $n) !== false);
+        echo "logins with '$n' in the name or email: ".$t->count().' | two-step on: '.($t->isEmpty() ? '-' : $t->map(fn ($x) => ($on($x) ? 'yes' : 'no').' ('.($x->role ?? $x->crm_role ?? 'role unknown').')')->implode(', '))."\n";
+    }
+    echo 'by role, with two-step / all: '.$u->groupBy(fn ($x) => $x->role ?? 'none')->map(fn ($g, $r) => "$r ".$g->filter($on)->count().'/'.$g->count())->implode(', ')."\n";
     exit;
 }
 $yes = fn ($v) => $v ? 'ON' : 'off';
