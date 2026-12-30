@@ -2455,6 +2455,8 @@ Owner's pictures 34 to 38. Branch `claude/bold-keller-ix2maz`. Off for every sho
 
 Limits checked in `RaAccessoryTypesTest`: names, prices and stock are the same before and after sorting, undoing and ticking; other shops' items and models refused; cashiers get 404; no trade price on the pages or the website list.
 
+Tests (commit `96ca2ac`): `RaAccessoryTypesTest` 16; whole suite 3,662, all passed but 1 skipped (`RaSalesSiteTest` needs `website/posweb/build.py` run first). Migration check on MySQL 8.0 and MariaDB 10.6 passed. Looked at in a browser, computer and phone width, against the pictures.
+
 Count on a test copy with four made-up shops and the approved list (of 962):
 
 | Made-up shop | Before | After | After its own press | More when everything is ticked |
