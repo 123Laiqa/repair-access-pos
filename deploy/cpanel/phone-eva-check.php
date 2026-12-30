@@ -40,7 +40,7 @@ foreach (array_slice($argv, 2) as $shop) {
         $web = fn (string $c) => ($c)::{$c === App\Services\AgentPro\EvaVoice::class ? 'inChat' : ($c === App\Services\AgentChat\RaAgentChat::class ? 'for' : 'on')}($u) ? 'yes' : 'no';
         app()->instance('request', Illuminate\Http\Request::create("https://$host/pos")); // the same person on the web
         echo '  on the web: chat '.$web(App\Services\AgentChat\RaAgentChat::class).', calls '.$web(App\Services\AgentPro\EvaVoice::class).', reminders '.$web(App\Services\AgentPro\EvaReminders::class)."\n";
-        $no = []; foreach (['/pos/agent', '/pos/eva', '/pos/eva/alerts', '/pos/ai-usage', '/pos/billing', '/pos/videos', '/pos/growth', '/pos/ai-feature-chat'] as $p) $no[] = $ask('GET', $p)->getStatusCode();
+        $no = []; foreach (['/pos/agent', '/pos/eva', '/pos/eva/alerts', '/pos/ai-usage', '/pos/billing', '/pos/videos', '/pos/growth', '/pos/ai-feature-chat', '/pos/marketing/studio', '/pos/marketing/designs'] as $p) $no[] = $ask('GET', $p)->getStatusCode();
         echo '  addresses left out of the app: '.implode(' ', $no)." (403 = refused)\n"; if (array_unique($no) !== [403]) $bad++;
     } catch (Throwable $e) { $bad++; echo "shop $shop: ".class_basename($e).' at '.basename($e->getFile()).':'.$e->getLine()."\n"; }
     finally { while (DB::transactionLevel()) DB::rollBack(); }
