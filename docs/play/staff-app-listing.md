@@ -7,7 +7,7 @@ The POS app for shop owners and staff. Not Super Admin, and not the SPT Trader a
 |---|---|
 | App name (30 max) | Repair Access Staff |
 | Package name | `uk.co.repairaccess.staff` (can never change after the first upload) |
-| Version | 1.0.0 (the build number goes up by itself) |
+| Version | 1.2.0, with Eva (1.1.0, build 60, is public without her; the build number goes up by itself) |
 | Type, price, category | App, free, Business |
 | Ads | No |
 | Support email | The same one shown on SPT's current Play app (owner, 22 December; shown publicly) |
@@ -72,7 +72,21 @@ checks the page against the Data safety answers. Either SPT's page gets a short 
    and `ANDROID_KEYSTORE_PASSWORD`, each with the whole content of the file of the same name. Never paste them into a chat.
 2. **Company details** in Super Admin > Company details (name, address, company number, ICO number, email, phone). The privacy page says "To be added" until then.
 
-## First public version (30 Dec 2026): no Eva, no microphone
+## Version 1.2.0 (30 Dec 2026): Eva and the microphone, Android
+
+Owner's decision: Eva goes live in the Android app. The new version says on every request that it has her, and the POS shows her only to such a version, for the shops in
+`RA_MOBILE_ANDROID_EVA_SHOPS`. Version 1.1.0 stays without her, so Google's answers for it stay true. New permissions: `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`.
+Owners and managers get her; till staff and technicians don't. A look-only shop has her look only.
+
+**Before it goes public, in Play Console:**
+- **Data safety:** Audio > Voice or sound recordings: collected, optional, App functionality. Google (Gemini) gets the sound while the person talks to her, to answer them.
+  Messages > Other in-app messages: collected, optional, App functionality (what is typed to her is kept with the account).
+- **Description:** add the line below. **AI questions, where a form asks:** yes, an AI assistant; people can report what she says with "Report something Eva said" in her chat.
+- **Privacy policy:** `/privacy` on the POS says this once the switch is on.
+
+> • Talk to Eva, the AI assistant, by voice or by typing: ask her to find a page, explain a job or help with prices (owners and managers)
+
+## First public version (30 Dec 2026): no Eva, no microphone, version 1.1.0
 
 Owner's decision: the first public version is without Eva. `RA_MOBILE_APP_EVA` is off, so the POS gives the app no Eva button, AI view or
 pages about her, and refuses their addresses. The web POS is not affected. The app no longer asks for the microphone, Bluetooth, location,

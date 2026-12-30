@@ -65,7 +65,7 @@ class RaMobileStaffApiController extends Controller
         [$u, $s, $error] = $this->auth($r);
         if ($error) return $error;
         return $this->json(['current_session_id' => (int) $s->id, 'sessions' => $this->mobile->list($u, false)->map(fn ($x) => [
-            'id' => (int) $x->id, 'device' => $x->device_name, 'platform' => $x->platform, 'last_used_at' => $x->last_used_at])->values()]);
+            'id' => (int) $x->id, 'device' => $x->device_name, 'platform' => RaMobileStaff::kind($x), 'last_used_at' => $x->last_used_at])->values()]);
     }
 
     public function revoke(Request $r, int $id)
@@ -225,7 +225,7 @@ class RaMobileStaffApiController extends Controller
         if (!\App\Services\RaMobilePush::enabled()) return $this->json(['error' => 'push_off'], 404);
         $d = $r->validate(['token' => 'required|string|max:200', 'remove' => 'sometimes|boolean']);
         if (!empty($d['remove'])) \App\Services\RaMobilePush::forget($u, $d['token']);
-        else \App\Services\RaMobilePush::register($u, $d['token'], (string) ($s->platform ?? 'android'));
+        else \App\Services\RaMobilePush::register($u, $d['token'], RaMobileStaff::kind($s));
         return $this->json(['ok' => true, 'alerts' => in_array($u->ra_role, \App\Services\RaMobilePush::ROLES, true)]);
     }
 

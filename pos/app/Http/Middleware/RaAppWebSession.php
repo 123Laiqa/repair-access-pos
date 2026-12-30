@@ -20,6 +20,7 @@ final class RaAppWebSession
             $r->session()->invalidate();
             return $r->expectsJson() ? response()->json(['message' => 'Sign in again in the app.'], 401) : response()->view('ra.app_ended', [], 401)->header('Cache-Control', 'no-store');
         }
+        RaAppWeb::from($phone);
         if (RaMobileStaff::lookOnly((int) $u->ra_shop_id) && !RaAppWeb::lookOnlyMay($r)) {
             $say = 'Look only: nothing was changed.';
             return $r->expectsJson() ? response()->json(['message' => $say, 'error' => 'look_only'], 403) : response()->view('ra.app_ended', ['say' => $say], 403)->header('Cache-Control', 'no-store');
