@@ -2774,3 +2774,16 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
 - Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
 - Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.
+
+## 31 Dec 2026: phone trader screens matched to the old POS, words and order, first part (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
+
+Owner: "screen by screen matching, word by word matching, and the sequence should also match". Table of every page: `docs/qa/2026-12-31-old-pos-match.md`.
+
+- **Source**: the owner's own capture of the old screens (24 Nov, private): menu groups, 40 list names and their column headings. The owner's list of exact words was not in Drive yet, so forms, buttons, reports and the dashboard wait. No word was made up.
+- **Switch** `RA_PHONE_MATCH_SHOPS` (`ra_phone_layout.match`), default `0`, only for a shop with the phone trader screens. A test copy is not on by itself; `ra-release.sh` has to learn the name.
+- **With it on**: twelve menu group names, 32 menu lines and the headings of 26 lists use the old words, old columns first in the old order. Locations opens the places a phone can be in (it opened Branches). One file holds every word: `App\Services\Phones\OldWords`.
+- **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
+- **Waiting for the owner's list**: the sale page, the reports with their Simple and Detailed forms (`PhoneReports::FORMS` unchanged), every form and button, the dashboard, setting names.
+- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
+- Tests: `RaPhoneMatchTest` (5). Full suite: see the table file's handover note in the pull request or the Main chat.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`; revert the commit for the price pages.

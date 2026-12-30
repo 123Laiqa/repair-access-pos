@@ -129,6 +129,8 @@ class RaPhoneMatchTest extends TestCase
         $this->assertSame(['id', 'Created At', 'Account', 'Qty', 'Grand Total', 'Returned To', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=customer')->assertOk()->getContent()), 0, 7));
         // Sales: the old words, each in the place it had, because the capture doesn't give this list's order.
         $this->assertSame(['id', 'Created At', 'Company', 'Contact', 'Qty', 'Amount Total', 'Discount', 'Grand Total', 'Left to pay', 'Note', 'Type', 'User.name', 'Payment Type'], array_slice($this->heads($this->get('/pos/accounts/sales')->assertOk()->getContent()), 0, 13));
+        // Accounts > Customers to chase: the four headings it shares, in our page's own order
+        $this->assertSame(['Company', 'Last Activity', 'Days ago', 'Visit Again Days', 'Sales', 'Spent', 'Account-Balance'], array_slice($this->heads($this->get('/pos/accounts/visits')->assertOk()->getContent()), 0, 7));
         // Shop Repairs
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'ETA', 'Status'], array_slice($this->heads($this->get('/pos/phones/repairs?show=pending')->assertOk()->getContent()), 0, 8));
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'Cost', 'Repaired', 'Status', 'Repairer', 'Handed Over'], array_slice($this->heads($this->get('/pos/phones/repairs?show=all')->assertOk()->getContent()), 0, 11));
@@ -144,6 +146,7 @@ class RaPhoneMatchTest extends TestCase
 
         // The other trader's lists keep our words.
         $this->stock($this->other, (int) DB::table('ra_branches')->where('ra_shop_id', $this->other->ra_shop_id)->value('id'), 50, 1, 'iPhone 12', 'B', '90');
+        $this->assertSame(['Name', 'Last bought'], array_slice($this->heads($this->actingAs($this->other)->get('/pos/accounts/visits')->assertOk()->getContent()), 0, 2));
         $this->assertSame(['Date', 'Place', 'Days here', 'IMEI', 'Type', 'Make'], array_slice($this->heads($this->actingAs($this->other)->get('/pos/phones')->assertOk()->assertDontSee($this->imei(1))->getContent()), 0, 6));
     }
 

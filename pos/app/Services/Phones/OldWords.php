@@ -51,6 +51,8 @@ final class OldWords
         'phone-levels' => ['available' => 'Current Stock', 'low' => 'Set-Min-Qty', 'sold' => 'Sold last 30 days', 'returned' => 'Return last 30 days', 'make' => 'Manufacturer', 'model' => 'Model', 'capacity' => 'Capacity'],
         // Accounts > View
         'accounts' => ['currency' => 'Cur.', 'created' => 'Created At', 'name' => 'Company', 'contact' => 'Contact Name', 'number' => 'Company Number', 'visit' => 'Visit Again Days', 'last' => 'Last Ledger Entry', 'vat' => 'Vat Number', 'mobile' => 'Mobile', 'type' => 'Type', 'balance' => 'Account-Balance'],
+        // Accounts > Customers to chase: four of its headings are on our page, which stays in its own order
+        'visits' => ['name' => 'Company', 'visit' => 'Visit Again Days', 'last' => 'Last Activity', 'balance' => 'Account-Balance'],
         // Locations > View
         'places' => ['name' => 'Name'],
         // Items > Manufacturers, Item Models, Item Gradings
@@ -79,7 +81,7 @@ final class OldWords
     ];
 
     /** Words only, each column stays in its place: the capture doesn't give the order of the list of sales, and our move log has a line for each phone where the old one has a line for each move. */
-    private const WORDS_ONLY = ['sales', 'phone-moves'];
+    private const WORDS_ONLY = ['sales', 'phone-moves', 'visits'];
 
     public static function on(int $shop): bool
     {
@@ -104,6 +106,12 @@ final class OldWords
             if (!($list === 'accounts' && $k === 'balance' && $cols[$k][0] !== 'Balance')) $old[$k][0] = $word;
         }
         return in_array($list, self::WORDS_ONLY, true) ? array_replace($cols, $old) : $old + $cols;
+    }
+
+    /** One heading of a page that writes its own table. */
+    public static function word(?object $u, string $list, string $key, string $ours): string
+    {
+        return self::for($u) ? self::LISTS[$list][$key] ?? $ours : $ours;
     }
 
     /**
