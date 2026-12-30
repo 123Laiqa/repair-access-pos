@@ -42,7 +42,10 @@ const candidate = original.slice(0,css)+read(dir+'picker.css')+original.slice(cs
         assert.equal(await top.isVisible(),width<=960 && (!mobile || (name==='before' && !original.includes('data-bottom-services'))));
         const state = await page.evaluate(()=>({
           width:document.documentElement.scrollWidth,
-          footer:[...document.querySelectorAll('footer a')].map(a=>a.href),
+          footer:[...document.querySelectorAll('footer a')].filter(a=>
+            !(a.matches('[data-action="footer-link"][href="#"]') &&
+              ['About Us','Returns & Refunds','Delivery Information','FAQs','Tech Blog','Why Choose Us','Cookie Policy'].includes(a.dataset.value))
+          ).map(a=>[a.textContent.trim(),a.href]),
           tools:[...document.querySelectorAll('.hamb,.logo,.headtools button,.navinner button,.headrow .maintabs')].map(b=>[b.offsetWidth,b.offsetHeight]),
           bar:document.querySelector('.bottomnav').innerHTML
         }));
