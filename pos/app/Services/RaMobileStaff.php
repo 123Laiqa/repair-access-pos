@@ -44,7 +44,16 @@ class RaMobileStaff
     /** What the app and other parts call this phone: they know only ios and android. */
     public static function kind(object $s): string
     {
-        return ($s->platform ?? '') === self::WITH_EVA ? 'android' : (string) ($s->platform ?? 'android');
+        return [self::WITH_EVA => 'android', self::IPHONE_TEST => 'ios'][$s->platform ?? ''] ?? (string) ($s->platform ?? 'android');
+    }
+
+    /** How the private iPhone test app's sign-ins are kept, so they can be told apart. Every other phone is 'ios' or 'android'. */
+    public const IPHONE_TEST = 'ios-test';
+
+    /** What kind of phone is signing in. Only an iPhone build made as the test app says so; from Android the word is ignored. */
+    public static function platform(string $platform, ?string $build): string
+    {
+        return $platform === 'ios' && $build === 'iphone-test' ? self::IPHONE_TEST : $platform;
     }
 
     public static function lookOnly(int $shop): bool
