@@ -230,10 +230,17 @@ class RaPilotExchangeTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('directions')]
-    public function test_native_settlement_once(int $net, string $choice): void
+    public function test_native_settlement_once(int $net, string $choice, bool $scoped=false): void
     {
+        if ($scoped) {
+            config(['ra_phone_trade.shops'=>'24','ra_exchange.posting'=>true,'ra_exchange.reconcile'=>true,
+                'ra_stripe.mode'=>'live','ra_stripe.live_enabled'=>true,'ra_stripe.website_checkout'=>true,
+                'ra_stripe.checkout_enabled'=>true,'ra_postcode.phonelabs_live_elements_account'=>'acct_fixture3']);
+            DB::table('ra_payment_method_settings')->where('ra_shop_id',3)->update(['mode'=>'live']);
+            $this->assertFalse(\App\Services\Phones\Accounts::on(3));
+        }
         $this->mock(\App\Services\RaStripePaymentService::class, function($mock){
-            $mock->shouldReceive('assertMode')->with('test');
+            $mock->shouldReceive('assertMode')->with(config('ra_stripe.mode'));
             $mock->shouldReceive('localReadiness')->andReturn(['available'=>false]);
             $mock->shouldReceive('creationAvailable')->andReturn(false);
             $mock->shouldNotReceive('clientForShop');
@@ -269,7 +276,8 @@ class RaPilotExchangeTest extends TestCase
 
     public static function directions(): array
     {
-        return [[2200,'pay_at_store'],[-500,'bank'],[-500,'cash'],[0,'']];
+        return [[2200,'pay_at_store'],[-500,'bank'],[-500,'cash'],[0,''],
+            [2200,'pay_at_store',true],[-500,'bank',true],[-500,'cash',true],[0,'',true]];
     }
 
     private function browserPayment(string $ref): void
@@ -418,6 +426,81 @@ class RaPilotExchangeTest extends TestCase
         $this->assertSame(0,DB::table('ra_sales')->count());
     }
 
+    public function test_serialized_purchase_needs_an_available_branch_unit_before_reservation(): void
+    {
+        DB::table('ra_products')->where('id',$this->device)->update(['serialized'=>true]);
+        $this->sendBasket($this->basket(2200))->assertStatus(422);
+        $this->assertSame(0,StorefrontRequests::table()->where('kind','exchange')->count());
+        $this->assertSame(2,(int)DB::table('ra_stocks')->where('ra_shop_id',3)->sum('quantity'));
+    }
+
+    public function test_signed_catalogue_and_readiness_share_only_eligible_merchant_offers(): void
+    {
+        config(['ra_exchange.enabled'=>false,'ra_exchange.posting'=>false]);
+        $row = DB::table('ra_sell_valuations')->where('id',$this->offer);
+        $original = $row->first();
+        $catalogue = function () {
+            $this->flushHeaders();
+            $uri = '/shop-catalogue.php';
+            return $this->withHeaders($this->signed('GET',$uri))->get(self::ORIGIN.$uri)->assertOk()->json();
+        };
+        $check = function (string $reason) use ($catalogue) {
+            $data = $catalogue();
+            $sell = collect($data['items'])->where('channel','sell');
+            $this->assertCount($reason === 'priced' ? 1 : 0,$sell);
+            $this->assertArrayNotHasKey('valuation_counts',$data);
+            $this->assertSame([$reason=>1],\App\Services\RaExchangeReadiness::catalogue(true)['valuation_counts']);
+            return $sell->first();
+        };
+        $item = $check('priced');
+        $this->assertSame((int)$original->offer_pence,(int)round($item['price']*100));
+        $this->assertSame((int)$original->trade_condition_id,$item['conditionId']);
+        $row->update(['ask_quote'=>true]);
+        $check('quote_only');
+        $this->assertArrayNotHasKey('price',collect($catalogue()['quotes'])->firstWhere('channel','sell'));
+        $row->update(['ask_quote'=>false,'condition_variant_key'=>str_repeat('a',64)]);
+        $check('stale_variant_key');
+        $row->update(['condition_variant_key'=>$original->condition_variant_key]);
+        $condition = DB::table('ra_trade_conditions')->where('id',$original->trade_condition_id);
+        $condition->update(['active'=>false]);
+        $check('inactive_or_missing_condition');
+        $condition->update(['active'=>true,'scope_mode'=>'selected']);
+        $check('condition_out_of_scope');
+        $condition->update(['scope_mode'=>'global']);
+        $device = DB::table('ra_catalog_devices')->where('id',$original->device_id);
+        $device->update(['active'=>false]);
+        $check('inactive_or_unlinked_model');
+        $device->update(['active'=>true]);
+        $row->update(['publish_website'=>false]);
+        $check('unpublished');
+        $this->artisan('ra:exchange-readiness')->expectsOutputToContain('"valuation_counts":{"unpublished":1}')->assertExitCode(1);
+        $row->update(['publish_website'=>true]);
+        $this->assertSame($item['offerVersion'],$check('priced')['offerVersion']);
+        $this->assertFalse(config('ra_exchange.enabled'));
+    }
+
+    public function test_local_readiness_does_not_provision_accounts_or_reserve_stock(): void
+    {
+        config(['ra_phone_trade.shops'=>'24','ra_exchange.enabled'=>false]);
+        $this->assertFalse(config('ra_exchange.posting'));
+        $this->assertSame([], \App\Services\RaExchangeReadiness::missingTables());
+        $this->assertTrue(\App\Services\RaExchangeReadiness::catalogue()['basket_possible']);
+        $this->artisan('ra:exchange-readiness')->expectsOutputToContain('"trade_listed":false')
+            ->expectsOutputToContain('"linked_accessories":1')->assertExitCode(0);
+        DB::table('ra_accessory_model_links')->where('ra_shop_id',3)->delete();
+        $this->artisan('ra:exchange-readiness')->expectsOutputToContain('"linked_accessories":0')->assertExitCode(0);
+        DB::table('ra_products')->where('id',$this->device)->update(['serialized'=>true]);
+        $this->artisan('ra:exchange-readiness')->expectsOutputToContain('"collectable_devices":0')->assertExitCode(1);
+        DB::table('ra_sell_valuations')->where('id',$this->offer)->update(['publish_website'=>false]);
+        $this->artisan('ra:exchange-readiness')->expectsOutputToContain('"priced_sell_offers":0')->assertExitCode(1);
+        DB::table('ra_frontend_sites')->where('host',self::HOST)->update(['default_branch_id'=>5]);
+        $this->artisan('ra:exchange-readiness')->expectsOutputToContain('"site_binding":false')->assertExitCode(1);
+        $this->assertSame(2,(int)DB::table('ra_stocks')->where('ra_shop_id',3)->sum('quantity'));
+        foreach (['ra_trade_accounts','ra_sales','ra_phone_batches','ra_payments','ra_account_money'] as $table) {
+            $this->assertSame(0,DB::table($table)->count());
+        }
+    }
+
     public function test_live_mode_requires_exact_account_and_closed_browser_recovery(): void
     {
         if (!method_exists(\App\Services\RaCollectionOnlinePay::class,'retailOptions')) {
@@ -458,17 +541,30 @@ class RaPilotExchangeTest extends TestCase
             if ($fail) throw new \RuntimeException('Simulated interruption');
             return \Stripe\Checkout\Session::constructFrom($answer);
         });
-        $basket=['choice'=>'card']+$this->basket(2200);
-        $ref=$this->sendBasket($basket)->assertOk()->json('ref');
-        $row=$this->inspect($ref);
-        $pay=['action'=>'exchange_pay','email'=>$basket['email'],'ref'=>$ref];
-        $this->sendBasket($pay)->assertStatus(422);
         $release = fn() => $this->artisan('ra:exchange-release-check', [
             'key'=>'RA_PHONELABS_EXCHANGE_ENABLED','value'=>'true','pin'=>'acct_merchant3',
         ]);
         $release()->assertExitCode(1);
         $merchant='acct_merchant3';
+        config(['ra_phone_trade.shops'=>'24','ra_exchange.posting'=>false]);
+        $release()->assertExitCode(1);
+        $this->sendBasket(['choice'=>'card']+$this->basket(2200))->assertStatus(422);
+        $this->artisan('ra:exchange-release-check',[
+            'key'=>'RA_PHONELABS_EXCHANGE_POSTING','value'=>'true','pin'=>'acct_merchant3',
+        ])->assertExitCode(0);
+        config(['ra_exchange.posting'=>true,'ra_postcode.local_shops'=>'3,19']);
+        $this->assertFalse(\App\Services\Phones\Accounts::on(3));
+        $this->assertFalse(\App\Services\Phones\PhoneTrade::for(User::find($this->actor)));
+        $this->assertFalse(\App\Services\RaExchangeReadiness::authorized(19));
+        $this->assertFalse(\App\Services\RaLocalPostcodeLookup::enabledFor(3));
         $release()->assertExitCode(0);
+        config(['ra_postcode.local_shops'=>'3, 19']);
+        $release()->assertExitCode(1);
+        config(['ra_postcode.local_shops'=>'3,19']);
+        DB::table('ra_sell_valuations')->where('id',$this->offer)->update(['publish_website'=>false]);
+        $release()->assertExitCode(1);
+        DB::table('ra_sell_valuations')->where('id',$this->offer)->update(['publish_website'=>true]);
+        $this->sendBasket(['branch'=>5,'choice'=>'card']+$this->basket(2200))->assertStatus(422);
         config(['ra_exchange.reconcile'=>false]);
         $release()->assertExitCode(1);
         config(['ra_exchange.reconcile'=>true]);
@@ -481,6 +577,13 @@ class RaPilotExchangeTest extends TestCase
         $this->artisan('ra:exchange-release-check', [
             'key'=>'RA_PHONELABS_EXCHANGE_ENABLED','value'=>'false','pin'=>'applied',
         ])->assertExitCode(1);
+        $basket=['choice'=>'card']+$this->basket(2200);
+        $ref=$this->sendBasket($basket)->assertOk()->json('ref');
+        $row=$this->inspect($ref);
+        $pay=['action'=>'exchange_pay','email'=>$basket['email'],'ref'=>$ref];
+        $merchant='acct_other';
+        $this->sendBasket($pay)->assertStatus(422);
+        $merchant='acct_merchant3';
         $this->sendBasket($pay)->assertOk();
         $answer['status']='complete';
         $answer['payment_status']='paid';

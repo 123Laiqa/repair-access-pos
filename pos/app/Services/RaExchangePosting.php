@@ -22,8 +22,7 @@ final class RaExchangePosting
 
     public static function assertPostingAllowed(int $shop): void
     {
-        self::require($shop === 3 && config('ra_financial.actions_enabled')
-            && Accounts::on($shop), 'Exchange posting needs the PhoneLabs pilot with phone stock and financial actions enabled.');
+        self::require(RaExchangeReadiness::authorized($shop), 'Exchange posting needs the PhoneLabs pilot with phone stock and financial actions enabled.');
         app(RaStripePaymentService::class)->assertMode(RaPilotExchange::mode());
     }
 
@@ -56,6 +55,9 @@ final class RaExchangePosting
         $branch = (int)$row->ra_branch_id;
         $actor = (int)$request->user()->id;
         self::assertPostingAllowed($shop);
+        self::require(DB::transactionLevel() > 0 && (int)$request->user()->ra_shop_id === $shop
+            && $request->user()->ra_status === 'active' && in_array($request->user()->ra_role,['owner','manager'],true),
+            'Only an active branch-authorized owner or manager may settle an exchange.');
         $d = json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
         if ($row->status === 'settled') return $d['collection_sale_id'];
         RaPilotExchange::assertOrigin($row,$d);

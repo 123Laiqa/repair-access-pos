@@ -509,6 +509,7 @@ if (config('ra_exchange.reconcile') === true) {
 
 Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
     $flag = match ($this->argument('key')) {
+        'RA_PHONELABS_EXCHANGE_POSTING' => 'posting',
         'RA_PHONELABS_EXCHANGE_ENABLED' => 'enabled',
         'RA_PHONELABS_EXCHANGE_RECONCILE' => 'reconcile',
         default => null,
@@ -518,7 +519,8 @@ Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
     if (!$flag || !in_array($value, ['true','false'], true)) return 1;
     if ($pin === 'applied') {
         return config("ra_exchange.$flag") === ($value === 'true')
-            && !(config('ra_exchange.enabled') && !config('ra_exchange.reconcile')) ? 0 : 1;
+            && !(config('ra_exchange.enabled') && !config('ra_exchange.reconcile'))
+            && !(config('ra_exchange.reconcile') && !config('ra_exchange.posting')) ? 0 : 1;
     }
     try {
         $host = 'testweb.phonelabs.co.uk';
@@ -526,9 +528,11 @@ Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
             || \App\Services\RaPilotExchange::mode() !== 'live'
             || \App\Services\RaExchangeCheckout::accountPin() !== $pin
             || (\App\Services\RaCollectionRollout::pairs()[$host] ?? null) !== 3
-            || !\App\Services\RaLocalPostcodeLookup::enabledFor(3)
+            || !\App\Services\RaExchangeReadiness::configuredPostcodes()
             || !config('ra_stripe.checkout_enabled') || !config('ra_financial.actions_enabled')
-            || !\App\Services\Phones\Accounts::on(3)
+            || !\App\Services\RaExchangeReadiness::bound() || \App\Services\RaExchangeReadiness::missingTables()
+            || ($flag !== 'posting' && config('ra_exchange.posting') !== true)
+            || ($flag === 'enabled' && !\App\Services\RaExchangeReadiness::catalogue()['basket_possible'])
             || ($flag === 'enabled' && config('ra_exchange.reconcile') !== true)) return 1;
         $site = \Illuminate\Support\Facades\DB::table('ra_frontend_sites')->where('host',$host)->sole();
         $domain = \Illuminate\Support\Facades\DB::table('ra_storefront_domains')->where('domain',$host)->sole();
@@ -545,4 +549,29 @@ Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
         return 1;
     }
 })->purpose('Check PhoneLabs exchange release prerequisites without creating a payment');
+
+
+Artisan::command('ra:exchange-readiness', function () {
+    try {
+        $report = [
+            'shop'=>3, 'branch'=>\App\Services\RaExchangeReadiness::BRANCH,
+            'trade_listed'=>\App\Services\AgentPro\EvaVoice::named((string)config('ra_phone_trade.shops'),3),
+            'bulk_trade_access'=>\App\Services\Phones\Accounts::on(3),
+            'posting'=>config('ra_exchange.posting') === true,
+            'reconcile'=>config('ra_exchange.reconcile') === true,
+            'enabled'=>config('ra_exchange.enabled') === true,
+            'missing_tables'=>\App\Services\RaExchangeReadiness::missingTables(),
+            'postcode_profile'=>\App\Services\RaExchangeReadiness::configuredPostcodes(),
+            'site_binding'=>\App\Services\RaExchangeReadiness::bound(),
+        ];
+        $this->line(json_encode($report, JSON_THROW_ON_ERROR));
+        if (!$report['site_binding'] || $report['missing_tables']) return 1;
+        $catalogue = \App\Services\RaExchangeReadiness::catalogue(true);
+        $this->line(json_encode($catalogue, JSON_THROW_ON_ERROR));
+        return $catalogue['basket_possible'] && $report['postcode_profile'] ? 0 : 1;
+    } catch (\Throwable) {
+        $this->error('Unable to check exchange prerequisites. Leave intake off.');
+        return 1;
+    }
+})->purpose('Report PhoneLabs binding, local schema and catalogue only. No provider verification or activation.');
 

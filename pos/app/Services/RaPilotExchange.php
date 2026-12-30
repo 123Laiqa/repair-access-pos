@@ -31,6 +31,7 @@ final class RaPilotExchange
     {
         $origin = $d['exchange_origin'] ?? [];
         self::check((int)$row->ra_shop_id === 3 && $row->kind === 'exchange'
+            && (self::mode() !== 'live' || (int)$row->ra_branch_id === RaExchangeReadiness::BRANCH)
             && ($origin['mode'] ?? null) === self::mode() && ($origin['host'] ?? null) === self::HOST
             && DB::table('ra_frontend_sites')->where('id',$origin['site'] ?? 0)->where('host',self::HOST)
                 ->where('ra_shop_id',3)->where('status','active')->where('storefront_enabled',true)->where('preview_only',false)->exists()
@@ -46,7 +47,8 @@ final class RaPilotExchange
         try {
             return self::mode() === 'test' || (config('ra_exchange.reconcile') === true
                 && config('ra_financial.actions_enabled') && config('ra_stripe.checkout_enabled')
-                && Phones\Accounts::on(3) && method_exists(RaCollectionOnlinePay::class,'retailOptions')
+                && StorefrontTenant::branch() === RaExchangeReadiness::BRANCH
+                && RaExchangeReadiness::authorized($shop) && method_exists(RaCollectionOnlinePay::class,'retailOptions')
                 && RaCollectionOnlinePay::normalEnabled($shop));
         } catch (ValidationException) {
             return false;
@@ -80,6 +82,7 @@ final class RaPilotExchange
         }
         $script = file_get_contents(resource_path('views/ra/website/phonelabs-exchange.js'));
         if (!$script) return $html;
+        $script = str_replace('__EXCHANGE_BRANCH__', (string)RaExchangeReadiness::BRANCH, $script);
         $script = str_replace('__EXCHANGE_METHODS__', json_encode(self::methods($shop), JSON_THROW_ON_ERROR), $script);
         // Suppress general merchant badges on inspection reservations and exchange lookups only.
         $css = 'body:has([data-exchange-review]) footer :is(.raq-marks,.payments){display:none!important}';
@@ -114,6 +117,7 @@ final class RaPilotExchange
             'net_pence'=>'required|integer', 'choice'=>'present|nullable|string|max:32',
         ])->validate();
         $branch = (int) $data['branch'];
+        self::check(self::mode() !== 'live' || $branch === RaExchangeReadiness::BRANCH, 'Invalid exchange branch.');
         $data['email'] = strtolower(trim($data['email']));
         usort($data['items'], fn($a,$b) => strcmp($a['id'], $b['id']));
         $origin = ['host'=>self::HOST,'site'=>(int)\App\Support\RaStaffPortalOrigin::site()->id,'mode'=>self::mode()];
@@ -162,6 +166,12 @@ final class RaPilotExchange
                     && !empty($rules[$p['channel']]['collection']) && $qty <= $p['stock']
                     && $qty <= $available[(int)substr($line['id'],6)]
                     && (!$p['serialized'] || $qty === 1), 'Update your basket. Stock or collection availability changed.');
+                if ($p['serialized']) {
+                    self::check((bool)DB::table('ra_serial_units')->where('ra_shop_id',$shop)
+                        ->where('ra_branch_id',$branch)->where('ra_product_id',(int)substr($line['id'],6))
+                        ->where('status','in_stock')->where('serial','<>','')->lockForUpdate()->first(['id']),
+                        'No serial is available for this item at the exchange branch.');
+                }
                 $price = (int)round($p['price'] * 100);
                 self::check($price === (int)$line['price'], 'A price changed. Reload and review the basket.');
                 if ($p['channel'] === 'buy') {
@@ -180,6 +190,7 @@ final class RaPilotExchange
                     'Remove accessories without a confirmed model match.');
             }
             $credit = (int)round($trade['price'] * 100);
+            self::check($credit > 0, 'A priced trade-in is required.');
             $net = $purchase + $extras - $credit;
             self::check($credit > 0 && $net === (int)$data['net_pence'], 'Review the updated exchange balance.');
             $direction = $net > 0 ? 'pay' : ($net < 0 ? 'receive' : 'even');
