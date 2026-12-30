@@ -41,8 +41,22 @@ class RaSellerIdsController extends Controller
         return $b;
     }
 
-    private function purchase(Request $r, int $id): object
+    /** A trade-in still being typed. Its form's own key stands in for the number it doesn't have yet. */
+    private function unfinished(Request $r, string $key): object
     {
+        $u = $r->user();
+        $shop = (int) ($u->ra_shop_id ?? 0);
+        abort_unless($u && S::on($shop) && \App\Services\Phones\PhoneTrade::shop($shop) && \App\Services\Phones\Accounts::more(), 404);
+        abort_unless($u->ra_status === 'active' && !$u->trashed() && in_array($u->ra_role, ['owner', 'manager'], true), 403);
+        abort_if(DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $key)->exists(), 409, 'This trade-in is confirmed already. Open it from Finished trade-ins.');
+        abort_if(DB::table('ra_seller_ids')->where('pending_key', $key)->where(fn ($q) => $q->where('ra_shop_id', '!=', $shop)->orWhere('pending_by', '!=', $u->id))->exists(), 404);
+        return (object) ['id' => $key, 'ra_shop_id' => $shop, 'of' => S::PENDING, 'to' => 'ra.seller-new'];
+    }
+
+    private function purchase(Request $r, int|string $id): object
+    {
+        if ($r->routeIs('ra.seller-new.*')) return $this->unfinished($r, (string) $id);
+        $id = (int) $id;
         if ($r->routeIs('ra.seller-phones', 'ra.seller-phones.*')) return $this->phones($r, $id);
         $b = DB::table('ra_catalog_buy_intakes as b')->join('ra_products as p', 'p.id', '=', 'b.product_id')->leftJoin('ra_customers as c', 'c.id', '=', 'b.customer_id')
             ->where('b.ra_shop_id', $this->shop($r))->where('b.id', $id)->first(['b.id', 'b.ra_shop_id', 'b.ra_branch_id', 'b.created_at', 'b.imei_serial', 'p.name as product', 'c.name as seller']);
@@ -52,7 +66,7 @@ class RaSellerIdsController extends Controller
         return $b;
     }
 
-    public function page(Request $r, int $intake)
+    public function page(Request $r, int|string $intake)
     {
         $b = $this->purchase($r, $intake);
         $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
@@ -61,7 +75,7 @@ class RaSellerIdsController extends Controller
             'openings' => $row ? S::openings($row) : collect(), 'owner' => $r->user()->ra_role === 'owner'])->withHeaders(self::PRIVATE);
     }
 
-    public function state(Request $r, int $intake): JsonResponse
+    public function state(Request $r, int|string $intake): JsonResponse
     {
         $b = $this->purchase($r, $intake);
         $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
@@ -88,25 +102,25 @@ class RaSellerIdsController extends Controller
         return response()->json(['ok' => true])->withHeaders(self::PRIVATE);
     }
 
-    public function told(Request $r, int $intake): JsonResponse
+    public function told(Request $r, int|string $intake): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        return $this->saveTold($r, S::for((int) $b->ra_shop_id, $intake, $b->of), (int) $r->user()->id);
+        return $this->saveTold($r, S::for((int) $b->ra_shop_id, $intake, $b->of, (int) $r->user()->id), (int) $r->user()->id);
     }
 
-    public function put(Request $r, int $intake, string $kind): JsonResponse
+    public function put(Request $r, int|string $intake, string $kind): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        return $this->savePicture($r, S::for((int) $b->ra_shop_id, $intake, $b->of), $kind, (int) $r->user()->id);
+        return $this->savePicture($r, S::for((int) $b->ra_shop_id, $intake, $b->of, (int) $r->user()->id), $kind, (int) $r->user()->id);
     }
 
-    public function link(Request $r, int $intake): JsonResponse
+    public function link(Request $r, int|string $intake): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        return response()->json(['url' => route('ra.seller-phone', S::link(S::for((int) $b->ra_shop_id, $intake, $b->of), (int) $r->user()->id))])->withHeaders(self::PRIVATE);
+        return response()->json(['url' => route('ra.seller-phone', S::link(S::for((int) $b->ra_shop_id, $intake, $b->of, (int) $r->user()->id), (int) $r->user()->id))])->withHeaders(self::PRIVATE);
     }
 
-    public function open(Request $r, int $intake, string $kind)
+    public function open(Request $r, int|string $intake, string $kind)
     {
         $b = $this->purchase($r, $intake);
         $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
@@ -115,7 +129,7 @@ class RaSellerIdsController extends Controller
         return response($bytes)->withHeaders(self::PRIVATE + ['Content-Type' => $kind === 'signature' ? 'image/png' : 'image/jpeg', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox"]);
     }
 
-    public function delete(Request $r, int $intake)
+    public function delete(Request $r, int|string $intake)
     {
         $b = $this->purchase($r, $intake);
         $row = S::row((int) $b->ra_shop_id, $intake, $b->of);

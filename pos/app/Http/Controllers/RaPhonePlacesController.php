@@ -63,7 +63,7 @@ class RaPhonePlacesController extends RaPhoneTradeController
     public function deliverySave(Request $r, int $id)
     {
         [$shop, $ids, $b] = $this->own($r, $id);
-        $d = $r->validate(['supplier_id' => 'nullable|integer', 'new_supplier' => 'nullable|string|max:180', 'reference' => 'nullable|string|max:100', 'received_on' => 'required|date_format:Y-m-d|before_or_equal:'.now('Europe/London')->format('Y-m-d').'|after:2010-01-01', 'note' => 'nullable|string|max:500', 'expected' => 'nullable|integer|min:1|max:100000']);
+        $d = $r->validate(['supplier_id' => 'nullable|integer', 'new_supplier' => 'nullable|string|max:180', 'reference' => 'nullable|string|max:100', 'received_on' => 'required|date_format:Y-m-d|before_or_equal:'.now('Europe/London')->format('Y-m-d').'|after:2010-01-01', 'note' => 'nullable|string|max:500', 'expected' => 'nullable|integer|min:1|max:100000', 'other' => 'nullable|integer|min:0|max:100000']);
         DB::transaction(function () use ($r, $shop, $id, $d) {
             $b = DB::table('ra_phone_batches')->where('id', $id)->lockForUpdate()->first();
             $new = ['ra_po_supplier_id' => PhoneStock::supplier($shop, (int) ($d['supplier_id'] ?? 0) ?: null, $d['new_supplier'] ?? null), 'reference' => T::clean($d['reference'] ?? '', 100) ?: null, 'received_on' => $d['received_on']];
@@ -78,6 +78,8 @@ class RaPhonePlacesController extends RaPhoneTradeController
             }
             $expected = (int) ($d['expected'] ?? 0) ?: null;
             DB::table('ra_phone_batches')->where('id', $id)->update($new + ['note' => T::clean($d['note'] ?? '', 500) ?: null, 'expected_count' => $expected, 'finished' => $expected && $expected > $b->unit_count ? ((int) $b->expected_count === $expected ? $b->finished : false) : ($expected ? true : $b->finished), 'updated_at' => now()]);
+            // Accessories that went into stock with a trade-in keep their own count.
+            if (array_key_exists('other', $d) && \App\Services\Phones\Accounts::more() && !DB::table('ra_phone_batch_items')->where('ra_phone_batch_id', $id)->exists()) DB::table('ra_phone_batches')->where('id', $id)->update(['other_count' => (int) $d['other'] ?: null]);
             T::audit($shop, (int) $r->user()->id, 'phones.delivery_changed', ['delivery' => $id, 'was' => $was, 'now' => $new, 'expected' => $expected]);
         }, 3);
         return redirect()->route('ra.phones.delivery', $id)->with('message', 'Delivery saved.');

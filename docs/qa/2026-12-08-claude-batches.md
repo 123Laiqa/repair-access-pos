@@ -2433,3 +2433,27 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - Online payment paused for the two shops without their own Stripe keys (`onlinepaypause`); Pay at Store stays. Undo: `backups/online-pay-before-*.json`.
 - CRM: empty company details filled on 26 clients (`crmcompany`), backup `backups/crm-company-*.sql.gz`.
 - Rollback: revert the merge and clear compiled views. Reverting also lifts the payment hold.
+
+## 30 Dec 2026: the rest of the phone trader's old screens (on the branch, NOT released)
+
+Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the shops named there; nobody else sees a change.
+
+- **Bulk sale**: Take payment on the left, Pakistani rupees, a Location column, and a label for a product added there. "Sale type shown first" was
+  already in Phone settings; it stays Wholesale until the owner picks another.
+- **Trade-in**: Finished trade-ins list, accessories (picked or new) that go into stock and onto what the seller is owed, a technician as a place to
+  send a device, and ID pictures with the signature before Confirm. Pictures taken for a trade-in nobody confirms are deleted after a day.
+- **Deliveries**: how many accessories came with it (a note only, it changes no stock). Labels print by themselves after stock in, trade-in and booking in;
+  Phone settings has the switch and the first label size. Not on screens under 701 px. The browser still shows its own print window.
+- **Accounts**: mobile, address in lines, income, capital and liability accounts, dates on the account list (balance before, added, paid, balance),
+  and Money in and out by type and month. Income and capital are never counted as "you owe".
+- **End of day**: a count without a till (written down on its own, moves nothing), break times, and Send by WhatsApp, which only opens WhatsApp
+  with the words ready.
+- **Book in**: customer, then mobile, as two boxes. Picking either fills the other.
+- **Migration (additive)**: `2026_12_31_150000_add_rest_of_phone_trader_screens`: six columns on `ra_trade_accounts`, two on `ra_phone_batches`, two on
+  `ra_seller_ids`, and tables `ra_phone_batch_items`, `ra_staff_shift_breaks`, `ra_day_counts`. Until it runs, every page works as before without the new parts (tested).
+- Break times are kept from now on; earlier shifts show the total only. An expense entered with method "other" is left out of Money in and out,
+  because monthly costs use it and are paid on their own account.
+- Not in the staff phone app: the new boxes are on the web pages only.
+- Tests: `RaPhoneRestTest` (13). Browser at 1440 and 390 px with made-up records: trade-in with signature, camera and phone square, booking in, a drawer count.
+  Real label printers, a real phone's camera and WhatsApp itself were not tried. MariaDB was not available here; only SQLite was used.
+- Rollback: revert the merge. The columns and tables can stay. `down()` refuses while pictures of an unfinished trade-in exist.

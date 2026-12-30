@@ -59,6 +59,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(X::class)->group(fun
     Route::get('/correct/{id}', 'correct')->whereNumber('id')->name('ra.phones.correct');
     Route::post('/correct/{id}', 'correctSave')->whereNumber('id')->middleware('throttle:30,1,ra-phones-return')->name('ra.phones.correct.save');
     Route::get('/trade-in', 'tradeIn')->name('ra.phones.tradein');
+    Route::get('/trade-ins', 'tradeIns')->name('ra.phones.tradeins');
     Route::post('/trade-in', 'tradeInSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.tradein.save');
     Route::get('/order/example', 'orderExample')->name('ra.phones.order.example');
     Route::post('/order', 'orderSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.order');
@@ -103,6 +104,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers
     Route::get('/dashboard', 'home')->name('ra.phones.home');
     Route::get('/end-of-day', 'day')->name('ra.phones.day');
     Route::post('/end-of-day', 'dayClose')->middleware('throttle:20,1,ra-phones-day')->name('ra.phones.day.close');
+    Route::post('/end-of-day/count', 'dayCount')->middleware('throttle:20,1,ra-phones-day')->name('ra.phones.day.count');
     Route::get('/prices', 'rates')->name('ra.phones.rates');
     Route::post('/prices', 'ratesSave')->middleware('throttle:120,1,ra-phones-edit')->name('ra.phones.rates.save');
     Route::get('/names', 'names')->name('ra.phones.names');
@@ -120,6 +122,7 @@ Route::middleware('auth')->prefix('pos/accounts')->controller(X::class)->group(f
 
 Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {
     Route::get('/', 'accounts')->name('ra.accounts');
+    Route::get('/dashboard', 'dashboard')->name('ra.accounts.dashboard');
     Route::get('/pay', 'pay')->name('ra.accounts.pay');
     Route::get('/new', 'create')->name('ra.accounts.new');
     Route::post('/new', 'store')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.store');

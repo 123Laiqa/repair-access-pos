@@ -181,7 +181,7 @@ final class PhoneStock
 
     /**
      * Saves a checked list, all or none. Sending the same request twice returns the first batch.
-     * $d: supplier_id, new_supplier, reference, received_on, note, supplier_type, expected, place, delivery_id (to add to one already saved), request_key
+     * $d: supplier_id, new_supplier, reference, received_on, note, supplier_type, expected, place, delivery_id (to add to one already saved), other (accessories in the delivery, written down only), items (accessories that go into stock: product_id or name, quantity, each, sale), trade_in, request_key
      */
     public static function save(int $shop, int $branch, int $user, array $rows, array $d): object
     {
@@ -202,7 +202,8 @@ final class PhoneStock
                 if ($into->finished) PhoneTrade::no("Delivery $into->id is finished. Open it again first, then add the late phones.");
                 $d = ['supplier_id' => $into->ra_po_supplier_id, 'new_supplier' => null, 'reference' => $into->reference, 'received_on' => $into->received_on] + $d;
             }
-            $check = self::check($shop, $rows);
+            $items = $d['items'] ?? [];
+            $check = $rows || !$items ? self::check($shop, $rows) : ['rows' => [], 'ready' => 0, 'problems' => 0, 'cost' => 0];
             if ($check['problems']) PhoneTrade::no('Fix or remove the '.$check['problems'].' row(s) marked in red. Nothing was added.');
             $supplier = self::supplier($shop, (int) ($d['supplier_id'] ?? 0) ?: null, $d['new_supplier'] ?? null);
             $ref = PhoneTrade::clean($d['reference'] ?? '', 100);
@@ -217,6 +218,8 @@ final class PhoneStock
             } else $batch = DB::table('ra_phone_batches')->insertGetId(['expected_count' => $expected, 'finished' => !$expected || $n >= $expected, 'ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_po_supplier_id' => $supplier, 'reference' => $ref ?: null, 'received_on' => $d['received_on'], 'note' => PhoneTrade::clean($d['note'] ?? '', 500) ?: null,
                 'unit_count' => count($check['rows']), 'cost_pence' => $check['cost'], 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
             self::money($batch, $into, $rows, $d['currency'] ?? null, $d['rate'] ?? null);
+            if (Accounts::more() && ($more = array_filter(['other_count' => (int) ($d['other'] ?? 0) + (int) ($into->other_count ?? 0), 'trade_in' => !empty($d['trade_in'])]))) DB::table('ra_phone_batches')->where('id', $batch)->update($more);
+            if ($items) self::items($shop, $branch, $user, $batch, $items);
             if (in_array(true, array_column($check['rows'], 'again'), true)) RaSaleCosts::stamp($shop); // the earlier sale keeps the earlier cost
             $product = [];
             foreach ($check['rows'] as $x) {
@@ -237,6 +240,36 @@ final class PhoneStock
             PhoneTrade::audit($shop, $user, 'phones.stock_in', ['batch' => $batch, 'branch_id' => $branch, 'phones' => count($check['rows']), 'cost_pence' => $check['cost'], 'supplier_id' => $supplier]);
             return DB::table('ra_phone_batches')->where('id', $batch)->first();
         }, 3);
+    }
+
+    /** Accessories bought with the phones: into stock, on the delivery, and in what it cost. */
+    private static function items(int $shop, int $branch, int $user, int $batch, array $items): void
+    {
+        $sum = $count = 0;
+        foreach ($items as $i) {
+            $p = $i['product_id'] ? DB::table('ra_products')->where('ra_shop_id', $shop)->where('serialized', 0)->where('is_active', 1)->where('id', $i['product_id'])->first(['id', 'name', 'cost_pence'])
+                : DB::table('ra_products')->where('ra_shop_id', $shop)->where('serialized', 0)->where('is_active', 1)->whereRaw('LOWER(name) = ?', [mb_strtolower($i['name'])])->orderBy('id')->first(['id', 'name', 'cost_pence']);
+            if (!$p && $i['product_id']) PhoneTrade::no('Pick '.$i['name'].' from the list again. Nothing was saved.', 'items');
+            if (!$p) {
+                $base = mb_substr('AC-'.(strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', '-', $i['name']), '-')) ?: 'ITEM'), 0, 90);
+                for ($sku = $base, $n = 2; DB::table('ra_products')->where('ra_shop_id', $shop)->where('sku', $sku)->exists();) $sku = $base.'-'.$n++;
+                $id = (int) DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'name' => $i['name'], 'sku' => $sku, 'category' => 'Accessories', 'barcode' => null, 'price_pence' => (int) $i['sale'], 'cost_pence' => (int) $i['each'],
+                    'vat_bps' => PhoneTrade::vat($shop) ? 2000 : 0, 'serialized' => 0, 'is_active' => 1, 'publish_website' => 0, 'created_at' => now(), 'updated_at' => now()]);
+                $p = (object) ['id' => $id, 'name' => $i['name']];
+            }
+            RaStockCount::adjust($shop, $branch, $user, ['product_id' => (int) $p->id, 'change' => (int) $i['quantity'], 'reason' => 'purchase']);
+            DB::table('ra_phone_batch_items')->insert(['ra_shop_id' => $shop, 'ra_phone_batch_id' => $batch, 'ra_product_id' => $p->id, 'name' => mb_substr($p->name, 0, 180), 'quantity' => $i['quantity'], 'each_pence' => $i['each'], 'created_at' => now(), 'updated_at' => now()]);
+            $sum += $i['quantity'] * $i['each']; $count += $i['quantity'];
+        }
+        DB::table('ra_phone_batches')->where('id', $batch)->update(['cost_pence' => DB::raw('cost_pence + '.(int) $sum), 'other_count' => DB::raw('COALESCE(other_count, 0) + '.(int) $count)]);
+    }
+
+    /** The IDs of these rows' phones, for printing their labels. None when there are more than one print can hold. */
+    public static function ids(int $shop, array $rows): array
+    {
+        $s = array_map(fn ($r) => preg_replace('/[\s-]+/', '', (string) ($r['imei'] ?? '')), $rows);
+        if (!$s || count($s) > \App\Services\RaLabels::MAX_LABELS) return [];
+        return DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', array_values(array_unique(array_merge($s, array_map('strtoupper', $s), array_column($rows, 'imei')))))->orderBy('id')->pluck('id')->all();
     }
 
     /** What the delivery cost in the supplier's own currency. A delivery with costs in two currencies shows pounds only. */

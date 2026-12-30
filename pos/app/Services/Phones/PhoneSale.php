@@ -22,6 +22,12 @@ final class PhoneSale
         return array_diff_key(PhoneTrade::TAXES, $s->margin_scheme_enabled && $b->tax_treatment === 'margin_preparation' ? [] : ['margin' => 1]);
     }
 
+    /** Where to pick it from: the branch, and its box and row when those are recorded. */
+    public static function spot(string $branch, ?string $box, ?string $row): string
+    {
+        return implode(', ', array_filter([$branch, trim((string) $box) !== '' ? 'box '.trim($box) : '', trim((string) $row) !== '' ? 'row '.trim($row) : '']));
+    }
+
     /**
      * What was scanned or typed: IMEIs, or a name after ";" for things without one.
      * @return array{rows: list<array>, bad: list<string>, pick: bool}
@@ -34,9 +40,10 @@ final class PhoneSale
             if (mb_strlen($q) < 2) return ['rows' => [], 'bad' => ['Type at least 2 letters after the ; sign.'], 'pick' => true];
             $rows = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $branch))->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0);
             foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
-            $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity']);
+            $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity', 's.box_number', 's.row_number']);
             $price = RaPriceLists::prices($shop, $list, $rows);
-            return ['rows' => $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => ''])->values()->all(), 'bad' => [], 'pick' => true];
+            $at = (string) DB::table('ra_branches')->where('id', $branch)->value('name');
+            return ['rows' => $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => '', 'at' => self::spot($at, $p->box_number, $p->row_number)])->values()->all(), 'bad' => [], 'pick' => true];
         }
         $serials = PhoneStock::serials($q);
         if (count($serials) > ($max = (int) config('ra_phone_trade.max_sell'))) return ['rows' => [], 'bad' => ["Add up to $max IMEIs at a time."], 'pick' => false];
@@ -56,7 +63,7 @@ final class PhoneSale
             if (!$u->is_active) { $bad[] = "$s: $u->name is switched off in your products."; continue; }
             if (isset($web[$u->serial])) { $bad[] = "$s is reserved for an online order."; continue; }
             $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => $u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence),
-                'cost' => $u->cost, 'info' => (string) $u->extra_info, 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
+                'cost' => $u->cost, 'info' => (string) $u->extra_info, 'at' => self::spot((string) $u->branch, $u->box_number, $u->row_number), 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
         }
         return ['rows' => $rows, 'bad' => $bad, 'pick' => false, 'unknown' => $unknown];
     }

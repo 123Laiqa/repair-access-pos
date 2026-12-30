@@ -27,6 +27,14 @@ Route::middleware('auth')->prefix('pos/phones/trade-ins')->controller(C::class)-
     Route::delete('/{intake}/seller', 'delete')->whereNumber('intake')->middleware('throttle:20,1,ra-seller-del')->name('.delete');
 });
 
+// While a trade-in is being typed, before Confirm. The pictures join it when it is confirmed, or go after a day.
+Route::middleware('auth')->prefix('pos/phones/trade-ins/new')->controller(C::class)->name('ra.seller-new')->group(function () {
+    Route::get('/{intake}/seller/state', 'state')->whereUuid('intake')->middleware('throttle:90,1,ra-seller-state')->name('.state');
+    Route::post('/{intake}/seller/told', 'told')->whereUuid('intake')->middleware('throttle:30,1,ra-seller-told')->name('.told');
+    Route::post('/{intake}/seller/link', 'link')->whereUuid('intake')->middleware('throttle:20,1,ra-seller-link')->name('.link');
+    Route::post('/{intake}/seller/{kind}', 'put')->whereUuid('intake')->whereIn('kind', ['id', 'back', 'person'])->middleware('throttle:30,1,ra-seller-put')->name('.put');
+});
+
 // The phone's page, opened from the square code. No sign-in: the link works for 15 minutes, can only add, and never shows a picture.
 Route::prefix('pos/seller-photo/{secret}')->where(['secret' => '[A-Za-z0-9]{40}'])->controller(C::class)->name('ra.seller-phone')->group(function () {
     Route::get('/', 'phone')->middleware('throttle:30,1,ra-seller-phone');

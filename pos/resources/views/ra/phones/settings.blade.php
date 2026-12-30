@@ -8,6 +8,8 @@
 <div class="card"><h2>How the shop works</h2><div class="ph-grid">
 @foreach(\App\Services\Phones\PhoneRules::CHOICES as $k => [$n, $c])<div class="field"><label for="p-{{ $k }}">{{ $n }}</label><select id="p-{{ $k }}" name="{{ $k }}">@foreach($c as $v => $t)<option value="{{ $v }}" @selected(old($k, $rules[$k]) === $v)>{{ $t }}</option>@endforeach</select></div>@endforeach
 <div class="field"><label for="p-st">Sale type shown first</label><select id="p-st" name="sale_type">@foreach(\App\Services\Phones\PhoneTrade::SALE_TYPES as $t)<option @selected(old('sale_type', $rules['sale_type']) === $t)>{{ $t }}</option>@endforeach</select></div>
+<div class="field"><label for="p-lb">Print labels when phones or repairs are added</label><select id="p-lb" name="labels"><option value="yes">By itself</option><option value="no" @selected(old('labels', $rules['labels']) === 'no')>Only when asked</option></select></div>
+<div class="field"><label for="p-ls">Label size shown first</label><select id="p-ls" name="label_size">@foreach($sizes as $k => $l)<option value="{{ $k }}" @selected(old('label_size', $rules['label_size']) === (string) $k)>{{ $l['name'] }}</option>@endforeach</select></div>
 <div class="field"><label for="p-vd">A customer should buy again within (days)</label><input id="p-vd" name="visit_days" type="number" min="1" max="365" required value="{{ old('visit_days', $rules['visit_days']) }}"></div></div></div>
 <div class="card"><h2>What each manager can do</h2>@if($people->isEmpty())<p>You have no managers yet. <a href="{{ route('ra.staff') }}">Add staff</a>, then set this here.</p>@else
 <p class="tiny">You can always do everything. Untick what a manager should not do.</p>

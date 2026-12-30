@@ -48,6 +48,7 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
             ['items.*.due.after_or_equal' => 'The ready day must be today or later.']);
         $id = PhoneRepairs::book($r, $shop, $this->at($r, $branches), $d);
         $r->session()->flash('message', 'Booked in.');
+        $r->session()->flash('print_repairs', DB::table('ra_phone_repairs')->where('ra_shop_id', $shop)->where('ra_phone_repair_booking_id', $id)->orderBy('ra_repair_id')->pluck('ra_repair_id')->all());
         return response()->json(['url' => route('ra.phones.repairs.booking', $id)]);
     }
 

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB, Schema};
 /** How this shop works with phones, and what each manager may do. The owner may always do everything. */
 final class PhoneRules
 {
-    public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade'];
+    public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade', 'labels' => 'yes', 'label_size' => 'roll_50x25'];
     public const CHOICES = [
         'note' => ['Note on a bulk sale', ['no' => 'Up to the person selling', 'yes' => 'Always needed']],
         'place' => ['New stock goes to', ['in_stock' => 'Stock', 'qc' => 'QC', 'unprocessed' => 'Unprocessed']],
