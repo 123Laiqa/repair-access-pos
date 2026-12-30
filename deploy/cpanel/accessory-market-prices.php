@@ -119,6 +119,7 @@ foreach ($shops as $s) {
     }
     if ($hit) $with[] = $s;
     echo "shop $s: ".$models[$s]->count().' models, '.($cat ? count($cat).' accessory categories, '.count($hit).' places show a suggestion ('.count($on)." models, $anyN any-phone items)" : 'no accessory categories started yet')."\n";
+    foreach ($cat as $c) echo "   {$c['n']} [{$c['goes']}".($c['set'] ? '' : ', guessed').']: '.(implode(', ', $c['subs']) ?: '-').' | items '.$names->filter(fn ($p) => ($root[$p->category_id] ?? 0) === $c['id'])->count()."\n";
 }
 if ($own() !== $before) { DB::rollBack(); exit("STOPPED: something of a shop's own would have changed. Nothing was loaded.\n"); }
 // Lines that will show as soon as a shop starts the usual categories and has the model, or ticks the item.
