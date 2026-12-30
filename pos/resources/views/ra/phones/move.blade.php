@@ -15,10 +15,10 @@
 <div class="field"><label for="m-p">Extra cost each</label><input id="m-p" name="cost" inputmode="decimal" placeholder="£" value="{{ $v('cost') }}"></div></section>
 <section class="card"><h2>Extra info</h2><div class="field"><label for="m-x">Extra info</label><input id="m-x" name="info" maxlength="300" value="{{ $v('info') }}"></div></section></div>
 <div class="card"><h2>Scan phones</h2><div class="pw"><div class="field" style="--w:9"><label for="m-i">IMEI, up to {{ config('ra_phone_trade.max_costs') }} phones</label><textarea id="m-i" name="imeis" rows="9" maxlength="20000" spellcheck="false" required autofocus>{{ $v('imeis', $imeis) }}</textarea></div>
-<div class="field" style="--w:5"><label for="m-r">Test result</label><select id="m-r" name="result"><option value="">None</option>@foreach(['Passed', 'Failed'] as $x)<option @selected($v('result') === $x)>{{ $x }}</option>@endforeach</select></div>
-<div class="field at" style="--a:18;--w:7"><label for="m-n">Note</label><input id="m-n" name="note" maxlength="250" value="{{ $v('note') }}"></div></div><div id="m-list"></div>
+<div class="field" style="--w:5"><label for="m-r">Test result</label><select id="m-r" name="result"><option value="">None</option>@foreach(\App\Services\Phones\PhoneMoves::RESULTS as $x)<option @selected($v('result') === $x)>{{ $x }}</option>@endforeach</select></div>
+<div class="field at" style="--a:18;--w:7"><label for="m-n">Note for all of them</label><input id="m-n" name="note" maxlength="250" value="{{ $v('note') }}"></div></div><div id="m-list"></div>
 <datalist id="l-g">@foreach($grades as $x)<option value="{{ $x }}">@endforeach</datalist><datalist id="l-o">@foreach($colours as $x)<option value="{{ $x }}">@endforeach</datalist>
 <button class="btn mv-go" style="margin-top:14px" type="submit">Move phones</button></div></form>
-@include('ra.phones._scan', ['box' => 'm-i', 'under' => 'm-list'])
+@include('ra.phones._scan', ['box' => 'm-i', 'under' => 'm-list', 'notes' => (array) old('notes', [])])
 <script>(function(){var t=document.getElementById('m-t'),w=document.getElementById('m-w');function s(){w.hidden=t.value!=='technician'}t.addEventListener('change',s);s()})()</script>
 @endsection

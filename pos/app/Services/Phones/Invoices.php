@@ -43,13 +43,23 @@ final class Invoices
         return implode(', ', $out) ?: 'Nothing to pay';
     }
 
+    /** Who a sale's invoice would go to. */
+    public static function to(int $shop, int $sale): object
+    {
+        $s = DB::table('ra_sales as s')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->where('s.ra_shop_id', $shop)->where('s.id', $sale)->first(['s.id', 's.ra_customer_id', 'c.name', 'c.phone', 'c.email']) ?? abort(404);
+        $a = Accounts::forCustomer($shop, $s->ra_customer_id);
+        $s->grp = (string) ($a->whatsapp_group ?? '');
+        $s->language = (string) ($a->language ?? '');
+        return $s;
+    }
+
     /** Extra lines under an invoice's totals: balances, bank details, notes and terms. */
     public static function under(int $shop, int $sale): array
     {
         $x = PhoneSale::forSale($sale);
         $set = self::settings($shop);
         $own = in_array($x->currency ?? '', ['USD', 'EUR'], true) ? PhoneRules::shop($shop)['bank_'.strtolower($x->currency)] : ''; // agreed in dollars or euros, paid to that account
-        return ['balance' => $x && $set->show_balance && isset($x->balance_after_pence) ? [(int) $x->balance_before_pence, (int) $x->balance_after_pence] : null, 'bank' => $own ?: $set->bank_details, 'payment_note' => $set->payment_note, 'terms' => $set->invoice_terms, 'receipt_terms' => $set->receipt_terms];
+        return ['balance' => $x && $set->show_balance && isset($x->balance_after_pence) ? [(int) $x->balance_before_pence, (int) $x->balance_after_pence] : null, 'bank' => $x->own_bank ?? ($own ?: $set->bank_details), 'payment_note' => $set->payment_note, 'terms' => $x->own_terms ?? $set->invoice_terms, 'receipt_terms' => $set->receipt_terms];
     }
 
     public static function pdf(int $shop, int $sale): string

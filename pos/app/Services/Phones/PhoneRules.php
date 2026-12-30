@@ -9,7 +9,7 @@ final class PhoneRules
 {
     public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade', 'labels' => 'yes', 'label_size' => 'roll_50x25',
         'trade_place' => '', 'customer' => 0, 'country' => '', 'hide_cost' => 'no', 'exact' => 'no', 'parts' => 'no', 'receipt_customer' => 'yes', 'logo' => '',
-        'sale_price' => 'own', 'after' => 'show', 'detail' => 'same', 'tree' => 'first', 'low_alert' => 'yes', 'no_price' => 'quote', 'chart' => 'line', 'share_chart' => 'doughnut', 'roles' => [], 'role_of' => []] + self::WORDS_NONE;
+        'sale_price' => 'own', 'after' => 'show', 'detail' => 'same', 'tree' => 'first', 'low_alert' => 'yes', 'no_price' => 'quote', 'chart' => 'line', 'share_chart' => 'doughnut', 'favourites' => [], 'roles' => [], 'role_of' => []] + self::WORDS_NONE;
     /** The shop's own words, kept with the rules and changed on the Invoice wording page. */
     public const WORDS = ['invoice_title' => 60, 'bank_usd' => 600, 'bank_eur' => 600, 'order_to' => 400, 'order_terms' => 3000, 'repair_terms' => 3000, 'seller_words' => 1500];
     private const WORDS_NONE = ['invoice_title' => '', 'bank_usd' => '', 'bank_eur' => '', 'order_to' => '', 'order_terms' => '', 'repair_terms' => '', 'seller_words' => ''];
@@ -51,12 +51,12 @@ final class PhoneRules
     private const ROUTES = [
         'ra.phones.sale' => 'sell', 'ra.phones.sale.save' => 'sell', 'ra.phones.drafts' => 'sell', 'ra.phones.draft' => 'sell', 'ra.phones.draft.save' => 'sell', 'ra.phones.draft.delete' => 'sell',
         'ra.phones.orders' => 'orders', 'ra.phones.order.new' => 'orders', 'ra.phones.order.store' => 'orders', 'ra.phones.order.show' => 'orders', 'ra.phones.order.update' => 'orders', 'ra.phones.order.state' => 'orders', 'ra.phones.order.print' => 'orders', 'ra.phones.order.item' => 'orders', 'ra.phones.order.file' => 'orders',
-        'ra.phones.add' => 'stock_in', 'ra.phones.check' => 'stock_in', 'ra.phones.save' => 'stock_in', 'ra.phones.sale.add' => 'stock_in', 'ra.phones.tradein' => 'stock_in', 'ra.phones.tradein.save' => 'stock_in', 'ra.phones.move' => 'move', 'ra.phones.move.save' => 'move',
+        'ra.phones.add' => 'stock_in', 'ra.phones.lookup' => 'stock_in', 'ra.phones.check' => 'stock_in', 'ra.phones.save' => 'stock_in', 'ra.phones.sale.add' => 'stock_in', 'ra.phones.tradein' => 'stock_in', 'ra.phones.tradein.save' => 'stock_in', 'ra.phones.move' => 'move', 'ra.phones.move.save' => 'move',
         'ra.phones.repairs' => 'repairs', 'ra.phones.repairs.' => 'repairs', 'ra.phones.people' => 'people', 'ra.phones.levels.save' => 'prices', 'ra.phones.trade-price' => 'prices', 'ra.accounts.remove' => 'delete',
         'ra.phones.costs.delete' => 'delete', 'ra.phones.delivery.delete' => 'delete', 'ra.accounts.money.delete' => 'delete', 'ra.accounts.entry.delete' => 'delete',
         'ra.phones.rates' => 'prices', 'ra.phones.rates.save' => 'prices', 'ra.phones.edit' => 'prices', 'ra.phones.costs.save' => 'prices', 'ra.phones.delivery.cost' => 'prices', 'ra.phones.delivery.save' => 'prices',
         'ra.phones.correct' => 'correct', 'ra.phones.correct.save' => 'correct',
-        'ra.phones.return' => 'returns', 'ra.phones.return.check' => 'returns', 'ra.phones.return.save' => 'returns',
+        'ra.phones.return' => 'returns', 'ra.phones.return.check' => 'returns', 'ra.phones.return.again' => 'returns', 'ra.phones.return.save' => 'returns',
         'ra.phones.activity' => 'reports', 'ra.phones.ask' => 'reports', 'ra.phones.checks' => 'checks', 'ra.phones.checks.fix' => 'checks',
         'ra.accounts.sales' => null, 'ra.accounts.pdf' => null, 'ra.accounts.excel' => null, 'ra.accounts.email' => null, 'ra.accounts.whatsapp' => null, 'ra.accounts.group' => null, 'ra.accounts.sent' => null,
         'ra.accounts.new' => null, 'ra.accounts.store' => null, 'ra.accounts' => 'accounts', 'ra.accounts.' => 'accounts',
