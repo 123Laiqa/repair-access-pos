@@ -42,7 +42,7 @@
 <dt>Password</dt><dd class="pw">@if($l['has'])<span class="dots" data-dots aria-label="Hidden">••••••••</span><button type="button" class="btn light small" data-view data-needs aria-label="View password for {{ $l['name'] }}">View password</button>@else<span class="muted">Not saved</span>@endif</dd>
 </dl></div>
 @endforeach
-<p class="tiny">Eva can open this page and read you the website, username and email when you ask. What she says goes through Google. She can never see a password.</p>
+@unless(\App\Services\RaAppWeb::noEva())<p class="tiny">Eva can open this page and read you the website, username and email when you ask. What she says goes through Google. She can never see a password.</p>@endunless
 
 <details class="card" data-add-device><summary>Add this device</summary>
 <p>For a new phone or computer. You need your recovery code.</p>

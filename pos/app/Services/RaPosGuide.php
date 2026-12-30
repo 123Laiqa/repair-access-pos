@@ -126,7 +126,7 @@ final class RaPosGuide
     public static function pages(User $u): array
     {
         $how = [];
-        foreach ((array) config('ra_pos_guide') as $route => $g) if (Route::has($route)) $how[route($route, [], false)] = $g + [2 => []];
+        foreach ((array) config('ra_pos_guide') as $route => $g) if (Route::has($route) && !(RaAppWeb::noEva() && preg_match('/\bEva\b/', $g[1]))) $how[route($route, [], false)] = $g + [2 => []];
         $out = [];
         $add = function (string $label, string $url, string $words) use (&$out, $how) {
             $q = parse_url($url, PHP_URL_QUERY); $f = parse_url($url, PHP_URL_FRAGMENT);

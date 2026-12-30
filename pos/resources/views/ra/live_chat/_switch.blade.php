@@ -3,6 +3,7 @@
 <div class="lcs">
 <input type="hidden" name="enabled" value="0">
 <label><input type="checkbox" name="enabled" value="1" @checked($s->enabled)> <span><b>Show the chat button on my websites</b><br>Customers write to you there, and you answer in your POS.</span></label>
+@unless(\App\Services\RaAppWeb::noEva())
 <fieldset><legend>Can Eva reply?</legend>
 <label><input type="radio" name="eva_mode" value="off" @checked($eva->mode === 'off')> <span>No. My team answers every chat</span></label>
 <label><input type="radio" name="eva_mode" value="ask" @checked($eva->mode === 'ask')> <span>Ask me first. Eva writes a reply and we tap to send it</span></label>
@@ -12,4 +13,5 @@
 @foreach(\App\Services\RaLiveChatEva::TOPICS as $k => $l)<label><input type="checkbox" name="eva_topics[]" value="{{ $k }}" @checked(in_array($k, $eva->topics, true))> <span>{{ $l }}</span></label>@endforeach
 </fieldset>
 <p class="muted">Eva only uses prices and hours already on your website. Customers are told she is automated and can ask for a person. Everything else waits for your team. There is no charge.</p>
+@endunless
 </div>

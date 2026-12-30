@@ -20,6 +20,9 @@ return [
     'read_only_shops' => (string) env('RA_MOBILE_READ_ONLY_SHOPS', '0'),
     // Shops whose owner and managers get the approved everyday view, the POS's own pages and Eva inside the phone app (owner, 26 Dec 2026): ids, 'all' or '0'.
     'app_pages_shops' => (string) env('RA_MOBILE_APP_PAGES_SHOPS', '0'),
+    // Eva and her typed chat inside the phone app (owner, 30 Dec 2026: the first public version is without her). While false the app has no Eva
+    // button, AI view or pages about her, and refuses their addresses. The POS on the web is not affected.
+    'app_eva' => (bool) env('RA_MOBILE_APP_EVA', false),
     // One-go list 5 (19 Dec): the admin phone app. Both off by default.
     // RA_MOBILE_PUSH: push notifications (new repair, low stock, trade order) through Expo's push service.
     // RA_MOBILE_OFFLINE_SALES: cash sales taken while the phone was offline are synced to the till when back online.

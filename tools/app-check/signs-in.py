@@ -18,6 +18,9 @@ def sign_in(email):
     ok('password accepted for ' + email, find('Enter your code') is not None)
     fill(0, fresh_code()); tap('^ ?Sign in *(Sign in)?$', last=True)
 
+def no_eva():
+    # Her button, tile and the view bar at the top (RA_MOBILE_APP_EVA is off on the practice POS, as on the live one).
+    return find(r'\bEva\b|AI view|Classic view', 4) is None
 trust(CA)
 
 # The start picture: a few quick looks while a cold app starts.
@@ -27,15 +30,12 @@ sign_in('owner@parts.example.test')
 ok('the parts dashboard opens', find('Hello, Sample') is not None); ok('it says practice copy', find('Practice copy', 5) is not None); time.sleep(2); picture('parts-home')
 for tab, seen in [('Orders', 'SAMPLE-'), ('Approvals', 'Sample Lantern'), ('Prices', 'iPhone'), ('Menu', 'Support tickets')]:
     tap(rf'^ ?{tab}|{tab}(, \d+ waiting)?$', last=True); ok(f'{tab} opens', find(seen, 25) is not None); picture('parts-' + tab.lower())
-tap('^ ?Eva|Eva ?$', last=False); ok('Eva opens there too, look only', find('Look only: Eva', 20) is not None and find('Pick a job', 60) is not None); picture('parts-eva')
+ok('no Eva in this version', no_eva())
 sign_in('owner@fix.example.test')
 ok('an ordinary shop gets the everyday view', find('Ready to collect') is not None and find('Practice copy', 3) is None); time.sleep(2); picture('shop-home')
 ok('a POS page opens inside the app', tap('^ ?Customers', wait=10) and find('Add customer', 60) is not None); picture('shop-page')
 adb('shell', 'input', 'keyevent', '4'); ok('and goes back', find('Ready to collect', 20) is not None)
-tap('^ ?Eva|Eva ?$', last=False); ok('Eva and the AI view open', find('Pick a job', 60) is not None); time.sleep(2); picture('shop-eva')
-ok('she can be called', tap('Call Eva', wait=15)); ok('the phone asks for the microphone', find('record audio', 20) is not None); picture('shop-mic')
-tap('While using the app', wait=8); ok('the call goes on after the question', find("Eva isn.t available", 25) is not None); ok('and the app stays open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-eva-call')
-tap('Classic view'); ok('back to classic view', find('Ready to collect', 20) is not None)
+ok('no Eva in this version', no_eva())
 for tab in ['Repairs', 'Account', 'Stock']:
     if tap(rf'^ ?{tab} *({tab})?$', wait=6, last=True): time.sleep(3); ok(f'{tab}: still open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-' + tab.lower())
 tap('Scan barcode', wait=6); time.sleep(5); ok('the barcode camera does not close the app', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-camera')
@@ -45,4 +45,6 @@ for role in ['cashier', 'technician']:
         ok(f'{role}: {tab} opens', tap(rf'^ ?{tab} *({tab})?$', wait=15, last=True) and not tap('Try again', wait=1) and bool(adb('shell', 'pidof', PKG).strip())); time.sleep(2); picture(f'{role}-{tab.lower()}')
         if tab == 'Stock': fill(0, 'Sample'); tap('^ ?Search *(Search)?$'); ok(f'{role}: stock shows the phone', find('Sample Phone X', 15) is not None)
     ok(role + ': can sign out', find('Sign out', 15) is not None)
+asks = adb('shell', 'dumpsys', 'package', PKG); asks = asks[asks.find('requested permissions:'):asks.find('install permissions:')]
+ok('the installed app does not ask for the microphone, Bluetooth, location, NFC or phone state', 'CAMERA' in asks and not re.search(r'RECORD_AUDIO|MODIFY_AUDIO|BLUETOOTH|_LOCATION|\.NFC|PHONE_STATE', asks)); print(asks)
 finish(PKG)

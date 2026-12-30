@@ -49,7 +49,7 @@ two-step sign-in stays on. The owner types these into Play Console. Never put th
 | Photos | Yes, optional | App functions | Only stock photos the person takes |
 | Other: repair status notes | Yes, optional | App functions | Typed by staff |
 | Device name | Yes | Security | Shows in "Signed-in phones" |
-| Location | Not today | Card readers | The card-reader library asks for the permission, but card payments are off. Change this answer to Yes when they are switched on |
+| Location | Not today | Card readers | Card payments are off and the app does not ask for it. Change this answer to Yes when they are switched on |
 | Sold, or shared for ads | No | | |
 
 Encrypted while being sent: yes. Deletion: the shop owner removes staff accounts; a contact for deletion requests is needed in the privacy policy.
@@ -72,7 +72,11 @@ checks the page against the Data safety answers. Either SPT's page gets a short 
    and `ANDROID_KEYSTORE_PASSWORD`, each with the whole content of the file of the same name. Never paste them into a chat.
 2. **Company details** in Super Admin > Company details (name, address, company number, ICO number, email, phone). The privacy page says "To be added" until then.
 
-## Version 1.1.0 (26 Dec 2026): microphone
+## First public version (30 Dec 2026): no Eva, no microphone
 
-The app now asks for the microphone, for calls with Eva. Before any public release the Data safety form must say that voice is sent to Google while someone talks to
-Eva, the privacy page must show its phone-app part (`RA_PRIVACY_PHONE_APP`), and the listing must say that the app has an AI assistant.
+Owner's decision: the first public version is without Eva. `RA_MOBILE_APP_EVA` is off, so the POS gives the app no Eva button, AI view or
+pages about her, and refuses their addresses. The web POS is not affected. The app no longer asks for the microphone, Bluetooth, location,
+NFC or phone state (`mobile/staff/plugins/not-asked-for.js`), and the emulated phone check fails if one comes back.
+
+Bringing her back needs a new build with the microphone, the Data safety form saying that voice is sent to Google while someone talks to her,
+the privacy page's phone-app part, and a listing that says the app has an AI assistant. Switch `RA_MOBILE_APP_EVA` on only after that build is out.

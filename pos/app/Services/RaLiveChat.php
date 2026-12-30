@@ -236,10 +236,12 @@ final class RaLiveChat
         $who = match ($m->sender) {
             'visitor' => $viewer === 'visitor' ? 'You' : 'Customer',
             'staff' => ($m->sender_label ?: 'Team member').' (team)',
-            'ai' => $m->sender_label ? $m->sender_label.' (automated)' : 'Automated assistant',
+            'ai' => $m->sender_label && !RaAppWeb::noEva() ? $m->sender_label.' (automated)' : 'Automated assistant',
             default => 'Update',
         };
-        return ['id' => (int) $m->id, 'sender' => $m->sender, 'label' => $who, 'body' => $m->body, 'at' => \Illuminate\Support\Carbon::parse($m->created_at)->toIso8601String()];
+        $body = $m->body;
+        if (in_array($m->sender, ['ai', 'system'], true) && RaAppWeb::noEva()) $body = strtr($body, ['Eva, our automated assistant,' => 'Our automated assistant', 'Eva is our automated' => 'This is our automated', "I'm Eva, the shop's" => "I'm the shop's"]);
+        return ['id' => (int) $m->id, 'sender' => $m->sender, 'label' => $who, 'body' => $body, 'at' => \Illuminate\Support\Carbon::parse($m->created_at)->toIso8601String()];
     }
 
     public function messages(object $t, int $after = 0, string $viewer = 'visitor'): array

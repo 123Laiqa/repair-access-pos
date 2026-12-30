@@ -36,21 +36,40 @@ final class RaAppWeb
     /** The start of those pages' addresses, for links to them on other pages. */
     private const NOT_IN_APP_PATHS = ['/pos/settings/plan', '/pos/subscriptions', '/pos/billing', '/pos/services', '/pos/online-platforms', '/pos/marketing/plans', '/pos/website/themes', '/pos/wallet/subscriptions'];
 
-    public static function sells(string $path): bool
+    /** Eva's own pages and the ones she fills, left out of the phone app while she is off there (RA_MOBILE_APP_EVA). */
+    private const EVA = ['ra.eva', 'ra.eva.*', 'ra.agent', 'ra.agent.*', 'ra.ai-usage', 'ra.my_email', 'ra.my_email.*', 'ra.social.*', 'ra.computer', 'ra.computer.*', 'ra.live_chat.eva'];
+    private const EVA_PATHS = ['/pos/eva', '/pos/agent', '/pos/ai-usage', '/pos/my-emails', '/pos/this-computer', '/pos/marketing/week', '/pos/marketing/ideas', '/pos/marketing/shops', '/pos/marketing/buyers', '/pos/marketing/sell'];
+
+    /** True while the app's own list of pages is being made, which happens outside a page of the app. */
+    private static bool $listing = false;
+
+    /** This page or list is for the phone app, and Eva is off there: say nothing about her. Always false on the web. */
+    public static function noEva(): bool
     {
-        foreach (self::NOT_IN_APP_PATHS as $p) if ($path === $p || str_starts_with($path, $p.'/')) return true;
+        return !config('ra_mobile_staff.app_eva') && (self::$listing || self::inside());
+    }
+
+    private static function paths(): array
+    {
+        return [...self::NOT_IN_APP_PATHS, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA_PATHS)];
+    }
+
+    /** Is this address one the phone app leaves out? */
+    public static function leftOut(string $path): bool
+    {
+        foreach (self::paths() as $p) if ($path === $p || str_starts_with($path, $p.'/')) return true;
         return false;
     }
 
     public static function kept(Request $r): bool
     {
-        return Str::is(self::NOT_IN_APP, (string) $r->route()?->getName()) || self::sells('/'.trim($r->decodedPath(), '/'));
+        return Str::is([...self::NOT_IN_APP, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA)], (string) $r->route()?->getName()) || self::leftOut('/'.trim($r->decodedPath(), '/'));
     }
 
     /** Takes links and buttons to those pages off every other page. */
     public static function css(): string
     {
-        return implode(',', array_map(fn ($p) => "a[href*=\"$p\"],form[action*=\"$p\"]", self::NOT_IN_APP_PATHS)).'{display:none!important}';
+        return implode(',', array_map(fn ($p) => "a[href*=\"$p\"],form[action*=\"$p\"]", self::paths())).'{display:none!important}';
     }
 
     public static function on(int $shop): bool
@@ -67,7 +86,7 @@ final class RaAppWeb
     /** @return array{pages: bool, eva: bool, ai: bool} what the app adds for this person */
     public static function setup(User $u): array
     {
-        $eva = self::for($u) && RaAgentChat::for($u);
+        $eva = config('ra_mobile_staff.app_eva') && self::for($u) && RaAgentChat::for($u);
         return ['pages' => self::for($u), 'eva' => $eva, 'ai' => $eva && RaAgentChat::view($u) === 'ai'];
     }
 
@@ -137,10 +156,12 @@ final class RaAppWeb
     /** Every page this person can open, for the app's own menu: the POS's list, with the name of each page's address. */
     public static function pages(User $u): array
     {
+        self::$listing = true;
+        try { $areas = RaSearchIndex::pages($u); } finally { self::$listing = false; }
         $out = [];
-        foreach (RaSearchIndex::pages($u) as $area => $list) foreach ($list as $p) {
+        foreach ($areas as $area => $list) foreach ($list as $p) {
             $path = '/'.ltrim((string) parse_url($p['url'], PHP_URL_PATH), '/');
-            if (!self::path($path) || self::sells($path) || isset($out[$path])) continue;
+            if (!self::path($path) || self::leftOut($path) || isset($out[$path])) continue;
             try { $id = app('router')->getRoutes()->match(Request::create($path))->getName(); } catch (\Throwable) { continue; }
             $out[$path] = ['id' => (string) $id, 'label' => $p['label'], 'area' => (string) $area, 'path' => $path, 'words' => mb_substr((string) $p['words'], 0, 160)];
         }

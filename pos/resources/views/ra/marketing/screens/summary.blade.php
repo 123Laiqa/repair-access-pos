@@ -39,6 +39,6 @@
 <section class="mk-card"><h2>Giveaway</h2>@if($giveaway)<p class="mk-sub">{{ $giveaway['title'] }}</p><div class="mk-pair"><p><span>Entries</span><b>{{ $giveaway['entries'] }}</b></p><p><span>Ends</span><b>{{ $giveaway['ends'] }}</b></p></div>@else<p class="mk-none">No giveaway is running.</p>@endif
 @if(\App\Services\RaGiveaways::available())<a class="mk-soft" href="{{ route('ra.giveaways') }}">@include('ra.marketing.screens._ic', ['n' => 'gift']){{ $giveaway ? 'Manage giveaway' : 'Start a giveaway' }}</a>@endif</section></div>
 <p class="mk-links">@if(\App\Services\RaMarketing::enabled())<a class="mk-soft" href="{{ route('ra.marketing', ['accounts' => 1]) }}">Connect accounts</a>@endif<a class="mk-soft" href="{{ route('ra.starter.section', ['section' => 'marketing']) }}">Discounts, reviews and other tools</a></p>
-@if($tip)<section class="mk-tip"><i class="mk-badge">@include('ra.marketing.screens._ic', ['n' => 'bulb'])</i><p><small>Eva's tip</small>{{ $tip }}</p></section>@endif
+@if($tip)<section class="mk-tip"><i class="mk-badge">@include('ra.marketing.screens._ic', ['n' => 'bulb'])</i><p><small>{{ \App\Services\RaAppWeb::noEva() ? 'Tip' : "Eva's tip" }}</small>{{ $tip }}</p></section>@endif
 </div>
 @endsection
