@@ -11,6 +11,8 @@ const store = Platform.OS === 'web'
 export const defaultServer = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.serverUrl) || '';
 // This version has Eva and the microphone on Android, and says so; the server shows her to no version that doesn't (RA_MOBILE_ANDROID_EVA_SHOPS).
 const WITH_EVA = Platform.OS === 'android' ? { 'X-RA-App': 'eva' } : {};
+// Only the private iPhone test build says which build it is (app-builds.yml puts it in). Android never sends it, whatever the file says.
+const build = Platform.OS === 'ios' && Constants.expoConfig?.extra?.build === 'iphone-test' ? { build: 'iphone-test' } : {};
 let server = null, token = null;
 
 export async function restore() {
@@ -47,7 +49,7 @@ async function call(method, path, body) {
 }
 
 export async function login(email, password, deviceName) {
-  return call('POST', '/auth/login', { email, password, device_name: deviceName, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
+  return call('POST', '/auth/login', { email, password, device_name: deviceName, platform: Platform.OS === 'ios' ? 'ios' : 'android', ...build });
 }
 export async function verify(challenge, code) {
   const r = await call('POST', '/auth/mfa', { challenge_token: challenge, code });
