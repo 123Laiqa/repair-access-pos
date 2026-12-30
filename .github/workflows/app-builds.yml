@@ -94,6 +94,21 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
+      - name: Fetch Android's native build tools, again when the download is cut short
+        run: |
+          # The build fetches these by itself, but only once: on 30 Dec 2026 the file arrived cut short twice and stopped the build.
+          V=27.1.12297006; D="$ANDROID_HOME/ndk/$V"
+          for i in 1 2; do
+            [ -f "$D/source.properties" ] && break; rm -rf "$D"
+            (yes 2>/dev/null || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$V" 2>&1 | tail -2 || true
+          done
+          if [ ! -f "$D/source.properties" ]; then
+            rm -rf "$D"; Z="$RUNNER_TEMP/ndk.zip"
+            for i in 1 2 3 4 5; do curl -sSfL -C - -o "$Z" https://dl.google.com/android/repository/android-ndk-r27b-linux.zip && break; sleep 10; done
+            echo "6fc476b2e57d7c01ac0c95817746b927035b9749  $Z" | sha1sum -c - # Google's own checksum for this file
+            mkdir -p "$ANDROID_HOME/ndk"; unzip -q "$Z" -d "$RUNNER_TEMP/ndk"; mv "$RUNNER_TEMP"/ndk/android-ndk-* "$D"; rm "$Z"
+          fi
+          grep Revision "$D/source.properties"
       - name: Use the Stripe public key that sptmanchester.co.uk shows (SPT store builds only)
         if: ${{ inputs.app == 'spt-trade' && inputs.android_store && !inputs.android }}
         run: |

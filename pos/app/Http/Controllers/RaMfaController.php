@@ -29,16 +29,24 @@ class RaMfaController extends Controller
         $secret = $r->session()->get('ra_mfa_setup_secret') ?: RaTotp::newSecret();
         $r->session()->put('ra_mfa_setup_secret', $secret);
         $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
-        return response()->view('ra.mfa.setup', ['uri' => RaTotp::uri($secret, $u->email, 'Repair Access'), 'secret' => trim(chunk_split($secret, 4, ' ')),
+        $skips = app(\App\Services\RaMfaSkips::class);
+        $signIn = \App\Services\RaMfaSkips::webSignIn($r);
+        // null: the three-skip rule is off or not for this login. A skip already used at this sign-in is not offered again.
+        $left = $skips->covers($u) ? $skips->left($u) : null;
+        return response()->view('ra.mfa.setup', ['skipsLeft' => $left, 'skipped' => $left !== null && $skips->skipped($u, $signIn),
+            'uri' => RaTotp::uri($secret, $u->email, 'Repair Access'), 'secret' => trim(chunk_split($secret, 4, ' ')),
             'changing' => $u->hasMfa(), 'codes' => $r->session()->pull('ra_mfa_new_codes'), 'window' => $window])->header('Cache-Control', 'no-store');
     }
 
-    /** "Set up later" during an approved setup window. The deadline never moves. */
+    /** "Set up later" during an approved setup window (its deadline never moves), or one of a shop admin's three skips. */
     public function later(Request $r)
     {
         $u = $r->user();
         $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
-        if (!$window) return redirect()->route('ra.mfa.setup');
+        if (!$window) {
+            if (app(\App\Services\RaMfaSkips::class)->take($u, \App\Services\RaMfaSkips::webSignIn($r), 'web') === null) return redirect()->route('ra.mfa.setup');
+            return redirect()->intended(route('ra.home'));
+        }
         $r->session()->put('ra_mfa_later', $u->id);
         $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_setup_later', ['expires_at' => (string) $window->expires_at]);
         return redirect()->intended(route('ra.home'));
@@ -62,6 +70,7 @@ class RaMfaController extends Controller
             $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_setup_failed', ['why' => $why]); // the reason only, never the code
             return back()->withErrors(['code' => $say]);
         }
+        $first = !$u->hasMfa();
         $codes = collect(range(1, (int) config('ra_identity.recovery_codes', 8)))->map(fn () => strtoupper(Str::random(5) . '-' . Str::random(5)))->all();
         $u->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now(), 'mfa_last_step' => $step,
             'mfa_recovery_codes' => array_map(fn ($c) => hash('sha256', $c), $codes)])->save();
@@ -70,6 +79,7 @@ class RaMfaController extends Controller
         if (\Illuminate\Support\Facades\Schema::hasTable('ra_mfa_trusted_devices')) {
             DB::table('ra_mfa_trusted_devices')->where('user_id', $u->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
         }
+        if ($first) \App\Services\RaAppWeb::keepPhone($r, $u);
         $r->session()->put('ra_mfa_passed', $u->id);
         $r->session()->put('ra_mfa_new_codes', $codes); // shown once on the next page
         RateLimiter::clear($key);

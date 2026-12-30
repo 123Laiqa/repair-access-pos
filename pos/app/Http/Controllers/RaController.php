@@ -117,7 +117,7 @@ class RaController extends Controller
         if ($request->user()->ra_support_grant_id) { Auth::logout(); return back()->withErrors(['email' => 'Invalid credentials.']); } // support identities only enter via an approved handoff
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $request->session()->forget('ra_mfa_passed');
+        $request->session()->forget(['ra_mfa_passed', \App\Services\RaMfaSkips::SESSION]);
         // "Go live with this website" on a trade test website: after signing in, carry on to the page that asks for the yes.
         $next = (string) $request->session()->get('url.intended');
         if (in_array(parse_url($next, PHP_URL_PATH), [route('ra.spt.website', [], false), route('ra.shutdown', [], false)], true)) return redirect()->intended(route('ra.home'));
