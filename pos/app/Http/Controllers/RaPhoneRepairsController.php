@@ -204,8 +204,13 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
             $of = $r->validate(['of' => 'nullable|in:in,fixed,handed'])['of'] ?? 'in';
             $rows = $q()->where(fn ($w) => $w->where('r.created_at', '>=', $a)->orWhere('h.created_at', '>=', $a)->orWhere('r.updated_at', '>=', $a))->get()->filter(fn ($t) => $in(['in' => $t->created_at, 'fixed' => $t->repaired_at, 'handed' => $t->handed_at][$of]));
             $paid = PhoneRepairs::paid($rows);
+            if ($kind === 'people') {
+                $data = $rows->groupBy(fn ($t) => (int) $t->assigned_to)->map(fn ($g) => ['who' => $g->first()->repairer ?: 'Nobody chosen', 'n' => $g->count(), 'good' => $g->where('outcome', 'repaired')->count(), 'bad' => $g->where('outcome', 'not_repaired')->count(), 'here' => $g->whereNotIn('status', ['collected', 'cancelled'])->count(), 'cost' => (int) $g->where('status', '!=', 'cancelled')->sum('quote_pence'), 'paid' => (int) $g->sum(fn ($t) => $paid[$t->id] ?? 0)])->sortByDesc('n')->values();
+                $cols = ['who' => ['Technician'], 'n' => ['Devices', 'num'], 'good' => ['Repaired', 'num'], 'bad' => ['Not repaired', 'num'], 'here' => ['Still here', 'num'], 'cost' => ['Charges', 'money'], 'paid' => ['On a receipt', 'money']];
+            } else {
             $data = $rows->groupBy('ra_customer_id')->map(fn ($g) => ['customer' => $g[array_key_first($g->all())]->customer, 'phone' => $g->first()->phone, 'n' => $g->count(), 'good' => $g->where('outcome', 'repaired')->count(), 'bad' => $g->where('outcome', 'not_repaired')->count(), 'here' => $g->whereNotIn('status', ['collected', 'cancelled'])->count(), 'cost' => (int) $g->where('status', '!=', 'cancelled')->sum('quote_pence'), 'paid' => (int) $g->sum(fn ($t) => $paid[$t->id] ?? 0)])->sortByDesc('n')->values();
             $cols = ['customer' => ['Customer'], 'phone' => ['Contact'], 'n' => ['Devices', 'num'], 'good' => ['Repaired', 'num'], 'bad' => ['Not repaired', 'num'], 'here' => ['Still here', 'num'], 'cost' => ['Charges', 'money'], 'paid' => ['On a receipt', 'money']];
+            }
             $choices = ['of' => ['Count by', ['in' => 'Day booked in', 'fixed' => 'Day repaired', 'handed' => 'Day handed over'], $of]];
             $more = ['sum' => ['n', 'good', 'bad', 'here', 'cost', 'paid'], 'empty' => 'No repairs on these days.'];
         }

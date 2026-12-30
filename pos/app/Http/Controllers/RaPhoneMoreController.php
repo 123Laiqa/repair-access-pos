@@ -28,9 +28,9 @@ class RaPhoneMoreController extends RaPhoneExtrasController
     {
         [$shop, $branches] = $this->who($r);
         $show = $r->validate(['show' => 'nullable|in:low,here,short'])['show'] ?? '';
-        $rows = PhoneLevels::models($shop, $this->mine($branches))->filter(fn ($x) => match ($show) { 'low' => $x['is_low'], 'here' => $x['available'] || $x['aside'] || $x['committed'], 'short' => $x['final'] < 0, default => true });
-        $list = PhoneList::show($r, 'phone-levels', ['make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Size'], 'aside' => ['Set aside', 'num'], 'available' => ['Available', 'num'], 'committed' => ['Committed', 'num'], 'final' => ['Final', 'num'], 'low' => ['Lowest to keep', 'num'], 'state' => ['State']],
-            $rows->map(fn ($x) => ['state' => $x['final'] < 0 ? 'Short' : ($x['is_low'] ? 'Low' : '')] + $x + ['_key' => $x['kind']]), ['choices' => ['show' => ['Show', ['' => 'Every model', 'here' => 'In stock or ordered', 'low' => 'Low', 'short' => 'More ordered than here'], $show]], 'sum' => ['aside', 'available', 'committed', 'final'], 'empty' => $show === 'low' ? 'Nothing is low.' : 'No phones yet.']);
+        $rows = PhoneLevels::models($shop, $this->mine($branches), 30)->filter(fn ($x) => match ($show) { 'low' => $x['is_low'], 'here' => $x['available'] || $x['aside'] || $x['committed'], 'short' => $x['final'] < 0, default => true });
+        $list = PhoneList::show($r, 'phone-levels', ['make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Size'], 'sold' => ['Sold in 30 days', 'num'], 'returned' => ['Returned in 30 days', 'num'], 'aside' => ['Set aside', 'num'], 'available' => ['Available', 'num'], 'committed' => ['Committed', 'num'], 'final' => ['Final', 'num'], 'low' => ['Lowest to keep', 'num'], 'state' => ['State']],
+            $rows->map(fn ($x) => ['state' => $x['final'] < 0 ? 'Short' : ($x['is_low'] ? 'Low' : '')] + $x + ['_key' => $x['kind']]), ['choices' => ['show' => ['Show', ['' => 'Every model', 'here' => 'In stock or ordered', 'low' => 'Low', 'short' => 'More ordered than here'], $show]], 'sum' => ['sold', 'returned', 'aside', 'available', 'committed', 'final'], 'empty' => $show === 'low' ? 'Nothing is low.' : 'No phones yet.']);
         return is_array($list) ? view('ra.phones.levels', $list) : $list;
     }
 

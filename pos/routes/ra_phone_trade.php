@@ -114,7 +114,7 @@ Route::middleware('auth')->prefix('pos/phones/repairs')->controller(App\Http\Con
     Route::get('/handover', 'handover')->name('ra.phones.repairs.handover');
     Route::post('/handover/find', 'handoverFind')->middleware('throttle:600,1,ra-phones-scan')->name('ra.phones.repairs.find');
     Route::post('/handover', 'handoverSave')->middleware('throttle:60,1,ra-phones-sale')->name('ra.phones.repairs.save');
-    Route::get('/report/{kind}', 'report')->whereIn('kind', ['handed', 'days', 'customers'])->name('ra.phones.repairs.report');
+    Route::get('/report/{kind}', 'report')->whereIn('kind', ['handed', 'days', 'customers', 'people'])->name('ra.phones.repairs.report');
 });
 
 Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers\RaPhoneDeskController::class)->group(function () {
@@ -136,6 +136,16 @@ Route::middleware('auth')->prefix('pos/accounts')->controller(X::class)->group(f
     Route::get('/sent', 'sent')->name('ra.accounts.sent');
     Route::post('/sales/{id}/group', 'group')->whereNumber('id')->middleware('throttle:60,1,ra-invoice-wa')->name('ra.accounts.group');
 });
+
+Route::middleware('auth')->prefix('pos/accounts')->controller(App\Http\Controllers\RaPhoneMoneyController::class)->group(function () {
+    Route::get('/ledger', 'ledger')->name('ra.accounts.ledger');
+    Route::get('/money/{id}', 'receipt')->whereNumber('id')->name('ra.accounts.receipt');
+    Route::get('/money/{id}/pdf', 'receiptPdf')->whereNumber('id')->name('ra.accounts.receipt.pdf');
+    Route::post('/money/{id}/email', 'receiptEmail')->whereNumber('id')->middleware('throttle:30,1,ra-invoice-email')->name('ra.accounts.receipt.email');
+    Route::post('/money/{id}/whatsapp', 'receiptWhatsapp')->whereNumber('id')->middleware('throttle:60,1,ra-invoice-wa')->name('ra.accounts.receipt.whatsapp');
+});
+// Signed link to one payment's receipt, sent by staff.
+Route::get('/pos/money-link/{id}', [App\Http\Controllers\RaPhoneMoneyController::class, 'receiptLink'])->whereNumber('id')->middleware('throttle:60,1,ra-invoice-link')->name('ra.money-link');
 
 Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {
     Route::get('/', 'accounts')->name('ra.accounts');

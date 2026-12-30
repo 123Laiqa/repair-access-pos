@@ -320,6 +320,7 @@ class RaPhoneTradeController extends RaOperationsController
         $sale = PhoneSale::save($r->user(), $shop, $this->at($r, $branches), $d);
         if (PhoneRules::shop($shop)['after'] === 'clear') {
             $r->session()->flash('message', "Sale #$sale is saved. It is on the Sales list.");
+            $r->session()->flash('sold', $sale);
             return response()->json(['url' => route('ra.phones.sale'), 'sale' => $sale]);
         }
         return response()->json(['url' => route('ra.sales.show', $sale)]);

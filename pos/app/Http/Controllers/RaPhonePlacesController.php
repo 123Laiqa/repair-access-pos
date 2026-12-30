@@ -34,7 +34,7 @@ class RaPhonePlacesController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $d = $r->validate(['imeis' => 'required|string|max:20000', 'to' => 'nullable|in:'.implode(',', array_keys(PhoneMoves::PLACES + PhoneNames::places($shop))), 'technician_id' => 'nullable|integer', 'grade' => 'nullable|string|max:80', 'colour' => 'nullable|string|max:80', 'cost' => 'nullable|string|max:20', 'what' => 'nullable|string|max:120',
-            'info' => 'nullable|string|max:300', 'note' => 'nullable|string|max:250', 'result' => 'nullable|in:Passed,Failed'], ['imeis.required' => 'Scan or type at least one IMEI.']);
+            'info' => 'nullable|string|max:300', 'note' => 'nullable|string|max:250', 'result' => 'nullable|in:'.implode(',', PhoneMoves::RESULTS), 'notes' => 'nullable|array|max:500', 'notes.*' => 'nullable|string|max:200'], ['imeis.required' => 'Scan or type at least one IMEI.']);
         [$n, $other] = PhoneMoves::move($shop, $this->ids($branches), (int) $r->user()->id, PhoneStock::serials($d['imeis']), ['pence' => T::pence($d['cost'] ?? '', 'the cost', 'cost')] + $d);
         $say = array_filter([$n ? $n.($n === 1 ? ' phone' : ' phones').' moved to '.(PhoneNames::places($shop)[$d['to']] ?? PhoneMoves::name($d['to'])) : null, $other ? $other.($other === 1 ? ' phone' : ' phones').' changed' : null]);
         return redirect()->route('ra.phones.move')->with('message', $say ? implode(', ', $say).'.' : 'They were already there. Nothing changed.');
@@ -44,20 +44,31 @@ class RaPhonePlacesController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $places = PhoneMoves::PLACES + PhoneNames::places($shop);
-        $d = $r->validate(['view' => 'nullable|in:day,model', 'to' => 'nullable|in:'.implode(',', array_keys($places)), 'from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
+        $d = $r->validate(['view' => 'nullable|in:day,model,place,tech', 'to' => 'nullable|in:'.implode(',', array_keys($places)), 'from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
         $q = PhoneMoves::log($shop, $this->ids($branches), $d);
         $rows = (clone $q)->orderByDesc('e.id')->limit(PhoneList::MAX)->get(['e.id', 'e.created_at', 'e.was', 'e.now', 'e.note', 'u.serial', 'p.name', 'w.name as person']);
         $view = $d['view'] ?? '';
+        $choices = ['view' => ['Show', ['' => 'Every move', 'day' => 'Count by day', 'model' => 'Count by day and model', 'place' => 'Count by place', 'tech' => 'Count by technician'], $view], 'to' => ['Moved to', ['' => 'Anywhere'] + $places, $d['to'] ?? ''], 'from' => ['From', 'date', $d['from'] ?? ''], 'until' => ['Until', 'date', $d['until'] ?? '']];
+        if ($view === 'tech') {
+            unset($choices['to']);
+            $list = PhoneList::show($r, 'moves-by-technician', ['name' => ['Technician'], 'given' => ['Given to them', 'num'], 'back' => ['Came back', 'num']] + collect(PhoneMoves::RESULTS)->mapWithKeys(fn ($x) => [$x => [$x, 'num']])->all(), PhoneMoves::technicians($shop, $this->ids($branches), $d), ['choices' => $choices, 'sum' => ['given', 'back', ...PhoneMoves::RESULTS], 'empty' => 'No phones went to a technician.']);
+            return is_array($list) ? view('ra.phones.moves', $list + ['totals' => collect()]) : $list;
+        }
+        if ($view === 'place') {
+            $n = []; foreach ($rows as $m) { $n[$m->now]['in'] = ($n[$m->now]['in'] ?? 0) + 1; $n[$m->was]['out'] = ($n[$m->was]['out'] ?? 0) + 1; }
+            $list = PhoneList::show($r, 'moves-by-place', ['name' => ['Place'], 'in' => ['Moved in', 'num'], 'out' => ['Moved out', 'num']], collect($n)->map(fn ($x, $p) => ['name' => (string) $p, 'in' => $x['in'] ?? 0, 'out' => $x['out'] ?? 0])->sortByDesc('in')->values(), ['choices' => $choices, 'sum' => ['in', 'out'], 'empty' => 'No moves yet.']);
+            return is_array($list) ? view('ra.phones.moves', $list + ['totals' => collect()]) : $list;
+        }
         if ($view !== '') {
             $day = fn ($m) => \Carbon\CarbonImmutable::parse($m->created_at, 'UTC')->setTimezone('Europe/London')->format('Y-m-d');
             $rows = $rows->groupBy(fn ($m) => implode('|', [$day($m), $view === 'model' ? $m->name : '', $m->was, $m->now]))->map(fn ($g) => ['on' => $day($g[0]), 'name' => $g[0]->name, 'was' => $g[0]->was, 'now' => $g[0]->now, 'n' => $g->count()])->values();
             $list = PhoneList::show($r, 'moves-by-'.$view, ['on' => ['Date', 'day']] + ($view === 'model' ? ['name' => ['Item']] : []) + ['was' => ['From'], 'now' => ['To'], 'n' => ['Phones', 'num']], $rows,
-                ['choices' => ['view' => ['Show', ['' => 'Every move', 'day' => 'Count by day', 'model' => 'Count by day and model'], $view], 'to' => ['Moved to', ['' => 'Anywhere'] + $places, $d['to'] ?? ''], 'from' => ['From', 'date', $d['from'] ?? ''], 'until' => ['Until', 'date', $d['until'] ?? '']], 'sum' => ['n'], 'empty' => 'No moves yet.']);
+                ['choices' => $choices, 'sum' => ['n'], 'empty' => 'No moves yet.']);
             return is_array($list) ? view('ra.phones.moves', $list + ['totals' => collect()]) : $list;
         }
         $list = PhoneList::show($r, 'phone-moves', ['at' => ['Date', 'time'], 'serial' => ['IMEI'], 'name' => ['Item'], 'was' => ['From'], 'now' => ['To'], 'note' => ['Note'], 'person' => ['By']],
             $rows->map(fn ($m) => ['at' => $m->created_at, 'serial' => $m->serial, 'name' => $m->name, 'was' => $m->was, 'now' => $m->now, 'note' => $m->note, 'person' => $m->person, '_to' => ['serial' => route('ra.phones.find', ['q' => $m->serial])]]),
-            ['choices' => ['view' => ['Show', ['' => 'Every move', 'day' => 'Count by day', 'model' => 'Count by day and model'], $view], 'to' => ['Moved to', ['' => 'Anywhere'] + $places, $d['to'] ?? ''], 'from' => ['From', 'date', $d['from'] ?? ''], 'until' => ['Until', 'date', $d['until'] ?? '']], 'empty' => 'No moves yet.']);
+            ['choices' => $choices, 'empty' => 'No moves yet.']);
         return is_array($list) ? view('ra.phones.moves', $list + ['totals' => (clone $q)->groupBy('e.was', 'e.now')->orderByRaw('COUNT(*) DESC')->limit(20)->selectRaw('e.was, e.now, COUNT(*) as n')->get()]) : $list;
     }
 
@@ -293,9 +304,10 @@ class RaPhonePlacesController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $show = $r->hasAny(['form', 'from', 'to', 'format']); // opened from the menu it asks what to show first
-        $form = $r->validate(['form' => 'nullable|in:'.implode(',', array_keys(PhoneReports::FORMS)), 'format' => 'nullable|in:xlsx,csv'])['form'] ?? 'imeis';
+        $form = $r->validate(['form' => 'nullable|in:'.implode(',', array_keys(PhoneReports::FORMS)), 'format' => 'nullable|in:xlsx,csv,slip'])['form'] ?? 'imeis';
         [$from, $to] = $form === 'days' && !$r->filled('from') && !$r->filled('to') ? [now('Europe/London')->startOfMonth()->format('Y-m-d'), now('Europe/London')->format('Y-m-d')] : $this->dates($r, 0);
         $x = $show ? PhoneReports::activity($shop, $this->ids($branches), $form, $from, $to) : ['heads' => [], 'rows' => collect(), 'sum' => [], 'note' => ''];
+        if ($r->query('format') === 'slip') return response()->view('ra.phones.activity_slip', $x + ['form' => $form, 'from' => $from, 'to' => $to, 'shop' => (string) DB::table('ra_shops')->where('id', $shop)->value('name')]);
         if ($f = $r->query('format')) return PhoneSheet::download('activity-'.$form, $x['heads'], $x['rows'], $f);
         // The totals as a message, for a WhatsApp chat or group the person picks.
         $say = [(string) DB::table('ra_shops')->where('id', $shop)->value('name'), PhoneReports::FORMS[$form].', '.\Carbon\Carbon::parse($from)->format('d M Y').($to !== $from ? ' to '.\Carbon\Carbon::parse($to)->format('d M Y') : ''), '', count($x['rows']).(count($x['rows']) === 1 ? ' line' : ' lines')];
