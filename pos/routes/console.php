@@ -507,12 +507,13 @@ Artisan::command('ra:collection-payment-reconcile', function () {
 // Read existing session IDs only. The recovery switch is independent of new exchange intake.
 Artisan::command('ra:exchange-payment-reconcile', function () {
     $stats = app(\App\Services\RaExchangeCheckout::class)->sweep();
+    $stats['bank_details_deleted'] = \App\Services\RaExchangePayouts::tidy();
     $this->line(json_encode($stats, JSON_THROW_ON_ERROR));
     return $stats['errors'] ? 1 : 0;
-})->purpose('Verify PhoneLabs exchange balances without initiating payment or payout');
-if (config('ra_exchange.reconcile') === true) {
-    \Illuminate\Support\Facades\Schedule::command('ra:exchange-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(15);
-}
+})->purpose('Verify exchange balances and delete old bank details, without initiating payment or payout');
+// Also runs while an exchange from before a switch went off still has an open payment or saved bank details.
+\Illuminate\Support\Facades\Schedule::command('ra:exchange-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(15)
+    ->when(fn () => config('ra_exchange.reconcile') === true || \App\Services\RaPilotExchange::shops() !== [] || \App\Services\RaExchangePayouts::left());
 
 Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
     $flag = match ($this->argument('key')) {

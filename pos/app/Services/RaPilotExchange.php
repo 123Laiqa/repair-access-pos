@@ -7,16 +7,42 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
-/** One reservation, one signed balance. No sale, payment intent or payout before inspection. */
+/**
+ * The combined Buy and Sell checkout: one reservation, one signed balance. No sale, payment intent or payout before inspection.
+ * Phone Labs (shop 3) keeps its own two switches and pinned payment account. Every other shop is named in RA_BUY_SELL_SHOPS
+ * and gets it on its own signed test website only, with its own prices, stock, payment settings and branch.
+ */
 final class RaPilotExchange
 {
     public const HOST = 'testweb.phonelabs.co.uk';
 
-    public static function mode(): string
+    /** Shops named in the switch. Phone Labs is never one of them: it has its own. */
+    public static function shops(): array
+    {
+        $ids = array_filter(array_map('trim', explode(',', (string) config('ra_exchange.shops', '0'))), fn ($id) => preg_match('/^[1-9][0-9]{0,9}$/D', $id));
+        return array_values(array_unique(array_diff(array_map('intval', $ids), [3])));
+    }
+
+    /** A customer on this shop's own live test website, never a main website, a preview or a copied address. */
+    private static function testSite(int $shop): bool
+    {
+        $host = (string) StorefrontTenant::domain();
+        $site = \App\Support\RaStaffPortalOrigin::site();
+        return RaCollectionRollout::isTestweb($host) && StorefrontTenant::bound() && StorefrontTenant::shop() === $shop
+            && $site && (string) $site->host === $host && (int) $site->ra_shop_id === $shop
+            && request()->isSecure() && request()->getHost() === $host
+            && request()->attributes->get(\App\Support\RaDedicatedStorefront::ORIGIN) === true
+            && request()->attributes->get(\App\Support\RaDedicatedStorefront::CUSTOMER) === true
+            && DB::table('ra_frontend_sites')->where('id', $site->id)->where('host', $host)->where('ra_shop_id', $shop)
+                ->where('status', 'active')->where('storefront_enabled', true)->where('preview_only', false)->exists()
+            && DB::table('ra_storefront_domains')->where('domain', $host)->where('ra_shop_id', $shop)->exists();
+    }
+
+    public static function mode(int $shop = 3): string
     {
         $mode = config('ra_stripe.mode');
         self::check($mode === 'live' || ($mode === 'test' && app()->environment(['testing','local','staging'])),'Invalid exchange mode.');
-        if ($mode === 'live') {
+        if ($mode === 'live' && $shop === 3) {
             self::check(config('ra_stripe.live_enabled') && config('ra_stripe.website_checkout')
                 && config('ra_postcode.collection_payment_enabled')
                 && (int)config('ra_postcode.collection_payment_shop') === 3
@@ -30,6 +56,17 @@ final class RaPilotExchange
     public static function assertOrigin(object $row,array $d): void
     {
         $origin = $d['exchange_origin'] ?? [];
+        $shop = (int)$row->ra_shop_id;
+        if ($shop !== 3) {
+            // The recorded website, not today's switch: staff can always finish an exchange a customer already made.
+            $host = (string)($origin['host'] ?? '');
+            self::check($row->kind === 'exchange' && ($origin['mode'] ?? null) === self::mode($shop)
+                && RaCollectionRollout::recordedHost($shop,$host)
+                && DB::table('ra_frontend_sites')->where('id',$origin['site'] ?? 0)->where('host',$host)->where('ra_shop_id',$shop)->exists()
+                && DB::table('ra_branches')->where('id',$row->ra_branch_id)->where('ra_shop_id',$shop)->exists(),
+                'The saved exchange does not belong to this shop and payment mode.');
+            return;
+        }
         self::check((int)$row->ra_shop_id === 3 && $row->kind === 'exchange'
             && ($origin['mode'] ?? null) === self::mode() && ($origin['host'] ?? null) === self::HOST
             && DB::table('ra_frontend_sites')->where('id',$origin['site'] ?? 0)->where('host',self::HOST)
@@ -41,7 +78,11 @@ final class RaPilotExchange
 
     public static function enabled(int $shop): bool
     {
-        if (config('ra_exchange.enabled') !== true || $shop !== 3 || StorefrontTenant::domain() !== self::HOST
+        if ($shop !== 3) {
+            return in_array($shop, self::shops(), true) && config('ra_financial.actions_enabled') && RaExchangePosting::tables()
+                && (config('ra_stripe.mode') === 'live' || app()->environment(['testing','local','staging'])) && self::testSite($shop);
+        }
+        if (config('ra_exchange.enabled') !== true || StorefrontTenant::domain() !== self::HOST
             || !RaCollectionRollout::eligible($shop)) return false;
         try {
             return self::mode() === 'test' || (config('ra_exchange.reconcile') === true
@@ -61,13 +102,19 @@ final class RaPilotExchange
         if (method_exists(RaCollectionOnlinePay::class, 'retailOptions') && RaCollectionOnlinePay::normalEnabled($shop)) {
             $online = app(RaCollectionOnlinePay::class)->retailOptions($shop)['online'];
         }
+        // Live money only ever goes to the shop's own reviewed account, so without one nothing online is offered.
+        if ($shop !== 3 && config('ra_stripe.mode') === 'live' && RaExchangeCheckout::accountPin($shop) === null) $online = false;
         if (!$online) {
             $allowed = array_intersect($allowed, ['pay_at_store']);
+            // A shop without online payment always takes the balance at the counter.
+            if ($shop !== 3) $allowed = ['pay_at_store'];
         }
         return [
             'pay' => array_intersect_key(RaPaymentMethods::METHODS, array_flip($allowed)),
             'receive' => ['cash' => 'Cash at store', 'bank' => 'Bank transfer']
                 + (\App\Services\Customers\RaStoreCredit::enabled($shop) ? ['credit'=>'Store credit'] : []),
+            'bankDetails' => RaExchangePayouts::ready(),
+            'counterForPennies' => $shop !== 3, // too little for a card payment
         ];
     }
 
@@ -82,7 +129,7 @@ final class RaPilotExchange
         if (!$script) return $html;
         $script = str_replace('__EXCHANGE_METHODS__', json_encode(self::methods($shop), JSON_THROW_ON_ERROR), $script);
         // Suppress general merchant badges on inspection reservations and exchange lookups only.
-        $css = 'body:has([data-exchange-review]) footer :is(.raq-marks,.payments){display:none!important}';
+        $css = 'body:has([data-exchange-review]) footer :is(.raq-marks,.payments),[data-exchange-review] [hidden]{display:none!important}';
         $html = preg_replace('~</style>~', $css.'</style>', $html, 1);
         $html = str_replace("const labels={pending:", "const labels={pending_inspection:'Awaiting device inspection',payment_due:'Inspected · customer balance due',payout_due:'Inspected · shop balance due',even_ready:'Inspected · even exchange',pending:", $html);
         $html = str_replace("if(!response.ok)throw Error(data.error||'Please try again.');",
@@ -95,7 +142,20 @@ final class RaPilotExchange
         if (!$ok) throw ValidationException::withMessages(['exchange' => $message]);
     }
 
-    public static function submit(array $input): array
+    /** The last step for the page: the test website designs say a purchase and a sale are separate, which is no longer true here. */
+    public static function wording(string $html, int $shop): string
+    {
+        if (!str_contains($html,'data-exchange-review') || !self::enabled($shop)) return $html;
+        return strtr($html, [
+            '// Native signed storefronts currently post purchases and Sell requests separately.' => '// Purchases and Sell requests can share one exchange request.',
+            'Sell your device separately.' => 'Sell your old device too.',
+            'Check available estimated Sell prices. A purchase and a sale are separate requests.' => 'Take its value off what you buy, in one checkout.',
+            'Explore Sell prices' => 'Sell my old device',
+            'Browse available devices in a separate purchase.' => 'Buy a device too and take the value of your old one off the price, in one checkout.',
+        ]);
+    }
+
+    public static function submit(#[\SensitiveParameter] array $input): array
     {
         $shop = StorefrontTenant::shop();
         self::check(self::enabled($shop), 'Exchange is unavailable on this website.');
@@ -113,14 +173,17 @@ final class RaPilotExchange
             'condition_id'=>'required|integer|min:1', 'offer_version'=>'required|string|size:64',
             'net_pence'=>'required|integer', 'choice'=>'present|nullable|string|max:32',
         ])->validate();
+        // Only when the shop would owe them by bank transfer. Kept apart from the order from here on.
+        $bank = $data['net_pence'] < 0 && $data['choice'] === 'bank' && RaExchangePayouts::ready()
+            && (isset($input['bank']) || $shop !== 3) ? RaExchangePayouts::clean($input['bank'] ?? null) : null;
         $branch = (int) $data['branch'];
         $data['email'] = strtolower(trim($data['email']));
         usort($data['items'], fn($a,$b) => strcmp($a['id'], $b['id']));
-        $origin = ['host'=>self::HOST,'site'=>(int)\App\Support\RaStaffPortalOrigin::site()->id,'mode'=>self::mode()];
+        $origin = ['host'=>$shop === 3 ? self::HOST : StorefrontTenant::domain(),'site'=>(int)\App\Support\RaStaffPortalOrigin::site()->id,'mode'=>self::mode($shop)];
         $data['exchange_origin'] = $origin;
         $fingerprint = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
 
-        return DB::transaction(function () use ($shop, $branch, $data, $fingerprint) {
+        return DB::transaction(function () use ($shop, $branch, $data, $fingerprint, $bank) {
             $new = StorefrontRequests::table()->insertOrIgnore([
                 'ra_shop_id'=>$shop, 'ra_branch_id'=>$branch, 'request_key'=>$data['key'],
                 'fingerprint'=>$fingerprint, 'reference'=>'EX-'.strtoupper(bin2hex(random_bytes(8))),
@@ -131,7 +194,11 @@ final class RaPilotExchange
             $row = StorefrontRequests::table()->where('ra_shop_id',$shop)->where('request_key',$data['key'])->lockForUpdate()->first();
             self::check($row && $row->kind === 'exchange' && hash_equals($row->fingerprint,$fingerprint),
                 'This request was already used. Check the existing reference before starting again.');
-            if (!$new) return self::receipt($row);
+            if (!$new) {
+                // The same request sent again: the details typed last are the ones to pay, until the shop has checked the device.
+                if ($bank && $row->status === 'pending_inspection') RaExchangePayouts::keep($row,$bank);
+                return self::receipt($row);
+            }
             $ids = array_map(fn($line) => (int) substr($line['id'],6), $data['items']);
             sort($ids, SORT_NUMERIC);
             $available = [];
@@ -183,7 +250,8 @@ final class RaPilotExchange
             $net = $purchase + $extras - $credit;
             self::check($credit > 0 && $net === (int)$data['net_pence'], 'Review the updated exchange balance.');
             $direction = $net > 0 ? 'pay' : ($net < 0 ? 'receive' : 'even');
-            self::check($net === 0 ? $data['choice'] === null : isset(self::methods($shop)[$direction][$data['choice']]),
+            self::check($net === 0 ? $data['choice'] === null : isset(self::methods($shop)[$direction][$data['choice']])
+                || ($shop !== 3 && $net > 0 && $net < 30 && $data['choice'] === 'pay_at_store'),
                 'Choose an available method for this balance.');
             self::check($net <= 0 || $net >= 30 || $data['choice'] === 'pay_at_store', 'Choose pay at store for a balance under 30p.');
             foreach ($items as $item) {
@@ -197,6 +265,7 @@ final class RaPilotExchange
             // The legacy total column is unsigned. Only the customer's outstanding amount belongs there.
             $row->details = json_encode($details,JSON_THROW_ON_ERROR);
             StorefrontRequests::table()->where('id',$row->id)->update(['details'=>$row->details,'total_pence'=>max(0,$net)]);
+            if ($bank) RaExchangePayouts::keep($row,$bank);
             return self::receipt($row);
         }, 3);
     }
@@ -209,26 +278,58 @@ final class RaPilotExchange
             + $data;
     }
 
+    /** A choice the shop can still take. A shop with no payment settings of its own is paid at the counter. */
+    public static function takes(int $shop, string $choice): bool
+    {
+        return ($shop !== 3 && $choice === 'pay_at_store') || in_array($choice,app(RaPaymentMethods::class)->eligible($shop,'buy'),true);
+    }
+
+    /** The shop's price for the old device after checking it, agreed with the customer who is there. */
+    private static function agree(object $row, array $d, int $pence, ?string $receive): array
+    {
+        self::check($pence > 0 && $pence <= 100000000, 'Enter the agreed price for the old device, or cancel the exchange.');
+        $old = $d['direction'];
+        $d += ['quoted_pence'=>$d['trade_pence']];
+        $d['trade_pence'] = $pence;
+        $d['trade']['price'] = $pence / 100;
+        $d['net_pence'] = $net = $d['purchase_pence'] + $d['accessories_pence'] - $pence;
+        $d['direction'] = $net > 0 ? 'pay' : ($net < 0 ? 'receive' : 'even');
+        if ($net === 0) $d['choice'] = null;
+        elseif ($net > 0 && ($old !== 'pay' || $net < 30)) $d['choice'] = 'pay_at_store';
+        elseif ($net < 0 && $old !== 'receive') {
+            self::check(in_array($receive,['cash','bank'],true) || ($receive === 'credit' && \App\Services\Customers\RaStoreCredit::enabled((int)$row->ra_shop_id)),
+                'The shop now owes the customer. Choose how they want to be paid.');
+            $d['choice'] = $receive;
+        }
+        $row->total_pence = max(0,$net);
+        return $d;
+    }
+
     /** Called with the staff-scoped row locked inside the inbox transaction. */
-    public static function inspect(object $row, int $actor, string $serial): void
+    public static function inspect(object $row, int $actor, string $serial, ?int $agreed = null, ?string $receive = null): void
     {
         if ($row->status !== 'pending_inspection') return;
         $details = json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
         RaExchangePosting::assertPostingAllowed((int)$row->ra_shop_id);
         self::assertOrigin($row,$details);
         $net = RaExchangePosting::balance($row,$details);
+        if ($agreed !== null && $agreed !== (int)$details['trade_pence']) {
+            $details = self::agree($row,$details,$agreed,$receive);
+            $net = RaExchangePosting::balance($row,$details);
+        }
         $checked = \App\Services\Phones\PhoneStock::check((int)$row->ra_shop_id,[RaExchangePosting::incoming($details,$serial)])['rows'][0];
         self::check($checked['why'] === '', $checked['why']);
         $serial = $checked['imei'];
         if ($net > 0) {
-            self::check(in_array($details['choice'],app(RaPaymentMethods::class)->eligible((int)$row->ra_shop_id,'buy'),true),
+            self::check(self::takes((int)$row->ra_shop_id,$details['choice']),
                 'The selected payment method is disabled. Cancel and rebook with an available method.');
         }
         $details['inspection'] = ['serial'=>$serial,'confirmed_by'=>$actor,'confirmed_at'=>now()->toIso8601String()];
         StorefrontRequests::table()->where('id',$row->id)->update([
-            'details'=>json_encode($details,JSON_THROW_ON_ERROR),'reviewed_by'=>$actor,'updated_at'=>now(),
+            'details'=>json_encode($details,JSON_THROW_ON_ERROR),'reviewed_by'=>$actor,'updated_at'=>now(),'total_pence'=>max(0,$net),
             'status'=>$net > 0 ? 'payment_due' : ($net < 0 ? 'payout_due' : 'even_ready'),
         ]);
+        if ($net >= 0) RaExchangePayouts::forget($row,$actor); // the shop owes nothing now
     }
 
     public static function cancel(object $row, int $actor): void
@@ -239,5 +340,6 @@ final class RaPilotExchange
                 ->increment('quantity',$line['qty'],['updated_at'=>now()]) === 1, 'Cannot restore stock. Check the branch stock record.');
         }
         StorefrontRequests::table()->where('id',$row->id)->update(['status'=>'cancelled','reviewed_by'=>$actor,'updated_at'=>now()]);
+        RaExchangePayouts::forget($row,$actor);
     }
 }

@@ -2752,6 +2752,15 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: a live test website, a real email, MariaDB (migration up, down and up on SQLite only), online payment with an extra added. The old `testweb.phonelabsburnley.co.uk` page does not get the three choices: it is not a signed site.
 - Undo: `RA_REPAIR_EXTRAS_SHOPS=0`, or revert the merge. The table can stay.
 
+## 31 Dec 2026: one Buy and Sell checkout on every shop's test website (branch `claude/epic-faraday-3ziwis`)
+
+- Owner, on 5G Connect's test website: the sell page "let me check out with the sell option only. So it forgot that I was trying to buy a device also."
+- Cause: the exchange was locked to Phone Labs. Other test websites said "a purchase and a sale are separate requests".
+- Dot's exchange opened to other shops, not rebuilt. **Off for every shop:** `RA_BUY_SELL_SHOPS=0`. Phone Labs keeps its own two switches and payments. How it works, bank details, privacy words, release and undo: `docs/phonelabs-exchange.md`.
+- Phone Labs' exchange, when it is switched on, gets the new page and the agreed price at the check too.
+- Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table. Up, down and up on SQLite and MariaDB 10.11, where `RaBuySellCheckoutTest` also passes.
+- Shares with sample stock work: only reads products, stock and sell prices. A shop needs at least one priced sell device and one in-stock device to buy, or the offer does not show.
+- Tests: `RaBuySellCheckoutTest` (10, one of them 12 journeys in real Chromium: from buy and from sell, customer owes, shop owes, even swap, back and forth, refresh, computer and phone width, no online payment). `RaPilotExchangeTest` (12) with its six browser journeys. Stripe was simulated: no real payment, payout or customer.
 ## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
 
 - Full suite clean (1 skipped), 94 extra tests OK; migration ran live. `RA_BANK_TRANSFER_SHOPS=24`.
@@ -2830,3 +2839,4 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Browser: buy, accessories and sell to the receipt at 1280 and 390 px, on the standard page against a local server and on saved copies of eight shops' test pages (Phone Labs included), replayed offline. 5G Connect has its own stock everywhere and stays as it is.
 - Not tried: the live server, and the test addresses whose pages were not saved.
 - Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
+- Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.

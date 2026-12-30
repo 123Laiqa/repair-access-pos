@@ -398,7 +398,8 @@ class RaPilotExchangeTest extends TestCase
         $stripe=$this->partialMock(\App\Services\RaStripePaymentService::class);
         $stripe->shouldNotReceive('clientForShop');
         $service=app(\App\Services\RaExchangeCheckout::class);
-        $this->assertSame(0,$service->sweep()['checked']);
+        // Another shop's open payment is followed up without Phone Labs' switch, and refused here: this record is not that shop's.
+        $this->assertSame(['checked'=>1,'verified'=>0,'expired'=>0,'errors'=>1],$service->sweep());
         $query->update(['ra_shop_id'=>3]);
         $d=json_decode($query->value('details'),true);
         $d['provider']=['mode'=>'test','account'=>null,'session'=>'cs_test_Closed1'];
