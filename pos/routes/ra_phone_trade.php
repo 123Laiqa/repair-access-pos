@@ -43,6 +43,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(P::class)->group(fun
     Route::post('/returns/{id}/email', 'returnEmail')->whereNumber('id')->middleware('throttle:30,1,ra-invoice-email')->name('ra.phones.returned.email');
     Route::post('/returns/{id}/whatsapp', 'returnWhatsapp')->whereNumber('id')->middleware('throttle:60,1,ra-invoice-wa')->name('ra.phones.returned.whatsapp');
     Route::get('/returns/new/{kind}', 'returnForm')->whereIn('kind', ['customer', 'supplier'])->name('ra.phones.return');
+    Route::get('/returns/new/{kind}/check', 'returnAgain')->whereIn('kind', ['customer', 'supplier'])->name('ra.phones.return.again');
     Route::post('/returns/new/{kind}/check', 'returnCheck')->whereIn('kind', ['customer', 'supplier'])->middleware('throttle:60,1,ra-phones-return')->name('ra.phones.return.check');
     Route::post('/returns/new/{kind}', 'returnSave')->whereIn('kind', ['customer', 'supplier'])->middleware('throttle:30,1,ra-phones-return')->name('ra.phones.return.save');
     Route::get('/list', 'tree')->name('ra.phones.tree');

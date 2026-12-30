@@ -50,6 +50,31 @@ final class PhoneStock
         return array_map(fn ($r) => array_map(fn ($i) => PhoneTrade::clean($r[$i] ?? '', 300), $at), $rows);
     }
 
+    /**
+     * Accessories typed on a form as n (a name, or "name · #id" from the list), q, p (each) and s (sale price). Empty rows are left out.
+     * @return list<array{product_id: int, name: string, quantity: int, each: ?int, sale: int}>
+     */
+    public static function things(array $in, string $what = 'what you give', bool $need = true): array
+    {
+        $out = [];
+        foreach (array_values($in) as $n => $x) {
+            $name = PhoneTrade::clean($x['n'] ?? '', 200);
+            if ($name === '') continue;
+            $id = preg_match('/^(.*) · #(\d+)$/u', $name, $m) ? (int) $m[2] : 0;
+            $each = PhoneTrade::pence($x['p'] ?? '', $what, 'items');
+            if ($each === null && $need) PhoneTrade::no('Accessory '.($n + 1).': Type '.$what.' for it. Nothing was saved.', 'items');
+            $out[] = ['product_id' => $id, 'name' => mb_substr($id ? trim($m[1]) : $name, 0, 180), 'quantity' => max(1, (int) ($x['q'] ?? 1)), 'each' => $each, 'sale' => PhoneTrade::pence($x['s'] ?? '', 'the sale price', 'items') ?? 0];
+        }
+        return $out;
+    }
+    public const THINGS = ['items' => 'nullable|array|max:50', 'items.*' => 'array', 'items.*.n' => 'nullable|string|max:200', 'items.*.q' => 'nullable|integer|min:1|max:10000', 'items.*.p' => 'nullable|string|max:20', 'items.*.s' => 'nullable|string|max:20'];
+
+    /** Accessories to pick from on a form. */
+    public static function shelf(int $shop): \Illuminate\Support\Collection
+    {
+        return DB::table('ra_products')->where('ra_shop_id', $shop)->where('serialized', 0)->where('is_active', 1)->where('sku', 'not like', 'RA-%')->orderBy('name')->limit(3000)->get(['id', 'name', 'cost_pence']);
+    }
+
     /** The same details for every pasted IMEI. @return list<array<string, string>> */
     public static function fromPaste(string $imeis, array $same): array
     {

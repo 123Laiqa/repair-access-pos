@@ -176,6 +176,11 @@ final class PhoneSale
         if ($credit) self::credit($user, $shop, $branch, $account, $sale, $credit, $d['token']);
         if ($banked) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(['bank_account_id' => $bank, 'bank_pence' => $banked]);
         if ($cur) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update($cur);
+        // Words changed on this sale only. The shop's usual ones stay as they are.
+        if (PhoneReturns::more() && ($own = array_intersect(['bank', 'terms'], (array) ($d['own'] ?? [])))) {
+            DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(array_combine(array_map(fn ($k) => "own_$k", $own), array_map(fn ($k) => trim((string) ($d["own_$k"] ?? '')), $own)));
+            PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_words', ['sale' => $sale, 'changed' => array_values($own)]); // never the bank details themselves
+        }
         if (!empty($d['order_id']) && PhoneOrders::on()) PhoneOrders::sold($shop, $branch, (int) $user->id, (int) $d['order_id'], $sale);
         if ($soldAt) PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_dated', ['sale' => $sale, 'date' => $d['sold_on']]);
         if (!empty($d['draft_id']) && PhoneRules::on()) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('id', $d['draft_id'])->delete();

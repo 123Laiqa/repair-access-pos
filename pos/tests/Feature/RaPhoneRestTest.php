@@ -173,4 +173,131 @@ class RaPhoneRestTest extends TestCase
         $words = json_encode(PhoneMenu::groups($this->owner));
         foreach (['Ledger', 'Moves by technician', 'Technicians'] as $w) $this->assertStringContainsString($w, $words);
     }
+
+    /** An accessory with a cost and some in stock at the branch. */
+    private function thing(string $name, int $have = 20, int $cost = 200, int $price = 500): int
+    {
+        $id = (int) DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->shop, 'name' => $name, 'sku' => 'AC-'.Str::slug($name), 'category' => 'Cases', 'price_pence' => $price, 'cost_pence' => $cost, 'vat_bps' => 0, 'serialized' => 0, 'is_active' => 1, 'publish_website' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'ra_product_id' => $id, 'quantity' => $have, 'created_at' => now(), 'updated_at' => now()]);
+        return $id;
+    }
+
+    private function have(int $id): int
+    {
+        return (int) DB::table('ra_stocks')->where('ra_product_id', $id)->where('ra_branch_id', $this->branch->id)->value('quantity');
+    }
+
+    /** Two phones at £150 and four cases at £5, on the customer's account unless said. */
+    private function mixed(object $a, int $case, string $pay = 'account'): int
+    {
+        $this->actingAs($this->owner)->postJson('/pos/phones/sale', ['token' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'sale_type' => 'Wholesale', 'customer_id' => $a->ra_customer_id, 'pay' => $pay, 'lines' => [['s' => $this->imei(1), 'p' => '150'], ['s' => $this->imei(2), 'p' => '150'], ['i' => $case, 'q' => 4, 'p' => '5']], 'expect' => 32000])->assertOk();
+        return (int) DB::table('ra_sales')->max('id');
+    }
+
+    private function back(array $d, string $kind = 'customer')
+    {
+        return $this->from('/pos/phones/returns/new/'.$kind)->post('/pos/phones/returns/new/'.$kind, $d + ['request_key' => (string) Str::uuid()] + ($kind === 'customer' ? ['place' => 'in_stock', 'money' => 'account', 'category' => 'other', 'expect' => 0] : ['returned_on' => now('Europe/London')->format('Y-m-d'), 'expect' => 0]));
+    }
+
+    public function test_a_customer_return_with_accessories_a_price_for_each_and_no_reason(): void
+    {
+        $a = $this->add('Harbour Phones');
+        $this->stock(1, 2); $case = $this->thing('Clear case');
+        $sale = $this->mixed($a, $case);
+        $line = (int) DB::table('ra_sale_lines')->where('ra_sale_id', $sale)->where('ra_product_id', $case)->value('id');
+        $this->assertSame(16, $this->have($case));
+        $this->get('/pos/phones/returns/new/customer')->assertOk()->assertSee('This is a swap');
+        $this->post('/pos/phones/returns/new/customer/check', ['imeis' => $this->imei(1), 'place' => 'in_stock', 'money' => 'account', 'category' => 'other'])->assertOk()->assertSee('Accessories on these sales')->assertSee('Clear case')->assertSee('item_q['.$line.']', false)->assertSee('given['.$this->imei(1).']', false);
+        // More than they paid, or more than went out, is refused and nothing changes.
+        $this->back(['imeis' => $this->imei(1), 'expect' => 15000, 'given' => [$this->imei(1) => '151']])->assertSessionHasErrors('given');
+        $this->back(['imeis' => $this->imei(1), 'expect' => 15000, 'item_q' => [$line => 5]])->assertSessionHasErrors('items');
+        $this->assertDatabaseCount('ra_phone_returns', 0);
+        $this->back(['imeis' => $this->imei(1), 'expect' => 15000, 'given' => [$this->imei(1) => '140'], 'item_q' => [$line => 3], 'item_e' => [$line => '4'], 'reason' => ''])->assertSessionHasNoErrors()->assertRedirect();
+        $t = DB::table('ra_phone_returns')->first();
+        $this->assertSame([null, 1, 3, 16500, 1300], [$t->reason, (int) $t->unit_count, (int) $t->other_count, (int) $t->pence, (int) $t->kept_pence]);
+        $this->assertSame(19, $this->have($case));
+        $this->assertDatabaseHas('ra_phone_return_units', ['ra_phone_return_id' => $t->id, 'pence' => 15000, 'given_pence' => 14000]);
+        $this->assertDatabaseHas('ra_phone_return_items', ['ra_phone_return_id' => $t->id, 'quantity' => 3, 'pence' => 1500, 'given_pence' => 1200]);
+        // £320 owed, £152 given back.
+        $this->assertSame(16800, Accounts::balance($this->shop, $a));
+        $this->get("/pos/phones/returns/$t->id")->assertOk()->assertSee('Clear case x 3')->assertSee('Given back £140.00')->assertSee('1 phone, 3 accessories')->assertSee('Kept back: £13.00');
+        $this->assertStringContainsString('Clear case x 3', $this->read($this->get("/pos/phones/returns/$t->id/pdf")->getContent()));
+        $this->get('/pos/phones/returns')->assertOk()->assertSee('Accessories');
+        // The last case alone, broken, found by its sale number.
+        $this->post('/pos/phones/returns/new/customer/check', ['sale_no' => (string) $sale, 'place' => 'in_stock', 'money' => 'account', 'category' => 'faulty'])->assertOk()->assertSee('Return accessories');
+        $this->back(['item_q' => [$line => 1], 'item_place' => 'damaged'])->assertSessionHasNoErrors();
+        $this->assertSame(19, $this->have($case));
+        $this->assertDatabaseHas('ra_phone_return_items', ['quantity' => 1, 'pence' => 500, 'place' => 'damaged']);
+        $this->back(['item_q' => [$line => 1]])->assertSessionHasErrors('items');
+        $this->assertSame(16300, Accounts::balance($this->shop, $a));
+        $this->assertSame(0, array_sum(array_column(Accounts::trial($this->shop), 2)), 'the trial balance balances');
+    }
+
+    public function test_a_return_dated_earlier_in_dollars_and_a_swap(): void
+    {
+        $a = $this->add('Harbour Phones');
+        $this->stock(1, 3); $case = $this->thing('Clear case');
+        $sale = $this->mixed($a, $case, 'bank');
+        DB::table('ra_sales')->where('id', $sale)->update(['created_at' => now()->subDays(5)]);
+        $day = fn (int $n) => now('Europe/London')->subDays($n)->format('Y-m-d');
+        $this->back(['imeis' => $this->imei(1), 'expect' => 15000, 'returned_on' => $day(9)])->assertSessionHasErrors('on');
+        $this->back(['imeis' => $this->imei(1), 'expect' => 15000, 'returned_on' => $day(2), 'money' => 'bank', 'currency' => 'USD', 'rate' => '1.25', 'given' => [$this->imei(1) => '175']])->assertSessionHasNoErrors();
+        $t = DB::table('ra_phone_returns')->first();
+        $this->assertSame([$day(2), 'USD', 17500, 1000], [substr($t->returned_on, 0, 10), $t->currency, (int) $t->currency_minor, (int) $t->kept_pence]);
+        $this->get("/pos/phones/returns/$t->id")->assertSee('Agreed as US$175.00 at 1.25 to £1');
+        // Money and VAT stay on today.
+        $this->assertSame($day(0), substr((string) DB::table('ra_sale_refunds')->value('completed_at'), 0, 10));
+        // A manager without the tick can't date it earlier.
+        $m = $this->manager('m3'); $this->off($m, ['correct']);
+        $this->actingAs($m)->back(['imeis' => $this->imei(2), 'expect' => 15000, 'returned_on' => $day(1)])->assertSessionHasErrors('on');
+        // A swap keeps the money for the next sale, whatever was chosen, and goes there.
+        $this->actingAs($this->owner)->back(['imeis' => $this->imei(2), 'expect' => 15000, 'swap' => 1, 'money' => 'cash'])->assertSessionHasNoErrors()->assertRedirect(route('ra.phones.sale', ['customer' => $a->ra_customer_id]));
+        $this->getJson('/pos/phones/sale/owed?customer_id='.$a->ra_customer_id)->assertJson(['owed' => 15000]);
+        // Not for somebody without a name.
+        $walk = $this->sell(3, 0, ['pay' => 'cash']);
+        $this->back(['imeis' => $this->imei(3), 'expect' => 15000, 'swap' => 1])->assertSessionHasErrors();
+        $this->actingAs($this->other)->back(['sale_no' => (string) $walk, 'item_q' => [(int) DB::table('ra_sale_lines')->where('ra_sale_id', $sale)->where('ra_product_id', $case)->value('id') => 1]])->assertSessionHasErrors('items');
+        $this->get('/pos/phones/returns/new/customer/check')->assertRedirect('/pos/phones/returns/new/customer');
+    }
+
+    public function test_a_supplier_return_with_a_credit_for_each_phone_and_accessories(): void
+    {
+        $b = $this->stock(1, 3); $case = $this->thing('Clear case');
+        $s = (int) $b->ra_po_supplier_id;
+        $this->actingAs($this->owner)->get('/pos/phones/returns/new/supplier')->assertOk()->assertSee('Credit each')->assertSee('Clear case · #'.$case, false);
+        $items = [['n' => 'Clear case · #'.$case, 'q' => 5, 'p' => ''], ['n' => '', 'q' => 1]];
+        $this->post('/pos/phones/returns/new/supplier/check', ['supplier_id' => $s, 'returned_on' => now()->format('Y-m-d'), 'imeis' => $this->imei(1).' '.$this->imei(2), 'items' => $items])->assertOk()->assertSee('credit['.$this->imei(1).']', false)->assertSee('£10.00');
+        $this->back(['supplier_id' => $s, 'imeis' => $this->imei(1), 'expect' => 10000, 'items' => [['n' => 'Clear case · #'.$case, 'q' => 21]]], 'supplier')->assertSessionHasErrors('items');
+        $this->back(['supplier_id' => $s, 'imeis' => $this->imei(1), 'expect' => 10000, 'items' => [['n' => 'Something new', 'q' => 1]]], 'supplier')->assertSessionHasErrors('items');
+        $this->assertDatabaseCount('ra_phone_returns', 0);
+        $this->back(['supplier_id' => $s, 'imeis' => $this->imei(1).' '.$this->imei(2), 'expect' => 20000, 'credit' => [$this->imei(1) => '80'], 'items' => $items, 'less' => '5'], 'supplier')->assertSessionHasNoErrors();
+        $t = DB::table('ra_phone_returns')->first();
+        $this->assertSame([18500, 2, 5], [(int) $t->pence, (int) $t->unit_count, (int) $t->other_count]);
+        $this->assertSame(15, $this->have($case));
+        $this->get("/pos/phones/returns/$t->id")->assertOk()->assertSee('Clear case x 5')->assertSee('2 phones, 5 accessories');
+        $this->back(['supplier_id' => $s, 'items' => [['n' => 'Clear case · #'.$case, 'q' => 1, 'p' => '1.50']], 'way' => 'cash'], 'supplier')->assertSessionHasNoErrors();
+        $this->assertSame(14, $this->have($case));
+        $this->assertDatabaseHas('ra_account_money', ['pence' => 150, 'method' => 'cash', 'direction' => 'in']);
+    }
+
+    public function test_bank_details_and_terms_for_one_sale_only(): void
+    {
+        $a = $this->add('Harbour Phones');
+        $this->stock(1, 2);
+        DB::table('ra_trade_settings')->updateOrInsert(['ra_shop_id' => $this->shop], ['bank_details' => 'Usual Bank 11-22-33', 'invoice_terms' => 'Usual terms', 'show_balance' => 1, 'updated_at' => now()]);
+        $this->actingAs($this->owner)->get('/pos/phones/sale')->assertOk()->assertSee('for this sale only')->assertSee('Usual Bank 11-22-33');
+        $one = $this->sell(1, (int) $a->ra_customer_id, ['pay' => 'account', 'own' => ['bank', 'terms'], 'own_bank' => 'Other Bank 44-55-66', 'own_terms' => '']);
+        $two = $this->sell(2, (int) $a->ra_customer_id);
+        $first = $this->read($this->get("/pos/accounts/sales/$one/pdf")->getContent()); $second = $this->read($this->get("/pos/accounts/sales/$two/pdf")->getContent());
+        $this->assertStringContainsString('Other Bank 44-55-66', $first);
+        $this->assertStringNotContainsString('Usual', $first);
+        $this->assertStringContainsString('Usual Bank 11-22-33', $second);
+        $this->assertStringContainsString('Usual terms', $second);
+        $this->get("/pos/sales/$one")->assertOk()->assertSee('Other Bank 44-55-66');
+        $this->assertStringNotContainsString('44-55-66', (string) DB::table('ra_audit_logs')->pluck('details')->implode(' '));
+        // Kept with a draft as well.
+        $this->stock(3, 1);
+        $id = $this->postJson('/pos/phones/draft', ['branch_id' => $this->branch->id, 'lines' => [['s' => $this->imei(3), 'q' => 1, 'p' => '150']], 'own' => ['bank'], 'own_bank' => 'Draft Bank'])->assertOk()->json('id');
+        $this->get('/pos/phones/sale?draft='.$id)->assertOk()->assertSee('Draft Bank');
+    }
 }

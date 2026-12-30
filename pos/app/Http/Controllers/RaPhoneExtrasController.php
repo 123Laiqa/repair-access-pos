@@ -80,7 +80,7 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         $max = (int) config('ra_phone_trade.max_sell');
         $d = $r->validate(['branch_id' => 'required|integer', 'id' => 'nullable|integer', 'customer_id' => 'nullable|integer', 'sale_type' => 'nullable|in:'.implode(',', T::SALE_TYPES), 'note' => 'nullable|string|max:1000', 'sold_on' => 'nullable|date_format:Y-m-d', 'lines' => 'present|array|max:'.$max,
             'lines.*.s' => 'nullable|string|max:120', 'lines.*.i' => 'nullable|integer|min:1', 'lines.*.n' => 'nullable|string|max:250', 'lines.*.q' => 'nullable|integer|min:1|max:10000', 'lines.*.p' => 'nullable|string|max:20', 'lines.*.t' => 'nullable|string|max:12',
-            'discount' => 'nullable|string|max:20', 'discount_type' => 'nullable|in:pounds,percent', 'charge' => 'nullable|string|max:20', 'charge_name' => 'nullable|string|max:100', 'order_id' => 'nullable|integer'] + Currency::FIELDS);
+            'discount' => 'nullable|string|max:20', 'discount_type' => 'nullable|in:pounds,percent', 'charge' => 'nullable|string|max:20', 'own' => 'nullable|array|max:2', 'own.*' => 'in:bank,terms', 'own_bank' => 'nullable|string|max:2000', 'own_terms' => 'nullable|string|max:5000', 'charge_name' => 'nullable|string|max:100', 'order_id' => 'nullable|integer'] + Currency::FIELDS);
         return response()->json(['id' => PhoneDrafts::save($shop, $this->at($r, $branches), (int) $r->user()->id, (int) ($d['id'] ?? 0) ?: null, (int) ($d['customer_id'] ?? 0) ?: null, $d)]);
     }
 
@@ -205,17 +205,7 @@ class RaPhoneExtrasController extends RaPhoneTradeController
     /** The accessories typed on a trade-in, checked. */
     private function things(int $shop, array $in): array
     {
-        $out = [];
-        foreach (array_values($in) as $n => $x) {
-            $name = T::clean($x['n'] ?? '', 200);
-            if ($name === '') continue;
-            $at = 'Accessory '.($n + 1).': ';
-            $id = preg_match('/^(.*) · #(\d+)$/u', $name, $m) ? (int) $m[2] : 0;
-            $each = T::pence($x['p'] ?? '', 'what you give', 'items');
-            if ($each === null) T::no($at.'Type what you give for it. Nothing was saved.', 'items');
-            $out[] = ['product_id' => $id, 'name' => mb_substr($id ? trim($m[1]) : $name, 0, 180), 'quantity' => max(1, (int) ($x['q'] ?? 1)), 'each' => $each, 'sale' => T::pence($x['s'] ?? '', 'the sale price', 'items') ?? 0];
-        }
-        return $out;
+        return PhoneStock::things($in);
     }
 
     public function tradeInSave(Request $r)

@@ -59,7 +59,7 @@ final class Invoices
         $x = PhoneSale::forSale($sale);
         $set = self::settings($shop);
         $own = in_array($x->currency ?? '', ['USD', 'EUR'], true) ? PhoneRules::shop($shop)['bank_'.strtolower($x->currency)] : ''; // agreed in dollars or euros, paid to that account
-        return ['balance' => $x && $set->show_balance && isset($x->balance_after_pence) ? [(int) $x->balance_before_pence, (int) $x->balance_after_pence] : null, 'bank' => $own ?: $set->bank_details, 'payment_note' => $set->payment_note, 'terms' => $set->invoice_terms, 'receipt_terms' => $set->receipt_terms];
+        return ['balance' => $x && $set->show_balance && isset($x->balance_after_pence) ? [(int) $x->balance_before_pence, (int) $x->balance_after_pence] : null, 'bank' => $x->own_bank ?? ($own ?: $set->bank_details), 'payment_note' => $set->payment_note, 'terms' => $x->own_terms ?? $set->invoice_terms, 'receipt_terms' => $set->receipt_terms];
     }
 
     public static function pdf(int $shop, int $sale): string
