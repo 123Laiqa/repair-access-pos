@@ -742,6 +742,12 @@ phoneviewcheck)
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 2>&1 | tail -40
   ;;
 
+phoneswitches)
+  # Read-only: the phone app's switches, which pages have an AI company set up, and how many CRM logins have two-step. No keys or names.
+  "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$L" 2>&1 | tail -40
+  "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$H/soft-access-crm" crm 2>&1 | tail -10
+  ;;
+
 twostepcheck)
   # Read-only: times and yes/no about two-step set-up; never a key, code or address.
   "$PHP" "$ROOT/deploy/cpanel/two-step-check.php" "$L" 2>&1 | tail -80
