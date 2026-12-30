@@ -72,10 +72,10 @@ class RaLegalPagesTest extends TestCase
         // No ICO number or phone yet: those rows go, and no placeholder is left on either page.
         $this->post('/admin/company-details', ['legal_name' => 'Example Repairs Ltd', 'registered_address' => '1 Sample Street', 'company_number' => '01234567', 'contact_email' => 'hello@example.test'])->assertRedirect();
         config(['ra_mobile_staff.privacy_section' => true]);
-        foreach (['/terms', '/privacy'] as $path) $this->get($path)->assertOk()->assertDontSee('To be added')->assertDontSee('ICO registration')->assertDontSee('<dt>Phone</dt>', false)->assertSee('Last updated 27 December 2026');
-        $this->get('/privacy')->assertSee('Repair Access is provided by Example Repairs Ltd.')->assertSee('website, username and email address of a sign-in')->assertSee('Google, when you talk to Eva');
+        foreach (['/terms', '/privacy'] as $path) $this->get($path)->assertOk()->assertDontSee('To be added')->assertDontSee('ICO registration')->assertDontSee('<dt>Phone</dt>', false)->assertSee('Last updated '.($path === '/terms' ? '27' : '30').' December 2026');
+        $this->get('/privacy')->assertSee('Repair Access is provided by Example Repairs Ltd.')->assertSee('website, username and email address of a sign-in')->assertSee('Google, when you talk to Eva on the POS website, so')->assertSeeInOrder(['<b>Microphone:</b> the app does not use it.', '<b>Bluetooth and location:</b> the app does not use them. We do not track where you are.', 'The app has no advertising.', 'Eva and the microphone on the POS website', 'Eva, the AI assistant, is on the POS website and not in the phone app.', 'Google also gets what Eva needs', 'What we keep.', 'Video maker.</b> If your shop films a clip'], false);
         config(['ra_mobile_staff.privacy_section' => false]);
-        $this->get('/privacy')->assertDontSee('Talking to Eva')->assertSee('Pictures of sellers and their ID: two years')->assertSee('typed chats have no set end date')->assertDontSee('up to 12 months');
+        $this->get('/privacy')->assertDontSee('Our phone app')->assertSee('Talking to Eva')->assertSee('Eva and the microphone on the POS website')->assertSee('Pictures of sellers and their ID: two years')->assertSee('typed chats have no set end date')->assertDontSee('up to 12 months');
 
         // Saving again with empty fields clears them, back to the placeholder.
         $this->post('/admin/company-details', ['legal_name' => 'Example Repairs Ltd'])->assertRedirect();

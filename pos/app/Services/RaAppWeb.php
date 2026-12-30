@@ -40,6 +40,12 @@ final class RaAppWeb
     private const EVA = ['ra.eva', 'ra.eva.*', 'ra.agent', 'ra.agent.*', 'ra.ai-usage', 'ra.my_email', 'ra.my_email.*', 'ra.social.*', 'ra.computer', 'ra.computer.*', 'ra.live_chat.eva'];
     private const EVA_PATHS = ['/pos/eva', '/pos/agent', '/pos/ai-usage', '/pos/my-emails', '/pos/this-computer', '/pos/marketing/week', '/pos/marketing/ideas', '/pos/marketing/shops', '/pos/marketing/buyers', '/pos/marketing/sell'];
 
+    /** Left out of the phone app, kept on the web (owner, 30 Dec 2026): the POS AI chat, the video maker and the Business Growth Centre. */
+    private const WEB_ONLY = ['ra.ai-feature-chat.*', 'ra.videos', 'ra.videos.*', 'ra.film', 'ra.film.*', 'ra.growth', 'ra.growth.*'];
+    private const WEB_ONLY_PATHS = ['/pos/ai-feature-chat', '/pos/videos', '/pos/film', '/pos/growth'];
+    /** Words that speak of them. Cards, tips and switches that use these are not shown in the app. */
+    private const WEB_ONLY_WORDS = '/POS AI chat|make a video|video maker|growth centre|AI banners?|AI plan|AI \+ human/i';
+
     /** True while the app's own list of pages is being made, which happens outside a page of the app. */
     private static bool $listing = false;
 
@@ -49,9 +55,15 @@ final class RaAppWeb
         return !config('ra_mobile_staff.app_eva') && (self::$listing || self::inside());
     }
 
+    /** This text is for the phone app and speaks of something that is only on the web. Always false on the web. */
+    public static function webOnly(string $text): bool
+    {
+        return (self::$listing || self::inside()) && preg_match(self::WEB_ONLY_WORDS, $text) === 1;
+    }
+
     private static function paths(): array
     {
-        return [...self::NOT_IN_APP_PATHS, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA_PATHS)];
+        return [...self::NOT_IN_APP_PATHS, ...self::WEB_ONLY_PATHS, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA_PATHS)];
     }
 
     /** Is this address one the phone app leaves out? */
@@ -63,7 +75,7 @@ final class RaAppWeb
 
     public static function kept(Request $r): bool
     {
-        return Str::is([...self::NOT_IN_APP, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA)], (string) $r->route()?->getName()) || self::leftOut('/'.trim($r->decodedPath(), '/'));
+        return Str::is([...self::NOT_IN_APP, ...self::WEB_ONLY, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA)], (string) $r->route()?->getName()) || self::leftOut('/'.trim($r->decodedPath(), '/'));
     }
 
     /** Takes links and buttons to those pages off every other page. */

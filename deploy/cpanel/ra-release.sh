@@ -760,7 +760,7 @@ phoneevacheck)
 
 phoneaicheck)
   # Read-only, the same way: which pages of the phone app speak of any AI, for the sample shop, the test shop and Phone Labs.
-  WORD=AI timeout 500 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 3 2>&1 | tail -90
+  WORD='(?:AI|[Mm]ake a video|[Vv]ideo maker|Growth Centre)' timeout 500 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 3 2>&1 | tail -90
   ;;
 
 playformlook)

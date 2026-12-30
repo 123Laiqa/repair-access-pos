@@ -32,9 +32,9 @@ final class RaManageFeaturesController extends Controller
             return view('ra.features.plugins', ['cards' => \App\Support\RaPlugins::features(RaShopFeatures::states($shop), $this->connections($shop)),
                 'integrations' => config('ra_platform_tools.features_catalogue') ? \App\Support\RaIntegrationsDirectory::groups($shop) : [],
                 'pages' => \App\Support\RaPlugins::pages($u), 'style' => \App\Services\RaStarterMenus::available() ? \App\Services\RaStarterMenus::style($shop) : null,
-                'hiddenMenu' => \App\Services\RaMenuPrefs::canEdit($u) ? \App\Services\RaMenuPrefs::hiddenFor($u) : [],
+                'hiddenMenu' => \App\Services\RaMenuPrefs::canEdit($u) ? array_filter(\App\Services\RaMenuPrefs::hiddenFor($u), fn ($l) => !\App\Services\RaAppWeb::webOnly($l)) : [],
                 'presetsOn' => \Illuminate\Support\Facades\Schema::hasTable('ra_shop_trade_settings'), 'tradePreset' => \App\Services\RaTradeLines::preset($shop),
-                'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop)]);
+                'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop) && !\App\Services\RaAppWeb::inside()]);
         }
         // Optional services shown in context (configured under Website settings → Services & charges).
         $methods = DB::getSchemaBuilder()->hasTable('ra_workflow_service_methods')
@@ -45,9 +45,9 @@ final class RaManageFeaturesController extends Controller
             ['name' => 'Postal service', 'on' => $methods->where('method', 'postal')->isNotEmpty(), 'where' => 'Website settings → Services & charges'],
             ['name' => 'Instant courier delivery', 'on' => false, 'where' => 'Not available yet — courier connections are a later release'],
         ];
-        return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services,
+        return view('ra.features.shop', ['features' => array_filter(RaShopFeatures::states($shop), fn ($f) => !\App\Services\RaAppWeb::webOnly($f['name'].' '.$f['description'])), 'services' => $services,
             'tradePreset' => \App\Services\RaTradeLines::preset($shop), 'connections' => $this->connections($shop),
-            'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop) && !$request->user()->ra_support_grant_id,
+            'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop) && !$request->user()->ra_support_grant_id && !\App\Services\RaAppWeb::inside(),
             'catalogue' => (bool) config('ra_platform_tools.features_catalogue'),
             'integrations' => config('ra_platform_tools.features_catalogue') ? \App\Support\RaIntegrationsDirectory::groups($shop) : [],
         ]);

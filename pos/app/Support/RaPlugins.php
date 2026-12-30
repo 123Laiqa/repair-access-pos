@@ -27,7 +27,7 @@ final class RaPlugins
         $out = [];
         $name = fn ($k) => RaShopFeatures::DEFINITIONS[$k]['name'];
         foreach (RaShopFeatures::GROUPS as $group => $keys) foreach ($keys as $key) {
-            if (!$f = $states[$key] ?? null) continue;
+            if (!($f = $states[$key] ?? null) || \App\Services\RaAppWeb::webOnly($f['name'].' '.$f['description'])) continue;
             [$short, $more] = array_pad(preg_split('/(?<=[.])\s+/', $f['description'], 2), 2, '');
             $off = array_map($name, array_filter(RaShopFeatures::DEPENDS[$key] ?? [], fn ($d) => !($states[$d]['enabled'] ?? false)));
             $paused = $f['entitled'] && $f['preferred'] && !$f['enabled'];

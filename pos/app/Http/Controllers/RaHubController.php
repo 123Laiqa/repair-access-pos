@@ -71,14 +71,15 @@ class RaHubController extends Controller
         $u = $this->member($r, ['owner', 'manager']);
         $f = RaShopFeatures::states((int) $u->ra_shop_id);
         $portal = app(RaCrmPortal::class)->configured();
+        $growth = ($f['growth-centre']['enabled'] ?? false) && $u->ra_role === 'owner' && !\App\Services\RaAppWeb::inside(); // not in the phone app
         $cards = [
             self::card('Buy Parts & Accessories', 'Wholesale parts and accessories from approved suppliers.', 'ra.wholesale.catalogue.browse', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Plugins'),
             self::card('Buy Phones', 'Wholesale phones from approved sellers.', 'ra.wholesale.marketplace.home', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Plugins'),
             self::card('Book Trade Repair', 'Send a repair to an approved trade repair provider.', 'ra.trade.directory', [], ($f['retail-trade']['enabled'] && $u->ra_role === 'owner') ? null : 'Trade repairs are switched off or need the shop owner'),
-            ($f['growth-centre']['enabled'] ?? false) && $u->ra_role === 'owner'
+            $growth
                 ? self::card('Website Services', 'Website changes, fixes and SEO, with AI, Human or AI + Human plans.', 'ra.growth', ['tab' => 'website'])
                 : self::card('Website & Marketing Services', 'Websites, marketing and support from Soft Access, and your requests.', 'ra.business', [], $portal ? null : 'Not connected yet — contact Soft Access to switch on your services portal'),
-            ($f['growth-centre']['enabled'] ?? false) && $u->ra_role === 'owner'
+            $growth
                 ? self::card('Marketing Services', 'Google Ads, social media, banners and videos, with AI, Human or AI + Human plans.', 'ra.growth', ['tab' => 'marketing'])
                 : null,
         ];

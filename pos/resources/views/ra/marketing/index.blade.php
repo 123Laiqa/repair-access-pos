@@ -4,8 +4,8 @@
 @section('content')
 @php $gbp = fn($p) => '£'.number_format(((int) $p)/100, 2); $chg = function($now, $was) { if (!$was) return ''; $d = round(($now - $was) / $was * 100); return ($d >= 0 ? '+' : '').$d.'%'; }; @endphp
 <div class="page-head"><div><div class="eyebrow">MARKETING</div><h1>Marketing Studio</h1>
-<p class="muted">Your Google Ads results, AI banners and videos, and posts to your social pages in one place.</p></div>
-@if(\App\Services\Videos\RaVideos::on((int) auth()->user()->ra_shop_id))<a class="btn primary" href="{{ route('ra.videos') }}">Make a video</a>@endif</div>
+<p class="muted">Your Google Ads results, {{ \App\Services\RaAppWeb::inside() ? '' : 'AI banners and videos, ' }}and posts to your social pages in one place.</p></div>
+@if(!\App\Services\RaAppWeb::inside() && \App\Services\Videos\RaVideos::on((int) auth()->user()->ra_shop_id))<a class="btn primary" href="{{ route('ra.videos') }}">Make a video</a>@endif</div>
 @include('ra.marketing._tabs')
 
 @if($adsOn)
@@ -94,7 +94,7 @@
 @endif
 
 <div class="card"><h2>Marketing balance: {{ $gbp($balance) }}</h2>
-<p class="muted">Used for AI banners and videos. Each design shows its price before you order. Ask Repair Access to top up.</p>
+<p class="muted">{{ \App\Services\RaAppWeb::inside() ? 'Used for designs.' : 'Used for AI banners and videos.' }} Each design shows its price before you order. Ask Repair Access to top up.</p>
 @if($pending)<p><a href="{{ route('ra.marketing.posts') }}">{{ $pending }} post{{ $pending === 1 ? '' : 's' }} waiting for the owner’s approval</a></p>@endif
 </div>
 @endsection
