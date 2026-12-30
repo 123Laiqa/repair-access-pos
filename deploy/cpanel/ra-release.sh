@@ -1165,6 +1165,11 @@ onlinepaypausecheck|onlinepaypause)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
   ;;
 
+typedtrialcheck)
+  # The typed chat trial rehearsed on the test shop: settings changed in the script only, everything taken back.
+  timeout 150 "$PHP" "$ROOT/deploy/cpanel/typed-trial-check.php" "$L" 2>&1 | tail -90
+  ;;
+
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
