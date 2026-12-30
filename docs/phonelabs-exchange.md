@@ -25,9 +25,9 @@ Since 31 Dec 2026 the same exchange code serves two groups. Nothing was built tw
 
 **Release.** 1) Release the code. 2) Run migration `2026_12_31_210000_create_ra_exchange_payouts` (one new table, already in `expected-pending-migrations.txt`). 3) With the owner's yes, switch `RA_BUY_SELL_SHOPS=19`. 4) On that shop's test website buy a device and sell one, both ways round, then cancel the test request under Website requests so its stock is put back. 5) Other shops later, by adding their numbers.
 
-**Undo.** `RA_BUY_SELL_SHOPS=0`. The old separate pages come back at once. Exchanges already made can still be checked, paid, posted or cancelled. Before reverting the code, finish or cancel those first. Rolling the migration back deletes any saved bank details and nothing else.
+**Undo.** `RA_BUY_SELL_SHOPS=0`. The old separate pages come back at once. Staff can still check, post or cancel exchanges already made, and a payment already started is still followed up. An online balance nobody has started to pay needs the switch back on, or a cancel. Before reverting the code, finish or cancel those first. Rolling the migration back deletes any saved bank details and nothing else.
 
-**Limits.** In-store collection only, one old device for each checkout, and at least one device being bought. The stock is held until staff post or cancel the request, as for other website orders. Staff get no alert for a new exchange yet: it shows under Website requests, as sell requests do.
+**Limits.** In-store collection only, one old device for each checkout, and at least one device being bought. The stock is held until staff post or cancel the request, as for other website orders. A customer who chose to pay online pays on the website's Check status page: staff cannot change that to the counter without cancelling. Staff get no alert for a new exchange yet: it shows under Website requests, as sell requests do.
 
 # PhoneLabs testweb exchange review
 

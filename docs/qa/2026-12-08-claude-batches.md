@@ -2742,7 +2742,7 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Cause: the exchange was locked to Phone Labs. Other test websites said "a purchase and a sale are separate requests".
 - Dot's exchange opened to other shops, not rebuilt. **Off for every shop:** `RA_BUY_SELL_SHOPS=0`. Phone Labs keeps its own two switches and payments. How it works, bank details, privacy words, release and undo: `docs/phonelabs-exchange.md`.
 - Phone Labs' exchange, when it is switched on, gets the new page and the agreed price at the check too.
-- Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table.
+- Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table. Up, down and up on SQLite and MariaDB 10.11, where `RaBuySellCheckoutTest` also passes.
 - Shares with sample stock work: only reads products, stock and sell prices. A shop needs at least one priced sell device and one in-stock device to buy, or the offer does not show.
 - Tests: `RaBuySellCheckoutTest` (10, one of them 12 journeys in real Chromium: from buy and from sell, customer owes, shop owes, even swap, back and forth, refresh, computer and phone width, no online payment). `RaPilotExchangeTest` (12) with its six browser journeys. Stripe was simulated: no real payment, payout or customer.
 ## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
@@ -2783,3 +2783,4 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
 - Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
 - Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.
+- Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.
