@@ -1014,6 +1014,26 @@ adslook)
   "$PHP" "$ROOT/crm/ads-setup/look.php" crm "$H/soft-access-crm"; "$PHP" "$ROOT/crm/ads-setup/look.php" pos "$H/repair-access"
   ;;
 
+crmphonecheck|crmphone)
+  # Phone screens: bottom menu, quick buttons, Give a task. Only with the owner's yes. Backs up code and database first; goes back by itself if a check fails.
+  C=$H/soft-access-crm; A=$ROOT/crm/phone; B=$H/backups/crm-phone-$TS; M=database/migrations/2026_12_30_120000_add_given_tasks.php
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmphonecheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" app routes resources); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were (the two new columns stay, unused)"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "PHONESCREENS=works" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/work" "crm.phonelabsburnley.co.uk|/css/phone.css" || undo "smoke failed"
+  echo "CRMPHONE=ok"
+  ;;
+
 crmstaffpagecheck|crmstaffpage)
   # One staff member's page: permissions, login reset, second sign-in address, work mailbox. Asks the POS for mailboxes (RA_STAFF_MAILBOXES there). Backs up code and database first; goes back by itself if a check fails.
   C=$H/soft-access-crm; A=$ROOT/crm/staff-page; B=$H/backups/crm-staff-page-$TS; M=database/migrations/2026_12_30_110000_create_user_sign_in_emails.php
