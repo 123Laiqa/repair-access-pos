@@ -2440,3 +2440,10 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - Suggestions only: shops' prices, drafts, picks and categories compared before and after, unchanged. No Go live; own price search stays off.
 - 628 lines have a place on the page's usual categories, 334 do not (packs, sets, film, chargers by watt, cables by length and others), 58 are for models no shop has.
 - They show once a shop starts the usual categories; today most shops have not.
+
+## 30 Dec 2026 (afternoon): live chat on test websites, test copy changes, set jobs open to every shop
+
+- **Live chat, PR 499, live f7567a6.** Full suite passed before release (7 feature parts + unit, 1 skipped). `RA_LIVE_CHAT_TEST_ADDRESSES_ONLY=true`, then `livechaton` for shops 3, 19, 20, 21, 22, 26, 27, 31, 39, 42, 43. Checked from the server: the button is on all 11 test websites and on none of the main ones. Eva and AI replies off. No message was sent. Undo: `livechatoff` with those ids.
+- **Shop 19's test copies.** `testcopiesadd` (database backed up first) added one return and one open delivery to all three copies; a second run adds nothing. Totals match the old POS. Stock is compared at purchase price, as the old POS does. One older short delivery has been open in the copies since the first load and was left so.
+- **Two shops' own websites** (`siteread`, `sitechangeapply`, each backed up in the account's `ra-backups`). One had empty files in its public folder named like five of its pages, which visitors got instead of the pages. Rest: wrong wording, links and a number. Undo: put the shop's own `site-change-undo-<site>-<time>.json` in place of `site-change-undo.json`, then `sitechangeundo`.
+- **Five set jobs.** `RA_SHOP_JOBS_SHOPS=all`: the page is there for owners and managers of all 36 approved shops. No job is on except at shop 24, whose messages still go only to its own address. Undo: `RA_SHOP_JOBS_SHOPS=24`.
