@@ -2263,3 +2263,16 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
   Live, read only: release action `phoneevacheck`. Card readers and phone printing confirmed off on live first (`phoneswitches`).
 - Undo: `RA_MOBILE_APP_EVA=true` brings her pages back, but calls need a build with the microphone. Revert the merge for the rest.
 - Privacy policy link added in the app (sign-in and account screens); the emulated phone check looks for both.
+
+## Phone trader's view in the staff app (30 Dec 2026, one test shop, off by default)
+
+- Shops named in `RA_MOBILE_TRADE_SHOPS` (and in `RA_PHONE_TRADE_SHOPS`) get their own view in the phone app after sign-in: the web phone pages' fourteen
+  menu sections in the same order, the five quick links, and screens for stock, phone history, moving, deliveries, bulk sale, drafts, bulk return, trade-in,
+  repairs and handover, accounts, payments and end of day. Everybody else keeps the view they had. Owners and managers only, like the rest of the full app.
+- `App\Services\Phones\TradeApp` runs the web page's own route for each job, so prices, rights, branches and retry protection are the web's; the app gets named
+  fields only. A look-only phone changes nothing. Eva sits bottom right only while `RA_MOBILE_APP_EVA` is on (off).
+- Opened as POS pages inside the app, not rebuilt: receipt, A4 invoice, email, Excel files, price list, rates, statements, settings, a seller's ID photo.
+  Labels print from the shop's computer. There is no list of past trade-ins, on the web or here.
+- Tests: `RaMobileTradeTest` (12), `RaMobileDeskTest`; `mobile/staff/test/trade-connected.cjs` opens every screen and does every job in a phone-sized browser
+  against a running POS; the emulated Android check signs in as a made-up trader. Not tested: a real phone's camera reading a box of phones.
+- No migration. Rollback: `RA_MOBILE_TRADE_SHOPS=0`, or revert the merge.

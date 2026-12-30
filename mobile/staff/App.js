@@ -13,6 +13,7 @@ import PrintersScreen from './src/PrintersScreen';
 import * as push from './src/push';
 import * as offline from './src/offline';
 import DeskApp from './src/desk/DeskApp';
+import TradeApp from './src/trade/TradeApp';
 import RetailApp from './src/retail/RetailApp';
 import WithEva from './src/web/WithEva';
 
@@ -138,6 +139,8 @@ function Shop(props) {
     app.page_help && ['pages', 'Requests from our team', 'horn', back => <PageHelpScreen onBack={back} onError={handle} />],
     ['account', 'My account and phones', 'user', () => <Account {...props} />],
   ].filter(Boolean);
+  // The phone trader's view, for the shops named on the server (RA_MOBILE_TRADE_SHOPS). Eva's button is in the corner, so her tabs only show on her own page.
+  if (setup.trade) return <WithEva setup={setup} onError={handle} corner>{onEva => <TradeApp ctx={ctx} setup={setup} pages={pages.filter(p => ['pages', 'account'].includes(p[0]))} onError={handle} onEva={onEva} ticket={(id, back) => <RepairDetail id={id} onBack={back} onError={handle} />} />}</WithEva>;
   return <WithEva setup={setup} onError={handle}>{onEva => (setup.desk ? <DeskApp ctx={ctx} setup={setup} pages={pages} onError={handle} onEva={onEva} />
     : <RetailApp {...props} setup={setup} pages={pages} onError={handle} onEva={onEva} />)}</WithEva>;
 }

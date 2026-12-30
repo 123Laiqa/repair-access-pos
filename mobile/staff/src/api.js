@@ -99,3 +99,7 @@ export const pages = () => call('GET', '/pages');
 export const webPass = to => call('POST', '/web-pass', { to });
 // Classic view or AI view, remembered on this phone until someone signs in again.
 export async function view(v) { if (v === undefined) return store.get('view'); return v ? store.set('view', v) : store.del('view'); }
+
+// The phone trader's view (RA_MOBILE_TRADE_SHOPS): one job is one page or button of the shop's phone pages on the web. 404 while the switch is off.
+export const trade = (job, q) => call('GET', '/trade/' + job + (q ? '?' + new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== null && v !== '')) : ''));
+export const tradeDo = (job, body) => call('POST', '/trade/' + job, body || {});
