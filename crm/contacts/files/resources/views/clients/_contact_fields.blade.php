@@ -1,0 +1,10 @@
+@empty($same)
+<div class="field"><label for="{{ $k }}name">Name</label><input id="{{ $k }}name" name="name" value="{{ $c->name }}" maxlength="120" required></div>
+<div class="row"><div><label for="{{ $k }}email">Email</label><input id="{{ $k }}email" name="email" type="email" value="{{ $c->email }}"></div><div><label for="{{ $k }}phone">Phone</label><input id="{{ $k }}phone" name="phone" value="{{ $c->phone }}" maxlength="40"></div></div>
+@endempty
+<div class="row" style="margin-top:8px"><div><label for="{{ $k }}role">Role</label><select id="{{ $k }}role" name="role"><option value="">Not known yet</option>@foreach(\App\Models\Contact::ROLES as $key => $label)<option value="{{ $key }}" @selected($c->role === $key)>{{ $label }}</option>@endforeach</select></div>
+<div><label for="{{ $k }}pay">Payments</label><select id="{{ $k }}pay" name="payment_order"><option value="">No</option>@foreach([1 => 'Contact 1st', 2 => 'Contact 2nd', 3 => 'Contact 3rd'] as $n => $label)<option value="{{ $n }}" @selected($c->payment_order === $n)>{{ $label }}</option>@endforeach</select></div></div>
+<div class="row" style="margin-top:8px">@empty($same)<div><label for="{{ $k }}ch">Prefers</label><select id="{{ $k }}ch" name="preferred_channel"><option value="">—</option>@foreach(['phone', 'email', 'whatsapp'] as $ch)<option @selected($c->preferred_channel === $ch)>{{ $ch }}</option>@endforeach</select></div>@endempty
+<div><label for="{{ $k }}br">Branch</label><select id="{{ $k }}br" name="client_branch_id"><option value="">All</option>@foreach($client->branches as $b)<option value="{{ $b->id }}" @selected($c->client_branch_id === $b->id)>{{ $b->name }}</option>@endforeach</select></div></div>
+<label class="check" style="margin:8px 0 0"><input type="checkbox" name="gets_small_details" value="1" @checked($c->gets_small_details)> Small details</label>
+<label class="check" style="margin:4px 0 8px"><input type="checkbox" name="marketing_consent" value="1" @checked($c->marketing_consent)> Marketing tips (they agreed)</label>

@@ -1004,6 +1004,32 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+crmcontactscheck|crmcontacts)
+  # Contact roles, payment order and shared people on the client page. Backs up code and database first; goes back by itself if a check fails.
+  C=$H/soft-access-crm; A=$ROOT/crm/contacts; B=$H/backups/crm-contacts-$TS; M=database/migrations/2026_12_30_100000_add_contact_roles.php
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmcontactscheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" app/Models/Contact.php app/Models/Client.php app/Http/Controllers/ClientController.php routes resources/views/clients); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were (new columns stay, unused)"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "CONTACTS=works" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/clients" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
+  echo "CRMCONTACTS=ok"
+  ;;
+
+crmcontactslook|crmcontactsload)
+  # The shops' own phone, email and website, and each person's role, from two private files.
+  C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"
+  "$PHP" "$ROOT/crm/contacts/people-load.php" "$C" "$CTL/crm-clients.json" "$CTL/crm-people.json" "$([ "$ACTION" = crmcontactsload ] && echo apply)"
+  ;;
+
 crmclientsverify)
   # Read-only: the loaded customers against the private file, and their pages as the employee sees them.
   "$PHP" "$ROOT/crm/logins/clients-check.php" "$H/soft-access-crm" "$CTL/crm-clients.json" 21 2>&1 | tail -40
