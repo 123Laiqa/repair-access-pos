@@ -183,7 +183,7 @@ final class RaPriceSearch
     /** Which boxes these prices belong to. A name that could be two things is left out. @return array<string, list<int>> */
     public static function match(int $shop, string $tab, array $items): array
     {
-        $out = []; $models = SiteCopy::models($shop); $all = Repairs::models($shop)->keyBy('id');
+        $out = []; $types = null; $models = SiteCopy::models($shop); $all = Repairs::models($shop)->keyBy('id');
         if ($tab === 'repairs') { $brand = $all->pluck('brand_id', 'id'); $names = []; foreach (RaPricePage::rows($shop, 'repairs', $all->values(), false) as $d => $rows) foreach ($rows[0]['cells'] as $c) $names[$d][] = $c; }
         elseif ($tab !== 'accessories') $grades = self::grades($shop, $tab);
         else $plain = $all->mapWithKeys(fn ($m) => [$m->id => trim(preg_replace('/[^a-z0-9+]+/', ' ', mb_strtolower(Repairs::modelKey($m->brand, $m->model))))])->filter()->all();
@@ -198,9 +198,9 @@ final class RaPriceSearch
                 if (count($hit) === 1) $keys = $hit;
             } elseif ($tab === 'accessories') {
                 if ($sell || preg_match(SiteCopy::REPAIR, $i['name'])) continue;
-                $base = RaAccessorySuggest::base($i['name']); $plug = RaPriceAccessories::plug(null, $i['name']);
+                $types ??= RaAccessoryKinds::on($shop); $base = RaAccessorySuggest::base($i['name'], $types); $plug = RaPriceAccessories::plug(null, $i['name']);
                 foreach (RaPartSellers::fits($i['name'], $plain) as $d) $keys[] = self::lineKey([$base, $d, null]);
-                if (!$keys) { $keys[] = self::lineKey([RaAccessorySuggest::full($i['name']), null, null]); if ($plug !== '') $keys[] = self::lineKey([$base, null, $plug]); }
+                if (!$keys) { $keys[] = self::lineKey([($types ? RaAccessoryTypes::lineOf($i['name']) : null) ?? RaAccessorySuggest::full($i['name'], $types), null, null]); if ($plug !== '') $keys[] = self::lineKey([$base, null, $plug]); }
             } else {
                 if ($sell !== ($tab === 'sell') || preg_match(SiteCopy::REPAIR, $i['name'])) continue;
                 $n = preg_replace(SiteCopy::SELL, ' ', $i['name']); $g = 0; $grade = [];

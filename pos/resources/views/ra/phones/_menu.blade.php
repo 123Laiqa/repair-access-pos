@@ -1,6 +1,6 @@
 {{-- The phone trader menu. It stays open on a computer; the usual menu is one tap below it. --}}
 @php $ptU = auth()->user(); $ptSvg = fn ($d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'.$d.'"/></svg>'; @endphp
-<div class="pt-quick" role="group" aria-label="Quick links">@foreach(\App\Services\Phones\PhoneMenu::QUICK as [$w, $n, $p, $i])@if(Route::has($n)) <a class="nav-link pt-q" href="{{ route($n, $p) }}"><span class="nav-icon">{!! $ptSvg($i) !!}</span> {{ $w }}</a>@endif @endforeach</div>
+<div class="pt-quick" role="group" aria-label="Quick links">@foreach(\App\Services\Phones\PhoneMenu::QUICK as [$w, $n, $p, $i])@if(Route::has($n) && (!($k = \App\Services\Phones\PhoneRules::tick($n)) || \App\Services\Phones\PhoneRules::may(auth()->user(), $k))) <a class="nav-link pt-q" href="{{ route($n, $p) }}"><span class="nav-icon">{!! $ptSvg($i) !!}</span> {{ $w }}</a>@endif @endforeach</div>
 @foreach(\App\Services\Phones\PhoneMenu::groups($ptU) as $g)
 @if(count($g['items']) === 1) <a class="nav-link pt-one {{ $g['items'][0]['on'] ? 'active' : '' }}" href="{{ $g['items'][0]['url'] }}" @if($g['items'][0]['on']) aria-current="page" @endif><span class="nav-icon">{!! $ptSvg($g['icon']) !!}</span> {{ $g['title'] }}</a>
 @else <details class="pt-g" name="pt-menu" @if($g['open']) open @endif><summary><span class="nav-icon">{!! $ptSvg($g['icon']) !!}</span> {{ $g['title'] }}</summary>

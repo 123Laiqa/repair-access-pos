@@ -64,7 +64,7 @@ class RaPhoneOrdersController extends RaPhoneExtrasController
             foreach ($ids as $l => $p) $left[$l] = array_sum(array_map(fn ($i) => (int) ($have[$i] ?? 0), $p));
         }
         $can = !$o || ($o->status === 'open' && !$o->lines->sum('picked'));
-        return view('ra.phones.order', ['o' => $o, 'can' => $can, 'stock' => $left, 'branches' => $branches, 'branch' => $branch, 'people' => DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']),
+        return view('ra.phones.order', ['o' => $o, 'can' => $can, 'stock' => $left, 'branches' => $branches, 'branch' => $branch, 'people' => DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->whereNotIn('id', \App\Services\Phones\Accounts::gone($shop, 'ra_customer_id'))->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']),
             'uses' => DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->whereNotNull('currency')->whereNotNull('ra_customer_id')->pluck('currency', 'ra_customer_id'), 'rates' => Currency::rates($shop), 'taxes' => PhoneSale::taxes($shop, $branch), 'rules' => PhoneRules::shop($shop), 'key' => (string) Str::uuid(),
             'sales' => $o ? DB::table('ra_phone_order_sales')->where('ra_phone_order_id', $id)->orderBy('ra_sale_id')->pluck('ra_sale_id') : collect()]);
     }

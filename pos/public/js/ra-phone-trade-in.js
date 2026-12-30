@@ -31,7 +31,7 @@
     });
     if (!rows.length && !items.length) a.append(el('tr', {}, [el('td', { colSpan: 11, className: 'tiny', textContent: 'Nothing added yet.' })]));
     if (!sell.length) b.append(el('tr', {}, [el('td', { colSpan: 7, className: 'tiny', textContent: 'Nothing added yet.' })]));
-    var net = out - buy; $('b-in').textContent = money(buy); $('b-out').textContent = money(out);
+    buy = Math.max(0, buy - (pence($('t-ls').value) || 0)); var net = out - buy; $('b-in').textContent = money(buy); $('b-out').textContent = money(out);
     $('b-word').firstChild.textContent = net > 0 ? 'They pay you ' : net < 0 ? 'You owe them ' : 'To settle '; $('b-net').textContent = money(Math.abs(net)); how();
   }
   function luhn(s) { var t = 0; if (!/^\d{15}$/.test(s)) return false; for (var i = 0; i < 15; i++) { var d = Number(s[i]) * (i % 2 ? 2 : 1); t += d > 9 ? d - 9 : d; } return t % 10 === 0; }
@@ -64,10 +64,11 @@
   // Selling something back always settles on the sale page, so there is nothing to choose here.
   function how() {
     if (sell.length) $('t-n').value = 'sale'; document.querySelector('[data-then]').hidden = sell.length > 0; var pay = $('t-n').value === 'pay';
-    document.querySelectorAll('[data-pay]').forEach(function (f) { f.hidden = !pay || (f.contains($('t-bk')) && $('t-m').value !== 'bank'); });
+    document.querySelectorAll('[data-pay]').forEach(function (f) { f.hidden = !pay || (f.contains($('t-bk')) && $('t-m').value !== 'bank' && $('t-m').value !== 'split'); });
+    document.querySelectorAll('[data-split]').forEach(function (f) { f.hidden = !pay || $('t-m').value !== 'split'; });
   }
   function who() { var known = /#\d+$/.test($('t-c').value.trim()); document.querySelectorAll('[data-new] input').forEach(function (i) { i.disabled = known; }); }
-  $('n-add').onclick = add; $('t-qb').onclick = find; $('t-buy').onclick = function () { tab(false); }; $('t-sell').onclick = function () { tab(true); }; $('t-n').onchange = $('t-m').onchange = how; $('t-c').oninput = who;
+  $('n-add').onclick = add; $('t-qb').onclick = find; $('t-buy').onclick = function () { tab(false); }; $('t-sell').onclick = function () { tab(true); }; $('t-n').onchange = $('t-m').onchange = how; $('t-c').oninput = who; $('t-ls').oninput = draw;
   form.addEventListener('keydown', function (e) { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault(); if (e.target === $('t-q')) find(); else if (/^n-/.test(e.target.id)) add(); else if (/^i-/.test(e.target.id)) thing(); });
   if (tech) {
     $('n-place').onchange = function () { $('n-techw').hidden = this.value !== 'technician'; }; $('i-add').onclick = thing;

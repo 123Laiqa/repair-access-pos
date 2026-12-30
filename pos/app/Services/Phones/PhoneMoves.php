@@ -13,6 +13,9 @@ final class PhoneMoves
     /** status => name */
     public const PLACES = ['in_stock' => 'Stock', 'qc' => 'QC', 'technician' => 'Technician', 'unprocessed' => 'Unprocessed', 'held' => 'On hold'];
 
+    /** A shop's own place is one of these with its own name: phones there can be sold, or can't. */
+    public const SPOTS = ['in_stock', 'held'];
+
     /** @return list<string> every status that means the shop still has the phone */
     public static function owned(): array
     {
@@ -43,15 +46,18 @@ final class PhoneMoves
     }
 
     /** Puts one locked phone in a place. Returns false when it was already there. */
-    public static function put(object $u, string $to, int $user, ?int $technician = null, ?string $note = null, ?string $who = null): bool
+    public static function put(object $u, string $to, int $user, ?int $technician = null, ?string $note = null, ?string $who = null, ?string $spot = null): bool
     {
         $d = PhoneStock::detail((int) $u->ra_shop_id, (int) $u->id);
-        if ($u->status === $to && ($to !== 'technician' || (int) $d->technician_id === (int) $technician)) return false;
-        if ($u->status === 'in_stock') self::count($u, (int) $u->ra_product_id, -1, $user, 'moved_to_'.$to);
+        $own = property_exists($d, 'spot');
+        $at = $own && in_array($u->status, self::SPOTS, true) ? $d->spot : null;
+        if ($u->status === $to && $at === $spot && ($to !== 'technician' || (int) $d->technician_id === (int) $technician)) return false;
+        if ($u->status === $to); // from one place to another that counts the same
+        elseif ($u->status === 'in_stock') self::count($u, (int) $u->ra_product_id, -1, $user, 'moved_to_'.$to);
         elseif ($to === 'in_stock') self::count($u, (int) $u->ra_product_id, 1, $user, 'moved_to_stock');
         DB::table('ra_serial_units')->where('id', $u->id)->update(['status' => $to, 'updated_at' => now()]);
-        DB::table('ra_unit_details')->where('ra_serial_unit_id', $u->id)->update(['placed_at' => now(), 'technician_id' => $to === 'technician' ? $technician : null, 'hold_note' => $to === 'held' ? $note : null, 'updated_at' => now()]);
-        PhoneTrade::event((int) $u->ra_shop_id, (int) $u->id, $user, 'move', self::name($u->status), self::name($to), implode('. ', array_filter([$who, $note])) ?: null);
+        DB::table('ra_unit_details')->where('ra_serial_unit_id', $u->id)->update(['placed_at' => now(), 'technician_id' => $to === 'technician' ? $technician : null, 'hold_note' => $to === 'held' ? $note : null, 'updated_at' => now()] + ($own ? ['spot' => $spot] : []));
+        PhoneTrade::event((int) $u->ra_shop_id, (int) $u->id, $user, 'move', $at ?? self::name($u->status), $spot ?? self::name($to), implode('. ', array_filter([$who, $note])) ?: null);
         $u->status = $to;
         return true;
     }
@@ -74,6 +80,10 @@ final class PhoneMoves
     public static function move(int $shop, array $branches, int $user, array $serials, array $d): array
     {
         $to = ($d['to'] ?? '') ?: null;
+        $own = $to ? PhoneNames::place($shop, $to) : null;
+        if ($own) $to = $own->sells ? 'in_stock' : 'held';
+        elseif ($to && !isset(self::PLACES[$to])) PhoneTrade::no('Choose a place from the list.', 'to');
+        $spot = $own?->name;
         $grade = PhoneTrade::clean($d['grade'] ?? '', 80); $colour = PhoneTrade::clean($d['colour'] ?? '', 80);
         $pence = $d['pence'] ?? null; $what = PhoneTrade::clean($d['what'] ?? '', 120); $info = PhoneTrade::clean($d['info'] ?? '', 300);
         $note = implode('. ', array_filter([($d['result'] ?? '') ?: null, PhoneTrade::clean($d['note'] ?? '', 250) ?: null])) ?: null;
@@ -81,7 +91,7 @@ final class PhoneMoves
         if ($pence && $what === '') PhoneTrade::no('Say what the cost was for, such as Screen.', 'what');
         $tech = null;
         if ($to === 'technician' && !empty($d['technician_id'])) $tech = DB::table('users')->where('ra_shop_id', $shop)->where('ra_status', 'active')->where('id', $d['technician_id'])->first(['id', 'name']) ?? PhoneTrade::no('Choose someone who works here.', 'technician_id');
-        return DB::transaction(function () use ($shop, $branches, $user, $serials, $to, $grade, $colour, $pence, $what, $info, $note, $tech) {
+        return DB::transaction(function () use ($shop, $branches, $user, $serials, $to, $grade, $colour, $pence, $what, $info, $note, $tech, $spot) {
             $units = PhoneStock::units($shop, $branches, $serials);
             self::free($shop, $to === 'in_stock' && $grade === '' && $colour === '' ? [] : $units);
             $moved = $other = 0; $product = [];
@@ -102,20 +112,22 @@ final class PhoneMoves
                 }
                 if ($pence) { PhoneStock::cost($shop, (int) $u->id, $user, $pence, $what); $did = true; }
                 if ($info !== '') { PhoneStock::set($shop, (int) $u->id, $user, 'info', $info); $did = true; }
-                if ($to && self::put($u, $to, $user, $tech ? (int) $tech->id : null, $note, $tech ? 'With '.$tech->name : null)) $moved++;
+                if ($to && self::put($u, $to, $user, $tech ? (int) $tech->id : null, $note, $tech ? 'With '.$tech->name : null, $spot)) $moved++;
                 elseif ($did) $other++;
             }
-            PhoneTrade::audit($shop, $user, 'phones.moved', ['phones' => $units->count(), 'to' => $to, 'moved' => $moved, 'grade' => $grade ?: null, 'colour' => $colour ?: null, 'cost_pence' => $pence]);
+            PhoneTrade::audit($shop, $user, 'phones.moved', ['phones' => $units->count(), 'to' => $spot ?? $to, 'moved' => $moved, 'grade' => $grade ?: null, 'colour' => $colour ?: null, 'cost_pence' => $pence]);
             return [$moved, $other];
         }, 3);
     }
 
     public static function log(int $shop, array $branches, array $d)
     {
+        $to = (string) ($d['to'] ?? '');
+        $name = self::PLACES[$to] ?? PhoneNames::place($shop, $to)?->name;
         return DB::table('ra_unit_events as e')->join('ra_serial_units as u', 'u.id', '=', 'e.ra_serial_unit_id')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('users as w', 'w.id', '=', 'e.user_id')
             ->where('e.ra_shop_id', $shop)->where('e.kind', 'move')->whereIn('u.ra_branch_id', $branches)
             ->when($d['from'] ?? null, fn ($q, $v) => $q->where('e.created_at', '>=', self::day($v)))->when($d['until'] ?? null, fn ($q, $v) => $q->where('e.created_at', '<', self::day($v, 1)))
-            ->when(($d['to'] ?? '') !== '' && isset(self::PLACES[$d['to']]), fn ($q) => $q->where('e.now', self::PLACES[$d['to']]))
+            ->when($name, fn ($q) => $q->where('e.now', $name))
             ->when(PhoneTrade::clean($d['q'] ?? '', 80), fn ($q, $v) => $q->where(fn ($x) => $x->where('u.serial', 'like', "%$v%")->orWhere('p.name', 'like', "%$v%")->orWhere('e.note', 'like', "%$v%")->orWhere('w.name', 'like', "%$v%")));
     }
 

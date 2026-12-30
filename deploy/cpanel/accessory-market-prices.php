@@ -1,6 +1,6 @@
 <?php
 // Loads the approved accessory market prices as suggestions for the Accessories tab. Never touches a shop's own prices, drafts or website.
-// Usage: php accessory-market-prices.php /path/to/app prices.csv preview|apply|undo
+// Usage: php accessory-market-prices.php /path/to/app prices.csv preview|apply|undo|count   (count is for a test copy of the database)
 // The list stays on the server. Website names and links in it are never saved in the POS and never printed. Undo puts the newest copy back.
 require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
@@ -98,6 +98,10 @@ if ($apply) {
 }
 DB::beginTransaction();
 DB::table(T)->delete(); foreach (array_chunk(array_values($put), 300) as $some) DB::table(T)->insert($some);
+if ($mode === 'count') {
+    require __DIR__.'/accessory-types-count.php';
+    DB::rollBack(); exit($own() === $before ? "COUNT, nothing changed. ACCESSORYCOUNT=ok\n" : "STOPPED: something of a shop's own changed.\n");
+}
 // What each shop's page now offers, asked with the page's own lookup. $shape keeps the line's keys so a hit can be traced to the list.
 $seen = $with = []; $cats = 0; $find = [];
 foreach (Find::catalogue() as $c) if ($c['goes'] === 'any') $find['f|'.$c['k']] = Suggest::line('any', $c['n']);

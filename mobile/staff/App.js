@@ -44,11 +44,12 @@ function Brand() {
   );
 }
 
-// ---- sign in: password, then the authenticator code -------------------------------------
+// ---- sign in: password, then the authenticator code (or, for an admin without one, a skip) -------------------------------------
 function SignIn({ server, onDone }) {
   const [step, setStep] = useState('password');
   const [f, setF] = useState({ server: server || '', email: '', password: '', code: '' });
   const [challenge, setChallenge] = useState(null); const [recovery, setRecovery] = useState(false); // its letters need the full keyboard
+  const [skips, setSkips] = useState(0); // how many the server says are left, on the web and here together
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const [other, setOther] = useState(!server || server !== api.defaultServer);
   const set = k => v => setF(s => ({ ...s, [k]: v }));
@@ -60,15 +61,32 @@ function SignIn({ server, onDone }) {
         const r = await api.login(f.email.trim(), f.password, Device.deviceName || Device.modelName || 'Phone');
         setChallenge(r.challenge_token); setStep('code');
       } else {
-        await api.verify(challenge, f.code.trim());
+        await (step === 'skip' ? api.skipSetup(challenge) : api.verify(challenge, f.code.trim()));
         onDone(await api.context());
       }
     } catch (e) {
-      if (e.body && e.body.error === 'mfa_setup_required') setErr('Set up two-step sign-in on the POS website first (Account › Two-step sign-in), then sign in here.');
+      const b = e.body || {};
+      if (b.error === 'mfa_setup_required' && b.skip_token) { setChallenge(b.skip_token); setSkips(b.skips_left); setStep('skip'); }
+      else if (b.error === 'mfa_setup_required') { setStep('password'); setErr((b.skips_left === 0 ? 'You have used all three skips. ' : '') + 'Set up two-step sign-in on the POS website first (Account › Two-step sign-in), then sign in here.'); }
+      else if (step === 'skip' && e.status === 401) { setErr('That sign-in timed out. Enter your password again.'); setStep('password'); }
       else if (step === 'code' && e.status === 410) { setErr('That sign-in timed out. Enter your password again.'); setStep('password'); }
       else setErr(e.message);
     } finally { setBusy(false); }
   };
+  if (step === 'skip') return (
+    <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 40 }}>
+      <Brand />
+      <View style={card}>
+        <Eyebrow>Two-step sign-in</Eyebrow>
+        <H1>Set up your authenticator</H1>
+        <Muted style={{ marginBottom: 12 }}>Set it up on the POS website (Account › Set up two-step sign-in), then sign in here.</Muted>
+        <Muted style={{ marginBottom: 16 }}>{'You can skip this for now. You have ' + skips + (skips === 1 ? ' skip' : ' skips') + ' left, on the website and in this app together. ' + (skips === 1 ? 'Next time you sign in you will need to set it up.' : 'After that you will need to set it up to sign in.')}</Muted>
+        <Notice text={err} />
+        <Button title="Skip for now" onPress={go} busy={busy} />
+        <Button title="Back" kind="light" style={{ marginTop: 10 }} onPress={() => { setStep('password'); setErr(null); }} />
+      </View>
+    </ScrollView>
+  );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 40 }} keyboardShouldPersistTaps="handled">
