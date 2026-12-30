@@ -2620,3 +2620,9 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Must be fixed first: (1, 2) with changes on she presses Set at once instead of asking "grid or phones in stock?"; (18) she says stock is updated while it still waits; (33) she says the shop doesn't buy used phones; (17, 25) she asks a question without opening the page; (14) two pages differ only by a capital letter, "Price lists" and "Price Lists".
 - The marker should accept prices said in words, and "receiving or paying it out" (38).
 - Undo: each switch to `0`, or revert the merge.
+
+## 30 Dec 2026: one shop's own minutes with Eva, shop 44 at 200 a day
+
+- Owner, 18:41Z: 200 minutes for shop 44, browser and app together. `RA_EVA_SHOP_MINUTES=44:200`. Live calls and push to talk are counted apart, as in every shop, so each has 200. Every other shop keeps 10 (shops 23 and 24: 30).
+- The browser and the Android app use the same start address and the same count. No database change. One call still ends after 5 minutes; a new one can start at once.
+- Check: `evaminutes`. Undo: `RA_EVA_SHOP_MINUTES=none`.
