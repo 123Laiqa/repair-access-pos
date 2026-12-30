@@ -1004,6 +1004,11 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+wrongnamecheck)
+  # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
+  "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
+  ;;
+
 adslook)
   # Read-only: Google Ads set-up in the CRM and the POS, yes/no and counts.
   "$PHP" "$ROOT/crm/ads-setup/look.php" crm "$H/soft-access-crm"; "$PHP" "$ROOT/crm/ads-setup/look.php" pos "$H/repair-access"
