@@ -6,7 +6,7 @@ The shop's mode comes from the server, and each staff account belongs to one sho
 **Internal pilot only.** There is no store listing and no public submission. Push notifications and offline cash sales are built but stay off until their server switches are turned on.
 
 ## Screens
-- **Sign in:** POS address, email and password, then the authenticator code. Two-step sign-in is required for every role on the phone; staff without it are told to set it up on the web first.
+- **Sign in:** POS address, email and password, then the authenticator code. Two-step sign-in is required for every role on the phone; staff without it are told to set it up on the web first. While `RA_MFA_SKIPS_ENABLED` is on, a shop owner or manager may skip that at three sign-ins, counted with the web; the screen says how many are left.
 - **Branch:** only branches the person is assigned to.
 - **Home:** today's figures for the branch. Money is shown only to owners and managers, and stays hidden until tapped.
 - **Repairs:** search and filter at the branch. Technicians see only jobs assigned to them.
