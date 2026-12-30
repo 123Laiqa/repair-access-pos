@@ -84,6 +84,8 @@ const CARDS = {
   },
   filled: d => el('div.rc-acts', [...d.links.map(([t, u]) => link('rc-soft', t, u)), d.receipt ? down('Stock receipt', d.receipt) : null]),
   one_template: d => slip('eva', [el('div.rc-get', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', 'Upload template'), el('small', 'One Excel file for everything')])]), el('p.rc-tiny', d.tabs.join(', ') + '. Fill in only the tabs you need.')], 'Fill it in', 'Then add it here and I will check it.', [link('rc-main', 'Download template', d.url, {download: ''})]),
+  plans: d => el('div.rc-card.rc-plans', [...d.plans.map(p => el('div.rc-plan', [el('span', [el('b', p.name), el('small', p.price)]), p.due ? link('rc-soft', 'See how to pay', p.due)
+    : el('form', [['_token', B.csrf], ['kind', 'plan'], ['item', p.id], ['token', crypto.randomUUID ? crypto.randomUUID() : '']].filter(x => x[1]).map(([name, value]) => el('input', null, {type: 'hidden', name, value})).concat(el('button.rc-main', 'Choose', {type: 'submit', ariaLabel: 'Choose ' + p.name})), {method: 'post', action: d.pay})])), link('rc-link', 'See what is in each plan ›', d.more)]),
   branch: d => el('div.rc-acts', d.branches.map(b => el('button.rc-soft', b.name, {onclick() { if (!resend || resend.name !== d.name) return fail('Add the file again, then choose the branch.'); send('Load it into ' + b.name, resend, b.id); }}))),
   pages(d) {
     const q = el('input', null, {type: 'search', placeholder: 'Find any page'}), out = el('div'); q.setAttribute('aria-label', 'Find any page'); let every = null;
@@ -201,9 +203,10 @@ function web(list) {
   nav.replaceChildren(...list.map(c => el('button', [el('time', c.at ? day(c.at) : ''), el('span', c.title), c.eva || c.new ? el('i', c.eva ? 'Eva' : 'New') : null], {onclick() { beside(c.url); }})));
 }
 /* The limited trial: what is left today, when it ends, and the way to upgrade. */
+let offer = null;
 function trial(t) {
-  const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
-  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
+  offer = t && t.offer; const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
+  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' + (offer ? ' Pick a plan to carry on.' : '') : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
 }
 trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
@@ -299,6 +302,8 @@ function size() { box.style.height = 'auto'; box.style.height = Math.min(160, bo
 /* ---- Voice ---- */
 const callBtn = $('.rc-call'), mic = $('.rc-mic'), bar = $('.rc-bar'), mins = s => Math.floor(s / 60), clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const used = k => (k === 'ptt' ? 'Your push to talk minutes are used up. They come back ' : 'Your call minutes are used up. They come back ') + left[k].back + '. You can still type.';
+// The trial's minutes with Eva are used up: the owner is shown the plans, anyone else is told.
+function usedUp(k) { if (!offer || left[k].back !== 'when you upgrade') return fail(used(k)); fail(''); here([el('p', 'Your trial minutes with Eva are used up. Pick a plan and pay by bank transfer. It starts once we have your payment.'), CARDS.plans(offer)]); }
 function buttons() {
   callBtn.hidden = !left.live.on; mic.hidden = !left.ptt.on; used_();
   $('.rc-mins').textContent = left.live.seconds < 20 ? 'used up' : mins(left.live.seconds) + ' min left'; callBtn.classList.toggle('gone', left.live.seconds < 20); mic.classList.toggle('gone', left.ptt.seconds < 20);
@@ -389,12 +394,12 @@ const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null; rest();
-    fail(kind === 'used' ? used(mode) : kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
+    if (kind === 'used') usedUp(mode); else fail(kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
     api('/state').then(j => { left = j.left; use = j.use; buttons(); trial(j.trial); }).catch(() => {});
   },
 }});
 function talk(mode) {
-  fail(''); from = left[mode].seconds; if (from < 20) return fail(used(mode)), false;
+  fail(''); from = left[mode].seconds; if (from < 20) return usedUp(mode), false;
   root.classList.add(mode === 'ptt' ? 'rc-onptt' : 'rc-oncall'); $('.rc-time').textContent = '0:00'; $('.rc-left').textContent = mins(from) + ' min left'; $('.rc-mute').setAttribute('aria-pressed', 'false'); return true;
 }
 if (eva) {
@@ -411,7 +416,7 @@ if (eva) {
 $('.rc-figs').append(...B.figures.map(f => link('rc-fig', [el('small', innerWidth < 500 ? f.label.replace('Ready to', 'To') : f.label), el('b', f.value)], f.url))); $('.rc-figs').hidden = !B.figures.length;
 $('.rc-starts').append(...B.starters.map(([t, i, url]) => { const in_ = [el('i', [icon(i)]), el('span', t)]; return url ? link('rc-start', in_, url) : el('button.rc-start', in_, {onclick() { if (t !== 'Make a banner') return send(t); box.value = 'Make a banner. '; size(); box.focus(); box.setSelectionRange(99, 99); }}); }));
 $('.rc-report').onclick = e => { box.value = e.currentTarget.dataset.start + ' '; size(); box.focus(); box.setSelectionRange(box.value.length, box.value.length); };
-$('form').onsubmit = e => { e.preventDefault(); send(box.value, pick); };
+$('.rc-keys form').onsubmit = e => { e.preventDefault(); send(box.value, pick); };
 box.addEventListener('input', size); box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(box.value, pick); } });
 $('.rc-add').onclick = () => fileIn.click(); fileIn.onchange = () => fileIn.files[0] && attach(fileIn.files[0]);
 root.addEventListener('dragover', e => e.preventDefault()); root.addEventListener('drop', e => { e.preventDefault(); e.dataTransfer.files[0] && attach(e.dataTransfer.files[0]); });
