@@ -101,6 +101,7 @@ final class StorefrontCatalogue {
         ->whereNotIn('id',DB::table('ra_counter_repair_junk')->where('ra_shop_id',$shop)->select('repair_service_id'))
         ->orderBy('repair_name')->orderBy('id')->get(array_merge(['id','device_id','device_brand','device_model','repair_name','price_pence'], self::askQuoteOn() ? ['ask_quote'] : []));
     $bookingOffers=DB::table('ra_repair_booking_offers')->where('ra_shop_id',$shop)->get()->keyBy('device_id');
+    $offerPrices=RepairBookingOffers::websitePrices((int)$shop);
     $legacyMap=[];
     if ($services->contains(fn($row)=>$row->device_id===null)) {
         foreach(DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->get(['id','brand','model']) as $device) {
@@ -136,7 +137,7 @@ final class StorefrontCatalogue {
             $quotes[$row->repair_name] = (object)$prices;
         }
         if (!$servicesForModel && !$askQuote) continue;
-        $item = ['id'=>'repair-'.$m->id,'channel'=>'repair','repairOffers'=>array_values(RepairBookingOffers::forRow($bookingOffers->get($m->id))),'name'=>$m->model,'cat'=>$m->category,'brand'=>$m->brand,
+        $item = ['id'=>'repair-'.$m->id,'channel'=>'repair']+RepairBookingOffers::forWebsite($bookingOffers->get($m->id),$offerPrices,$m->category,$m->model)+['name'=>$m->model,'cat'=>$m->category,'brand'=>$m->brand,
             'services'=>$servicesForModel,'branchRepairPrices'=>(object)$quotes];
         if ($askQuote) $item['askQuote'] = $askQuote;
         $items[] = $item;
