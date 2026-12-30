@@ -18,13 +18,14 @@ final class RaCollectionWindows
     public static function settingsEnabled(int $shop): bool
     {
         return (bool)config('ra_postcode.collection_windows_enabled')
-            && in_array($shop, RaCollectionRollout::pairs(), true)
+            && (in_array($shop, RaCollectionRollout::pairs(), true)
+                || in_array($shop,array_column(RaQuickModels::targets((string)config('ra_quick_models.targets','')),0),true))
             && Schema::hasColumn('ra_shops','collection_windows');
     }
     public static function enabled(int $shop): bool
     {
         if (!config('ra_postcode.collection_windows_enabled')
-            || !RaCollectionOnlinePay::required($shop) || !RaLocalPostcodeLookup::enabledFor($shop)) return false;
+            || !(RaCollectionOnlinePay::required($shop) || RaQuickModels::eligible($shop)) || !RaLocalPostcodeLookup::enabledFor($shop)) return false;
         abort_unless(Schema::hasColumn('ra_shops','collection_windows'),503,'Collection time settings are unavailable.');
         return true;
     }

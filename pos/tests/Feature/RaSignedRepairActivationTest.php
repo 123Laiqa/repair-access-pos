@@ -1,0 +1,154 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\RaBranch;
+use App\Models\RaShop;
+use App\Services\RaCollectionWindows;
+use App\Services\RaLocalPostcodeLookup;
+use App\Services\RaQuickModels;
+use App\Services\RaServiceQuote;
+use App\Support\RaFrontendSites;
+use App\Support\StorefrontTenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+final class RaSignedRepairActivationTest extends TestCase
+{
+    use RefreshDatabase;
+    private const SECRET='synthetic-only-repair-activation';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Mail::fake();
+        Http::preventStrayRequests();
+        Http::fake(['https://lookup.xyzmart.shop/*'=>function ($r) {
+            parse_str(parse_url($r->url(),PHP_URL_QUERY)??'',$q);
+            $pc=RaLocalPostcodeLookup::format($q['postcode']??'');
+            $unknown=$pc==='BT99 9ZZ';
+            return Http::response(['status'=>$unknown?'no_matches':'ok','source'=>'local_index','postcode'=>$pc,
+                'postcode_location'=>$unknown?null:['latitude'=>$pc==='M1 1AE'?53.483487:53.789,'longitude'=>-2.24,'source'=>'ONSPD_NOV_2026_GB','approximate'=>true],
+                'postcode_unverified'=>$unknown,'manual_entry'=>true,'addresses'=>$unknown?[]:[['line1'=>'Fixture Building','town'=>'Sampleton','postcode'=>$pc]]],200);
+        }]);
+        $seen=[];
+        foreach(RaQuickModels::VERIFIED as $host=>[$shop,$branch]) {
+            if(!isset($seen[$shop])) {
+                RaShop::query()->forceCreate(['id'=>$shop,'name'=>'Fixture '.$shop,'slug'=>'fixture-'.$shop,'contact_email'=>'shop-'.$shop.'@example.test','status'=>'approved']);
+                RaBranch::query()->forceCreate(['id'=>$branch,'ra_shop_id'=>$shop,'name'=>'Main','is_active'=>true,'latitude'=>53.789,'longitude'=>-2.24]);
+                $seen[$shop]=true;
+            }
+            foreach([$host,substr($host,8)] as $name) DB::table('ra_frontend_sites')->insert(['host'=>$name,'slug'=>str_replace('.','-',$name),'ra_shop_id'=>$shop,
+                'default_branch_id'=>in_array($host,['testweb.ifixrepairs.co.uk','testweb.5gconnect.co.uk'],true)?null:$branch,
+                'secret'=>Crypt::encryptString(self::SECRET),'status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        }
+        config(['ra_website_home.repair_modes_enabled'=>true,'ra_quick_models.phonelabs'=>false,
+            'ra_quick_models.targets'=>implode(',',array_map(fn($h,$v)=>$h.'='.implode(':',$v),array_keys(RaQuickModels::VERIFIED),RaQuickModels::VERIFIED)),
+            'ra_postcode.local_enabled'=>true,'ra_postcode.local_shops'=>RaLocalPostcodeLookup::TESTWEB_BATCH,
+            'ra_postcode.collection_windows_enabled'=>true,'ra_postcode.collection_payment_enabled'=>false,
+            'ra_postcode.collection_rollout_pairs'=>'','ra_postcode.collection_payment_shop'=>0,'ra_postcode.collection_payment_host'=>'',
+            'ra_postcode.dataset_epoch'=>'fixture-activation']);
+        RaFrontendSites::forgetInstalled();
+    }
+
+    protected function tearDown():void { StorefrontTenant::reset();parent::tearDown(); }
+
+    private function signed(string $host,string $uri,array $body=[]): \Illuminate\Testing\TestResponse
+    {
+        StorefrontTenant::reset(); $this->flushHeaders();
+        $ts=(string)time();$method=$body?'POST':'GET';
+        $sig=hash_hmac('sha256',RaFrontendSites::signatureBase($ts,$host,$method,$uri,'203.0.113.9'),self::SECRET);
+        $this->withHeaders(['X-RA-Site'=>$host,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$sig,'X-RA-Client-IP'=>'203.0.113.9','Origin'=>'https://'.$host]);
+        $url='https://pos-origin.phonelabsburnley.co.uk'.$uri;
+        return $body?$this->postJson($url,$body):$this->get($url);
+    }
+
+    private function saveModes(int $shop, array $on,array $free=[]):void
+    {
+        $m=[];foreach($on as $k) $m[$k]=['enabled'=>true,'charge_enabled'=>!in_array($k,$free,true)];
+        app(RaServiceQuote::class)->saveMethods($shop,['repair'=>$m]);
+    }
+
+    public function test_every_verified_preview_reads_switches_and_only_real_fees():void
+    {
+        $path='/shop-catalogue.php';$prefix='shop.websiteFulfilment.repair.';
+        $service=app(RaServiceQuote::class);
+        foreach(RaQuickModels::VERIFIED as $host=>[$shop,$branch]) {
+            $this->saveModes($shop,[]);
+            $r=$this->signed($host,$path)->assertOk();
+            foreach(['store','postal','collectReturn','atHome'] as $key) $r->assertJsonPath($prefix.$key.'.enabled',false);
+            $this->saveModes($shop,['in_store','postal','collection','on_site']);
+            // All remote charges and coverage are missing at first.
+            DB::table('ra_service_charges')->where('ra_shop_id',$shop)->delete();
+            DB::table('ra_distance_bands')->where('ra_shop_id',$shop)->delete();
+            $r=$this->signed($host,$path)->assertOk()->assertJsonPath($prefix.'store.enabled',true);
+            foreach(['postal','collectReturn','atHome'] as $key) $r->assertJsonPath($prefix.$key.'.enabled',false)->assertJsonStructure(['shop'=>['websiteFulfilment'=>['repair'=>[$key=>['unavailableReason']]]]]);
+            $service->saveCharges($shop,['postal_repair'=>['price'=>'10.00','active'=>true]]);
+            $service->saveBands($shop,'collect_my_device',[['min'=>0,'max'=>3,'price'=>'0'],['min'=>3,'max'=>7,'price'=>'15']]);
+            $service->saveBands($shop,'fix_at_my_address',[['min'=>0,'max'=>2,'price'=>'12.50']]);
+            $this->signed($host,$path)->assertOk()->assertJsonPath($prefix.'postal.enabled',true)
+                ->assertJsonPath($prefix.'postal.standard.feePence',1000)->assertJsonPath($prefix.'collectReturn.enabled',true)
+                ->assertJsonPath($prefix.'collectReturn.feeVaries',true)->assertJsonPath($prefix.'collectReturn.paymentRequired',true)
+                ->assertJsonPath($prefix.'collectReturn.onlinePaymentAvailable',false)->assertJsonPath($prefix.'atHome.enabled',true);
+            $this->signed($host,'/')->assertOk()->assertSee('function raCollectionPopup()',false)
+                ->assertSee('function repairUnavailableNotice()',false);
+            $this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'home','address'=>['postcode'=>'BB11 1AA','town'=>'Fake']])
+                ->assertOk()->assertJsonPath('feePence',1250);
+            $this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>'BB11 1AA','town'=>'Fake']])
+                ->assertOk()->assertJsonPath('feePence',0);
+            $r=$this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>'M1 1AE','town'=>'Fake']]);
+            $r->assertJsonPath('available',false);
+            $this->signed($host,'/shop-postcode.php?postcode=BB11%201AA')->assertOk()->assertJsonPath('data.addresses.0.line1','Fixture Building');
+            $this->signed(substr($host,8),'/')->assertOk()->assertDontSee('function raCollectionPopup()',false);
+            $this->assertTrue(RaCollectionWindows::settingsEnabled($shop));
+        }
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
+        $this->assertSame(0,DB::table('ra_public_repair_requests')->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_free_is_explicit_and_service_switch_off_rejects_read_only_quote():void
+    {
+        $h='testweb.houseofrepairs.uk';$s=44;
+        $this->saveModes($s,['postal','collection','on_site'],['postal','collection','on_site']);
+        $r=$this->signed($h,'/shop-catalogue.php')->assertOk();
+        $p='shop.websiteFulfilment.repair.';
+        $r->assertJsonPath($p.'store.enabled',false)->assertJsonPath($p.'postal.enabled',true)->assertJsonPath($p.'postal.standard.feePence',0)
+            ->assertJsonPath($p.'collectReturn.enabled',false)->assertJsonPath($p.'atHome.enabled',false);
+        $this->saveModes($s,['in_store']);
+        $this->signed($h,'/shop-request.php',['action'=>'repair_quote','method'=>'postal','address'=>['postcode'=>'BB11 1AA']])->assertStatus(422);
+        $this->signed($h,'/shop-catalogue.php')->assertOk()->assertJsonPath($p.'store.enabled',true)->assertJsonPath($p.'postal.enabled',false);
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
+        Mail::assertNothingSent();
+    }
+    public function test_postal_and_home_listed_canonical_buildings_are_verified_before_total_and_forgery_rolls_back(): void
+    {
+        $shop=44;$host='testweb.houseofrepairs.uk';$now=['created_at'=>now(),'updated_at'=>now()];
+        $type=DB::table('ra_device_types')->insertGetId(['ra_shop_id'=>$shop,'name'=>'Phones']+$now);
+        $brand=DB::table('ra_device_brands')->insertGetId(['ra_shop_id'=>$shop,'device_type_id'=>$type,'name'=>'Sample']+$now);
+        $device=DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id'=>$shop,'device_type_id'=>$type,'device_brand_id'=>$brand,'brand'=>'Sample','model'=>'Sample Phone','active'=>1]+$now);
+        DB::table('ra_repair_services')->insert(['ra_shop_id'=>$shop,'device_brand'=>'Sample','device_model'=>'Sample Phone','repair_name'=>'Screen','model_key'=>'sample-phone','repair_key'=>'screen','price_pence'=>8000,'is_active'=>1,'publish_website'=>true,'device_id'=>$device]+$now);
+        $this->saveModes($shop,['postal','on_site']);
+        $service=app(RaServiceQuote::class);
+        $service->saveCharges($shop,['postal_repair'=>['price'=>'10.00','active'=>true]]);
+        $service->saveBands($shop,'fix_at_my_address',[['min'=>0,'max'=>2,'price'=>'12.50']]);
+        foreach(['postal'=>'postal','home'=>'at_home'] as $method=>$mode){
+            $body=['key'=>(string)\Illuminate\Support\Str::uuid(),'type'=>'repair','method'=>$method,
+                'model'=>'repair-'.$device,'service'=>'Screen','name'=>'Fixture Customer','email'=>'fixture@example.test','phone'=>'07700900012',
+                'terms'=>true,'total'=>1,'fulfilment'=>['mode'=>$mode]+($method==='postal'?['serviceKey'=>'standard']:[]),
+                'address'=>['listed'=>true,'house'=>'','street'=>'Fixture Building','town'=>'Sampleton','postcode'=>'BB11 1AA']];
+            $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error',
+                'The charge for this repair option at your address is £'.($method==='postal'?'10.00':'12.50').'. Please review the total and confirm again.');
+            $body['address']['street']='Forged Building';
+            $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error','Choose a listed repair address again, or enter your address manually.');
+            $this->signed('houseofrepairs.uk','/shop-request.php',$body)->assertStatus(422);
+        }
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
+        $this->assertSame(0,DB::table('ra_public_repair_requests')->count());
+        Mail::assertNothingSent();
+    }
+}

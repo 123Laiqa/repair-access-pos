@@ -344,7 +344,9 @@ class RaServiceQuote
         if ($cfg->charge_enabled && $named) $parts[] = ['type' => 'named_charge', 'key' => $key, 'label' => $named['label'], 'price_pence' => $named['price_pence'], 'source' => $named['source']];
 
         $type = self::bookingType($method);
+        $signedRepair = $workflow === 'repair' && RaQuickModels::eligible($shopId);
         $strictLocal = $workflow === 'repair' && RaLocalPostcodeLookup::enabledFor($shopId);
+        if ($signedRepair && $type && !$strictLocal) return $no('Please contact the shop to confirm coverage and the service fee.');
         $distance = null;
         if ($type) {
             $postcode = isset($ctx['postcode']) && $ctx['postcode'] !== '' ? RaPostcode::format($ctx['postcode']) : null;
@@ -414,7 +416,7 @@ class RaServiceQuote
             $parts[] = ['type' => 'postal_return', 'key' => 'postal_return', 'label' => $ret['label'], 'source' => $ret['source'],
                 'payer' => $returnPayer, 'price_pence' => $returnPayer === 'customer' ? $ret['price_pence'] : 0, 'list_price_pence' => $ret['price_pence']];
         }
-        if ($strictLocal && in_array($method, ['postal', 'collection', 'on_site'], true) && $cfg->charge_enabled && !$parts) {
+        if (($signedRepair || $strictLocal) && in_array($method, ['postal', 'collection', 'on_site'], true) && $cfg->charge_enabled && !$parts) {
             return $no('Please contact the shop to confirm the service fee.');
         }
         $fee = array_sum(array_column($parts, 'price_pence'));

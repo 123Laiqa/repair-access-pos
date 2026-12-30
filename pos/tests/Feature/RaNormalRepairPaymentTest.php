@@ -174,7 +174,7 @@ class RaNormalRepairPaymentTest extends TestCase
         $shop=$this->shops['pilot'][0];
         config(['ra_quick_models.phonelabs'=>true,'ra_postcode.repair_website_payment_enabled'=>false,
             'ra_website_home.repair_online_payment'=>false]);
-        RaBranch::query()->forceCreate(['id'=>4,'ra_shop_id'=>$shop,'name'=>'Pilot branch','is_active'=>true]);
+        RaBranch::query()->forceCreate(['id'=>4,'ra_shop_id'=>$shop,'name'=>'Pilot branch','is_active'=>true,'latitude'=>53.7891,'longitude'=>-2.24332]);
         DB::table('ra_frontend_sites')->where('host',self::HOST)->update(['default_branch_id'=>4]);
         $this->assertFalse(app(\App\Services\RaWebsiteHome::class)->publicPayments($shop)['repair']['klarna']['enabled']);
         $footer=function () {
