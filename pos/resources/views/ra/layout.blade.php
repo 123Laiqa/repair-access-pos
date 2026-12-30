@@ -194,7 +194,7 @@
                 <div class="ra-lookup-area" id="ra-lookup-area">
                     <form class="ra-lookup-form" id="ra-lookup-form" role="search" action="{{ route('ra.lookup') }}">
                         <label class="sr-only" for="ra-lookup-q">Search IMEI, SKU or product</label>
-                        <input id="ra-lookup-q" name="q" type="search" placeholder="Search IMEI, SKU or product" autocomplete="off" enterkeyhint="search" maxlength="120" required>
+                        <input id="ra-lookup-q" name="q" type="search" placeholder="{{ \App\Services\Phones\OldWords::for(auth()->user()) ? 'Enter IMEI or barcode...' : 'Search IMEI, SKU or product' }}" autocomplete="off" enterkeyhint="search" maxlength="120" required>
                         <button type="submit">Search</button>
                     </form>
                     <section class="ra-lookup-results" id="ra-lookup-results" aria-labelledby="ra-lookup-title" hidden>

@@ -86,6 +86,7 @@ class RaPhoneMatchTest extends TestCase
             ->assertSeeInOrder(['IMEI Items', 'Manage', 'Manufacturers', 'Item Models', 'Item Gradings', 'Purchases', 'Purchase Order', 'Reorder', 'Parcel', 'Add New Parcel', 'Existing', 'View Inprocess', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns'], false)
             ->assertSeeInOrder(['Create Bulk Sale', 'View Sales', 'Sale Orders', 'Create', 'View Unprocessed', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns', 'Trade-ins', 'Create Trade-in', 'View Trade-ins', 'More', 'Draft sales'], false)
             ->assertSeeInOrder(['Shop Repairs', 'New Shop Repair', 'Items View', 'View Repairs Pending', 'All Shop Repairs', 'Customer View', 'Reports', 'Handover Report', 'Repairs by Client', 'Scan', 'Scan to Hand Over', 'Item Movement', 'REPAIRS', 'Repair Summary', 'MOVEMENT', 'Move Items / Extra Cost &amp; Info', 'Item Move Logs', 'Movement Summary Table', 'Users', 'View Activity', 'View Whatsapp Activity'], false)
+            ->assertSee('placeholder="Enter IMEI or barcode..."', false) // the search box in the top bar
             ->assertDontSee('Prices and costs')->assertDontSee('Move phones')->assertDontSee('Ask, help and settings');
         // No page of ours left the menu: every link the usual phone menu has is still there.
         config(['ra_phone_layout.match' => '0']);
@@ -97,7 +98,7 @@ class RaPhoneMatchTest extends TestCase
         $this->get('/pos/phones')->assertSee(route('ra.phones.names', ['of' => 'place']), false);
 
         // The other trader, and a manager of the matched shop: one keeps our words, the other gets the old ones.
-        $this->actingAs($this->other)->get('/pos/phones')->assertOk()->assertSee('Prices and costs')->assertDontSee('Rate &amp; Costs', false);
+        $this->actingAs($this->other)->get('/pos/phones')->assertOk()->assertSee('Prices and costs')->assertDontSee('Rate &amp; Costs', false)->assertSee('placeholder="Search IMEI, SKU or product"', false);
         $this->actingAs($this->manager)->get('/pos/phones')->assertOk()->assertSee('Rate &amp; Costs', false)->assertDontSee('Create JV')->assertDontSee('Trial Balance'); // owner only, as before
         $this->assertTrue(OldWords::for($this->manager));
         $this->assertFalse(OldWords::for($this->other));
