@@ -74,7 +74,8 @@ class StorefrontInboxController extends Controller
         )->unique();
         $serialized=DB::table('ra_products')->where('ra_shop_id',$request->user()->ra_shop_id)
             ->whereIn('id',$ids)->where('serialized',true)->pluck('id')->flip();
-        return view('ra.storefront-inbox',compact('rows','serialized','alertsReady','onlyUnread','unreadIds'));
+        $samples=$onlyUnread ? collect() : \App\Services\RaTestSamples::forStaff($request->user());
+        return view('ra.storefront-inbox',compact('samples','rows','serialized','alertsReady','onlyUnread','unreadIds'));
     }
     public function update(Request $request,int $id) {
         $action=$request->validate(['decision'=>['required',Rule::in(['cancelled','at_counter','retry_email','complete_collection','confirm_inspection','settle_exchange','verify_exchange'])]])['decision'];

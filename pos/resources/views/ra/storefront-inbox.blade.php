@@ -13,6 +13,19 @@
 <p><a class="btn light" href="{{ route('ra.storefront.inbox', $onlyUnread ? [] : ['unread'=>1]) }}">{{ $onlyUnread ? 'Show all website requests' : 'Show my unread orders' }}</a></p>
 @endif
 @if(session('status'))<div class="notice">{{ session('status') }}</div>@endif
+@if($samples->isNotEmpty())
+<div class="card"><h2>Test orders</h2><p class="sub">Orders for samples on your test website. They are not real: no stock was moved and there is no payment to take. They delete themselves after {{ config('ra_test_samples.keep_days') }} days.</p>
+<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Request</th><th>Status</th></tr></thead><tbody>
+@foreach($samples as $s)
+@php($d=json_decode($s->details,true))
+<tr><td><strong>{{ $s->reference }}</strong><div>{{ $s->created_at }}</div></td>
+<td>{{ $s->customer_name }}<div>{{ $s->customer_email }}</div><div>{{ $s->customer_phone }}</div></td>
+<td><b>{{ $s->kind==='sell'?'Trade-in':'Pay at store' }}</b>@foreach($d['items'] as $line)<div>{{ $line['qty'] }} × {{ $line['name'] }}</div>@endforeach
+@if($d['visit'])<div>Preferred visit · {{ $d['visit'] }}</div>@endif<b>£{{ number_format($s->total_pence/100,2) }}</b><div>{{ $d['notes'] }}</div></td>
+<td><strong>TEST</strong><div>Nothing to do</div></td></tr>
+@endforeach
+</tbody></table></div></div>
+@endif
 <div class="card"><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Request</th><th>Status and actions</th></tr></thead><tbody>
 @forelse($rows as $r)
 @php($d=json_decode($r->details,true))
