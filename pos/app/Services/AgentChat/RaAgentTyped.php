@@ -47,10 +47,10 @@ final class RaAgentTyped
 
     private static function begin(User $u, object $t, string $body, array $screen): array
     {
-        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say); return [$u->ra_role === 'owner' && \App\Services\RaBankTransfer::plansOpen((int) $u->ra_shop_id) ? route('ra.marketing.plans', [], false) : null, null]; }
+        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say, \App\Services\RaBankTransfer::offer($u) ? ['type' => 'plans'] : null); return [null, null]; }
         if ($r = self::card($u, $body)) { RaAgentChat::answer($t, (string) $r[0], $r[1]); return [$r[2] ?? null, null]; }
         if ($why = self::stopped($u)) return [self::without($u, $t, $body, $why), null];
-        if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) return [self::without($u, $t, $body, $why), null];
+        if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) { $go = self::without($u, $t, $body, $why); RaAgentTrial::offer($u, $t); return [$go, null]; }
         $mask = new RaAgentMask((int) $u->ra_shop_id);
         $contents = []; $asked = $named = false;
         $rows = DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->orderByDesc('id')->limit((int) config('ra_agent_typed.history') + 1)->get(['sender', 'body'])->reverse()->values();

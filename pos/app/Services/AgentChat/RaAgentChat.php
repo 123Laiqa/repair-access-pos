@@ -124,6 +124,7 @@ final class RaAgentChat
             'action' => ($card = app(AgentPro::class)->ownCard($u, $d['id'])) ? ['type' => 'action', 'card' => $card, 'plugins' => route('ra.features.shop', [], false), 'page' => self::pageOf($u, (string) ($card['name'] ?? ''))] : null,
             'facebook' => self::facebook($u),
             'job' => RaAgentJobs::card($u, (int) $d['id']),
+            'plans' => RaAgentTrial::shown($u)['offer'] ?? null, // today's plans and prices; gone once the shop has a plan
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,
         };
@@ -333,6 +334,6 @@ final class RaAgentChat
     {
         return ['csrf' => csrf_token(), 'url' => route('ra.agent', [], false), 'home' => route('ra.pos', [], false), 'find' => route('ra.find_pages', [], false),
             'eva' => ['start' => route('ra.eva.start', [], false), 'end' => route('ra.eva.end', [], false), 'press' => (int) config('ra_agent_pro.ptt_press_seconds')],
-            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'typed' => RaAgentTyped::on($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
+            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'typed' => RaAgentTyped::on($u), 'trial' => RaAgentTrial::shown($u), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
     }
 }

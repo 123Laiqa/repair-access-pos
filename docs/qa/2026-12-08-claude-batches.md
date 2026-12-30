@@ -2748,3 +2748,13 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Nothing alerts the team when a screenshot arrives; they open the page.
 - Tests: full suite 3,787, no failures, 1 skipped. `RaBankTransferTest` (now 14) and `BankPaymentsTest` (4) in the stand-in CRM from `claude/kind-dirac-dcyuf8`, as the CRM's own source is not here. Also run together in a browser with real signed calls: screenshot sent in the chat, seen in the CRM, Received pressed there, plan started. **Not tried on the real CRM:** `install.php <crm> --check` says whether its files are as expected; `check.php <crm>` draws the page.
 - Undo: `RA_BANK_TRANSFER_CRM=false` closes it to the CRM; for the CRM page, put back its `routes/web.php` and `resources/views/layout.blade.php`. Leave the table.
+
+### When the trial ends, Eva offers the plans in the chat (same branch, main at cb23fa43 merged in)
+
+- Owner, when asked for top-up prices: "when the EVA is EVA's trial is expired, we offer them to buy EVA Lite, EVA Premium, or whatever the plans we have ... let them choose and pick one plan, and once they choose it, we give them option to pay that plan through bank transfer. With the reference number, and that's it." So **no top-ups are sold for now**: with none added in Super Admin, nothing about them shows.
+- Already there: Upgrade opened the plans page, and picking a plan gave the bank details and a reference. Missing: after the trial Eva only said "You can upgrade at any time".
+- Now the shop owner gets a card with the four plans, their prices and Choose, which goes straight to that payment's page. It comes when they type after the trial has ended (once a day in each chat), when they try to call or talk with the trial minutes used up, and when they press Upgrade (which no longer opens the plans page by itself; the card links to it).
+- Names and prices are read from Super Admin > Marketing plans each time. They were not changed: Lite £9, Standard £19, Plus £39, Pro £99.
+- Shown only where bank transfer is open to that shop (`RA_BANK_TRANSFER_SHOPS`, bank details saved, Keep it free off, not a test copy, not the phone app). Everywhere else the old words stay. Staff are not shown it. Old cards go once the shop has a plan.
+- No database change and no new switch. Undo: revert the commit, or `RA_BANK_TRANSFER_SHOPS=0`.
+- Tests: full suite 3,788, no failures, 1 skipped. After it was started, only the card's styling and which form the message box uses were changed; the browser check was run again on that: call with no minutes left, type after the end, Choose, payment page with £19 and its own reference, on phone and computer width.
