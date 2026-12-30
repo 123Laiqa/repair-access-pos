@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\{RaDedicatedStorefront, RaStaffPortalOrigin, StorefrontTenant};
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -90,6 +91,19 @@ class RaPaymentMethods
         return (bool) ($r['available'] ?? false);
     }
 
+    public static function topMobileOnlineHold(int $shopId): bool
+    {
+        // Use the customer forwarder's authenticated binding, never a client-supplied hostname.
+        if ($shopId !== 26 || !StorefrontTenant::bound() || StorefrontTenant::shop() !== 26) return false;
+        $host = 'testweb.topmobilerepair.co.uk';
+        $site = RaStaffPortalOrigin::site();
+        return $site && $site->host === $host && (int)$site->ra_shop_id === 26
+            && (int)$site->default_branch_id === 30 && StorefrontTenant::domain() === $host
+            && StorefrontTenant::branch() === 30 && request()->isSecure() && request()->getHost() === $host
+            && request()->attributes->get(RaDedicatedStorefront::ORIGIN) === true
+            && request()->attributes->get(RaDedicatedStorefront::CUSTOMER) === true;
+    }
+
     /** Methods a customer may use for this workflow right now. */
     public function eligible(int $shopId, string $workflow): array
     {
@@ -97,7 +111,9 @@ class RaPaymentMethods
         $mode = $this->mode($shopId);
         $switch = $this->shopSwitches($shopId, $mode);
         $matrix = $this->workflowMatrix($shopId)[$workflow];
-        $ready = $this->stripeReady($shopId, $mode);
+        // Top Mobile's testweb merchant identity is unverified. Keep counter
+        // choices intact even if inventory or service methods are published.
+        $ready = !self::topMobileOnlineHold($shopId) && $this->stripeReady($shopId, $mode);
         $out = [];
         foreach (self::METHODS as $m => $l) {
             if (!$switch[$m] || !$matrix[$m]) continue;
