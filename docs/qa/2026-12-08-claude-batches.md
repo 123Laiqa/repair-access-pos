@@ -2456,5 +2456,7 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - **Setting it up on a POS page inside the app** keeps that phone signed in, so the recovery codes are seen. Other phones sign in again, with a code.
 - **Phone app, separate:** the live Android app has no skip button and keeps showing "Set up two-step sign-in on the POS website first". The app change is in
   `Staff-App-Authenticator-Skip-2026-12-30.patch` and is **not applied** to `mobile/staff`. Apply it (`git apply`) for the next app version; it works with the switch on or off.
-- **Tests:** `RaMfaSkipsTest`. Full suite: still running at this commit, result to follow. A practice POS and a web build of the patched app: web, app, web, then refused on both.
+- **Tests:** `RaMfaSkipsTest`. Full suite, 3,661 tests in four parts: 3,656 passed, 1 skipped (a browser test), 4 did not pass at first. One was `RaMobileDeskTest`'s list of
+  addresses a look-only phone may use, which now includes `/auth/skip`. Three were `RaSalesSiteTest`, which fails the same on `main` until `python3 website/posweb/build.py` is run. All four passed on a re-run.
+  The migration passed the MySQL migrations check on GitHub. A practice POS and a web build of the patched app: web, app, web, then refused on both.
 - **Rollback:** `RA_MFA_SKIPS_ENABLED=false`, or revert the merge.
