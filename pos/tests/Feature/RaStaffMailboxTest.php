@@ -49,6 +49,17 @@ class RaStaffMailboxTest extends TestCase
         $this->assertCount(2, $this->boxes);
     }
 
+    /** Laravel leaves its web form guard off in tests, so it is switched on here: the CRM's call has no form token, only its signature. */
+    public function test_the_signed_call_gets_past_the_web_form_guard_and_nothing_else_does(): void
+    {
+        $guard = new class($this->app, $this->app['encrypter']) extends \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken { protected function runningUnitTests() { return false; } };
+        $this->app->instance(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, $guard);
+        $this->crm('', ['name' => 'dania', 'password' => 'Sample-pass-12345'])->assertOk();
+        $this->crm('/password', ['name' => 'nobody', 'password' => 'Newer-pass-12345'])->assertNotFound();
+        $this->crm('', ['name' => 'zoe', 'password' => 'Sample-pass-12345'], 'wrong')->assertUnauthorized();
+        $this->post('/login', ['email' => 'a@example.test', 'password' => 'x'])->assertStatus(419);
+    }
+
     public function test_a_new_mailbox_is_made_once_and_its_password_is_never_kept_or_sent_back(): void
     {
         $r = $this->crm('', ['name' => 'dania', 'password' => 'Sample-pass-12345'])->assertOk()->assertExactJson(['address' => 'dania@repairagent.uk']);
