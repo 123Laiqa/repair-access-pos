@@ -2680,3 +2680,12 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - After a tap, an error on the page now counts as not saved. This one is in the shared `ra-eva-hands.js`, so Eva on a call gets it too.
 - Checked in a browser with scripted answers (Google's free key was used up): the wrong steps of that day no longer claim a sale; the right ones sell on the tap, stock 40 to 39. Not yet tried with Google's real answers.
 - Full suite in four parts: 3,770 passed, 1 skipped, 0 failed. No database change, no new switch.
+
+### 30 Dec 2026: typed Repair Agent chat, second part, released (PR 508, live 1b3fefe)
+
+- The held fault is fixed: the chat says a thing is saved, sold, booked or paid only when the POS has said so.
+- Tests: full suite clean (1 skipped), 134 extra tests OK.
+- Google's real answers, sample shop, real browser: "sell a usb c cable cash", "they gave a tenner", tap Yes: one sale recorded, stock 40 to 39. The same without the tap, then "is it done?", "ok thanks" and "yes": it says each time that the card waits, and nothing is sold.
+- Test shop: the new code tried from a private copy before release (prices and stock saved, taken back). It has no cable product, so no sale was tried there. After release: four typed messages answered.
+- Switch: `RA_AGENT_TYPED_SHOPS=24,44`. All other shops unchanged. Not tried: a real sale at shop 44.
+- Roll back: `RA_AGENT_TYPED_SHOPS=0`, or revert the merge of PR 508.
