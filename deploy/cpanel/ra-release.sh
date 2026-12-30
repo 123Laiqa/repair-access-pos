@@ -886,6 +886,11 @@ googlecheck)
   "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -90
   ;;
 
+googlekeyproject)
+  # Read-only: which Google project Eva's key belongs to; never the key.
+  "$PHP" "$ROOT/deploy/cpanel/google-key-project.php" "$L" 2>&1 | tail -20
+  ;;
+
 salessite)
   # Puts the shop website price (or Free, while free mode is on) on the public sales website. Keeps a dated copy of the pages.
   mkdir -p "$H/backups/sales-site-$TS" && cp -p "$PUB/site/pricing.html" "$PUB/site/websites.html" "$H/backups/sales-site-$TS/" || { echo "FAIL: no copy; nothing changed"; exit 1; }
