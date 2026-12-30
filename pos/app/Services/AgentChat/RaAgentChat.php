@@ -41,7 +41,7 @@ final class RaAgentChat
 
     public static function for(?User $u): bool
     {
-        return RaAgentShares::allowed($u) && self::on((int) $u->ra_shop_id);
+        return !\App\Services\RaAppWeb::noEva() && RaAgentShares::allowed($u) && self::on((int) $u->ra_shop_id);
     }
 
     /** The page this person can open, decided the way the POS itself decides it. */

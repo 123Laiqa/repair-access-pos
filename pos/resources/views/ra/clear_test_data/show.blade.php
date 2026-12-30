@@ -22,7 +22,7 @@
 <label style="display:flex;gap:12px;align-items:flex-start;padding:12px 0"><input type="radio" name="what" value="all" style="width:20px;min-height:20px;flex:none" @checked(old('what') === 'all')>
 <span><b>Orders, all the stock and prices</b><br><span class="muted">The same, plus every product, stock count, stock history, purchase order and price. The shop starts empty, and its website shows nothing for sale.</span></span></label>
 <label style="display:flex;gap:12px;align-items:flex-start;padding:12px 0"><input type="checkbox" name="chats" value="1" style="width:20px;min-height:20px;flex:none" @checked(old('chats'))>
-<span><b>Chats too</b><br><span class="muted">Website chats, messages to customers and to us, and talks with Eva.</span></span></label>
+<span><b>Chats too</b><br><span class="muted">Website chats, messages to customers and to us{{ \App\Services\RaAppWeb::noEva() ? '' : ', and talks with Eva' }}.</span></span></label>
 <p>These always stay: customers, staff and their sign-ins, branches, opening hours, settings, the website's design and words, suppliers, expenses, brands and models, and the shop's plan.</p>
 <label for="shop-name">Type <b>{{ $shop->name }}</b> to confirm</label>
 <input id="shop-name" name="name" type="text" required autocomplete="off" autocapitalize="off" spellcheck="false">

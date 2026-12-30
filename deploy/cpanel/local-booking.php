@@ -1,7 +1,8 @@
 <?php
 // Local postcode booking for one shop. "look" is read-only. "set" saves that shop's booking ways and charges from a private
 // control file, after keeping what was there; "undo" puts the kept copy back. No customer details are read or printed.
-// Usage: php local-booking.php /path/to/app look|set|undo <json: {shop, methods, charges, bands, fee_mode, text}>
+// "try" makes sample bookings on the shop's test address inside a database transaction that is always undone, with email off.
+// Usage: php local-booking.php /path/to/app look|set|undo|try <json: {shop, methods, charges, bands, fee_mode, text}>
 if (PHP_SAPI !== 'cli' || empty($argv[3])) exit("usage\n");
 require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
@@ -43,6 +44,47 @@ if ($argv[2] === 'undo') {
         app(RaWebsiteHome::class)->saveMethodText($shop, $old['text']);
     });
     echo "put back\n";
+}
+
+if ($argv[2] === 'try') {
+    Illuminate\Support\Facades\Mail::fake(); Illuminate\Support\Facades\Queue::fake();
+    // Only the postcode service is really called.
+    Illuminate\Support\Facades\Http::fake(fn ($r) => parse_url($r->url(), PHP_URL_HOST) === 'lookup.xyzmart.shop' ? null : Illuminate\Support\Facades\Http::response('', 200));
+    $site = DB::table('ra_frontend_sites')->where('ra_shop_id', $shop)->where('storefront_enabled', 1)->where('host', 'like', 'testweb.%')->first();
+    if (!$site) exit("FAIL: no test address\n");
+    $branch = (int) $site->default_branch_id;
+    App\Support\StorefrontTenant::use($shop, $branch, $site->host);
+    $S = App\Services\StorefrontRequests::class;
+    $why = fn (Throwable $e) => $e instanceof Illuminate\Validation\ValidationException ? implode(' ', collect($e->errors())->flatten()->all()) : get_class($e).' '.mb_substr($e->getMessage(), 0, 200);
+    $near = $d['try'][0];
+    foreach ($d['try'] as $pc) {
+        try { $r = $S::repairQuote(['method' => 'collect', 'address' => ['postcode' => $pc]]); echo "collect $pc: ".($r['miles'] ?? '?').' miles, £'.number_format($r['feePence'] / 100, 2)."\n"; }
+        catch (Throwable $e) { echo "collect $pc: refused, ".$why($e)."\n"; }
+    }
+    $item = collect(App\Services\StorefrontCatalogue::items(false, $branch))->first(fn ($i) => $i['channel'] === 'repair' && !empty($i['services']));
+    $service = array_values($item['services'])[0]; $visit = null;
+    foreach (app(App\Services\RaWebsiteSettings::class)->visitTimes($shop, $branch, now('Europe/London')->addDay()->format('Y-m-d'), 14)['days'] as $day => $times) if ($times) { $visit = $day.' '.end($times); break; }
+    $rows = fn () => DB::table('ra_storefront_requests')->count().'/'.DB::table('ra_public_repair_requests')->count();
+    $before = $rows();
+    foreach (['store' => ['visit' => $visit], 'postal' => ['mode' => 'postal', 'serviceKey' => 'standard'], 'collect' => ['mode' => 'collect_return', 'visit' => $visit], 'collect without a time' => ['mode' => 'collect_return'],
+        'home' => ['mode' => 'at_home']] as $name => $x) {
+        $method = strtok($name, ' ');
+        DB::beginTransaction();
+        try {
+            $fee = $method === 'store' || $method === 'home' ? 0 : $S::repairQuote(['method' => $method, 'address' => ['postcode' => $near]])['feePence'];
+            $in = ['key' => (string) Illuminate\Support\Str::uuid(), 'type' => 'repair', 'name' => 'Sample Check', 'email' => 'sample.check@example.com', 'phone' => '07000 000000', 'notes' => '', 'terms' => true,
+                'method' => $method, 'total' => (int) round($service[1] * 100) + $fee, 'model' => $item['id'], 'service' => $service[0]] + (isset($x['visit']) ? ['visit' => $x['visit']] : []);
+            if ($method !== 'store') $in += ['fulfilment' => array_diff_key($x, ['visit' => 1]), 'address' => ['house' => '1', 'street' => 'Sample Street', 'town' => 'Sample', 'postcode' => $near]];
+            else $in['branch'] = $branch;
+            $r = $S::submit($in);
+            $row = DB::table('ra_public_repair_requests')->where('reference', $r['ref'])->first(['service_method', 'fee_pence', 'appointment_at', 'status']);
+            echo "$name: booked, repair £".number_format($service[1], 2).', total £'.number_format($r['total'] / 100, 2).", saved as $row->service_method fee $row->fee_pence time ".($row->appointment_at ?? 'none')." $row->status\n";
+        } catch (Throwable $e) { echo "$name: refused, ".$why($e)."\n"; }
+        finally { DB::rollBack(); }
+    }
+    foreach (['sell', 'buy'] as $w) echo "$w collection: ".($q->quote($shop, $w, 'collection', ['postcode' => $near, 'branch_id' => $branch])['available'] ? 'ON' : 'off')."\n";
+    echo "bookings before and after: $before ".$rows()."\n";
+    exit;
 }
 
 echo 'local lookup '.(config('ra_postcode.local_enabled') ? 'on' : 'off').' for this shop: '.(class_exists(App\Services\RaLocalPostcodeLookup::class) && App\Services\RaLocalPostcodeLookup::enabledFor($shop) ? 'yes' : 'no')."\n";

@@ -58,7 +58,7 @@ final class RaLiveChatStaffController extends Controller
         $this->chat->expireClaims();
         $t = $this->chat->staffThread($u, $id);
         $this->chat->staffRead($u, $t);
-        return response()->json(['mode' => $t->mode, 'status' => $t->status, 'waiting' => (bool) $t->waiting, 'draft' => $t->eva_draft, 'seen' => $t->eva_draft ? md5($t->eva_draft) : null,
+        return response()->json(['mode' => $t->mode, 'status' => $t->status, 'waiting' => (bool) $t->waiting, 'draft' => $d = \App\Services\RaAppWeb::noEva() ? null : $t->eva_draft, 'seen' => $d ? md5($t->eva_draft) : null,
             'messages' => $this->chat->messages($t, max(0, (int) $r->query('after', 0)), 'staff')])->header('Cache-Control', 'no-store');
     }
 

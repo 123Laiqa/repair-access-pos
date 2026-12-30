@@ -33,7 +33,7 @@ final class EvaReminders
 
     public static function on(?object $u): bool
     {
-        return $u && $u->ra_shop_id && $u->ra_status === 'active' && $u->ra_role !== 'super_admin' && self::live() && EvaVoice::named((string) config('ra_eva_reminders.shops'), (int) $u->ra_shop_id);
+        return !\App\Services\RaAppWeb::noEva() && $u && $u->ra_shop_id && $u->ra_status === 'active' && $u->ra_role !== 'super_admin' && self::live() && EvaVoice::named((string) config('ra_eva_reminders.shops'), (int) $u->ra_shop_id);
     }
 
     private static function dashboard(object $u): bool

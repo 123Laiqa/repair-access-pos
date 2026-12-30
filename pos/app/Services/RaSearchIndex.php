@@ -447,8 +447,10 @@ final class RaSearchIndex
             $k = mb_strtolower($i['label']).'|'.strtok($i['url'], '?');
             if (isset($seen[$k])) { $seen[$k]['words'] = trim($seen[$k]['words'].' '.$i['words']); $seen[$k]['state'] ??= $i['state']; } else $seen[$k] = $i;
         }
-        $app = RaAppWeb::inside(); // the phone app has no pages where a shop pays us
-        return array_values(array_filter($seen, fn ($i) => !($app && RaAppWeb::sells((string) parse_url($i['url'], PHP_URL_PATH))) && !\App\Services\Staff\RaStaffRoles::blocks($user, (string) parse_url($i['url'], PHP_URL_PATH))));
+        $app = RaAppWeb::inside(); // the phone app has no pages where a shop pays us, nor Eva's while she is off there
+        if (RaAppWeb::noEva()) foreach ($seen as &$i) $i['words'] = trim(preg_replace('/\b(eva|ai|gemini)\b\s*/i', '', $i['words']));
+        unset($i);
+        return array_values(array_filter($seen, fn ($i) => !($app && RaAppWeb::leftOut((string) parse_url($i['url'], PHP_URL_PATH))) && !\App\Services\Staff\RaStaffRoles::blocks($user, (string) parse_url($i['url'], PHP_URL_PATH))));
     }
 
     /** Pages only (no plugins, apps or guides), by area, for the All pages screen. */

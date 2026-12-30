@@ -2249,3 +2249,16 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - Request limit: 8 an hour for each email across all shops stays. On a pilot shop's own website it is 8 for that shop and 16 overall.
 - Server tool: `localbookinglook` (read-only), `localbookingset`, `localbookingundo` for one shop's booking ways and charges.
 - Tests: `RaLocalPostcodeLookupTest`, `RaLocalBookingPageTest`, `RaLocalBookingTariffsTest` (each band edge), `RaLocalBookingReceiptLimitTest`; a browser on computer and phone, all three repair ways, with made-up addresses. No migration. Rollback: `RA_POSTCODE_LOCAL_ENABLED=false`, `localbookingundo`, or revert the pull request.
+- Live (3dc19c2), on for one shop: `localbookingtry` made store, postal and collection sample bookings with real postcodes and undid them (same row counts before and after, no email); a collection with no time, a home visit and addresses past 10 miles were refused. Browser on computer and phone up to the last step. Two other shops' pages were the same before and after. Not tested: a kept booking and its emails.
+
+## Phone app without Eva, first public version (30 Dec 2026)
+
+Owner's decision: the first public version of the staff app has no Eva; the web POS keeps her.
+
+- `RA_MOBILE_APP_EVA` (off). While off: the app's setup says no Eva and no AI view; her pages (`ra.eva*`, `ra.agent*`, AI use and limits, My emails, the
+  social screens she fills, This computer) are refused inside the app, left out of its page list, search and links; other pages (live chat and its
+  settings, Logins, Marketing, website setup, guide answers) say nothing about her. Website chat settings saved in the app keep the choice made about her on the web.
+- App file: no microphone, Bluetooth, location, NFC or phone state (`plugins/not-asked-for.js`); the emulated phone check fails if one comes back.
+- Tests: `RaAppWebTest` (9), which opens every listed page for an ordinary shop, a manager like the store reviewer and a look-only shop, and reads it for her name.
+  Live, read only: release action `phoneevacheck`. Card readers and phone printing confirmed off on live first (`phoneswitches`).
+- Undo: `RA_MOBILE_APP_EVA=true` brings her pages back, but calls need a build with the microphone. Revert the merge for the rest.
