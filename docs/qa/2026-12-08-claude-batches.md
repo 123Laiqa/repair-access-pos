@@ -2621,4 +2621,5 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Switch: `RA_AGENT_TYPED_SHOPS`, as before. No new switch. No database change.
 - Needs Google on paid use for real shops: a free key stops at 15 requests a minute and 500 a day, and a booking takes about 8 to 16.
 - Not tried: the POS's own Google address with a real key from this branch, and all 50 in one run on the final code.
+- Full suite on this code: 3,751 passed, 1 skipped, 0 failed.
 - Undo: revert the merge, or `RA_AGENT_TYPED_SHOPS=0`.
