@@ -211,10 +211,24 @@
     mobile.addEventListener('change',()=>{if (!mobile.matches && drawer.classList.contains('open')) closeMenu()});
     syncDrawer();
   }
-  // Signed pilot visual enhancement. The signed native receipt remains the
+  // Signed testweb visual enhancement. The signed native receipt remains the
   // source of truth; never infer success, payment or email from presentation.
+  const receiptHosts = new Set([
+    'testweb.phonelabs.co.uk',
+    'testweb.5gconnect.co.uk',
+    'testweb.hexhalifax.co.uk',
+    'testweb.ifixrepairs.co.uk',
+    'testweb.mobilewhiz.co.uk',
+    'testweb.topmobilerepair.co.uk',
+    'testweb.mobileboothsheffield.co.uk',
+    'testweb.fonehutoldham.com',
+    'testweb.icanfix.co.uk',
+    'testweb.ifixscreens.uk',
+    'testweb.werepairanyphone.co.uk',
+    'testweb.westendrepairs.co.uk',
+  ]);
   function decorateRepairReceipt() {
-    if (!['testweb.phonelabs.co.uk','testweb.mobileboothsheffield.co.uk'].includes(location.hostname) || S.view !== 'confirmation') return;
+    if (!receiptHosts.has(location.hostname) || S.view !== 'confirmation') return;
     const card = root.querySelector('main .card.stack.center:has(> [data-receipt-link])');
     if (!card || card.classList.contains('raq-repair-receipt')) return;
     const heading = card.querySelector(':scope > h1');
