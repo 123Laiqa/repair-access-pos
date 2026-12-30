@@ -3,7 +3,7 @@
 // The key is never written or printed. Questions and answers are files in the private control folder and are removed at the end.
 [, $live, $ctl] = $argv; require "$live/vendor/autoload.php";
 $app = require "$live/bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-$key = App\Services\RaPlatformAccounts::get('gemini', 'api_key'); $model = config('ra_agent_typed.model'); $n = 1; $end = time() + 420; $codes = [];
+$key = App\Services\RaPlatformAccounts::get('gemini', 'api_key'); $model = config('ra_agent_typed.model'); $n = 1; $end = time() + 240; $codes = [];
 array_map('unlink', glob("$ctl/typed-relay-*.json")); file_put_contents("$ctl/typed-relay-ready.json", '{"ready":true}');
 while (time() < $end && $n <= 60) {
     clearstatcache(); $q = "$ctl/typed-relay-q$n.json";
