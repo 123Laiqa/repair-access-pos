@@ -121,4 +121,4 @@ export FAIL_SMOKE=yes
 if run_case "$full=true\n$targets=$all"; then exit 1; fi
 grep -q '^ROLLED_BACK:' "$H/log"
 cmp "$L/.env" "$H/before"
-echo "PASS all 14 targets, extra test websites, both newline forms, rollback, legacy and pin controls, $rejected rejections"
+echo "PASS all 14 targets, both newline forms, rollback, legacy and pin controls, $rejected rejections"
