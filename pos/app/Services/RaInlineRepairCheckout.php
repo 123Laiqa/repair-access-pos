@@ -29,6 +29,7 @@ final class RaInlineRepairCheckout
     public function canOffer(int $shop,string $workflow='repair'): bool
     {
         if (!RaCollectionOnlinePay::normalEnabled($shop) || !config('ra_stripe.website_checkout')) return false;
+        if ($shop!==3 && config('ra_stripe.mode')==='live') return app(RaTestwebPaymentReview::class)->methods($shop,$workflow)!==[];
         if (config('ra_stripe.mode')==='test' && (!config('ra_postcode.inline_elements_enabled')
             || !in_array(StorefrontTenant::domain().'='.$shop,array_map('trim',explode(',',(string)config('ra_postcode.inline_elements_pairs'))),true))) return false;
         try {
@@ -39,12 +40,15 @@ final class RaInlineRepairCheckout
 
     public function canOfferKlarna(int $shop,string $workflow): bool
     {
+        if ($shop!==3) return in_array('klarna',app(RaTestwebPaymentReview::class)->methods($shop,$workflow),true);
         return config('ra_stripe.mode')==='live' && $shop===3 && in_array($workflow,['repair','buy'],true)
             && $this->canOffer($shop,$workflow) && in_array('klarna',$this->methods->eligible($shop,$workflow),true);
     }
 
     public static function matchesTender(object $session,array $p): bool
     {
+        if (isset($p['signed_branch']) && (($session->metadata->ra_branch_id??null)!==(string)$p['signed_branch']
+            || ($session->payment_method_types??null)!==($p['payment_types']??[]))) return false;
         if (empty($p['hosted_klarna'])) return ($p['checkout_style']??null)!==self::KLARNA;
         return ($p['checkout_style']??null)===self::KLARNA && !empty($p['stripe_account'])
             && in_array($session->ui_mode??null,['hosted','hosted_page'],true)
@@ -88,6 +92,7 @@ final class RaInlineRepairCheckout
         $key=self::key($row,$p);
         $meta=['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$ref,
             'ra_'.$key=>'1','choice'=>$p['choice']];
+        if (isset($p['signed_branch'])) $meta['ra_branch_id']=(string)$p['signed_branch'];
         if (isset($p['stripe_account'])) $meta['ra_account']=$p['stripe_account'];
         if (!empty($p['hosted_klarna'])) $meta['ra_tender']='klarna';
         $back='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($ref).'&session_id={CHECKOUT_SESSION_ID}';
@@ -125,7 +130,7 @@ final class RaInlineRepairCheckout
             && ($meta->ra_storefront_request_id??null)===(string)$row->id
             && ($meta->ra_reference??null)===$row->reference && ($meta->{'ra_'.self::key($row,$p)}??null)==='1'
             && ($meta->choice??null)===$p['choice']
-            && ($mode!=='live' || ((int)$row->ra_shop_id===3 && $p['host']==='testweb.phonelabs.co.uk'
+            && ($mode!=='live' || (RaTestwebPaymentReview::recorded($row,$p)
                 && !empty($p['stripe_account']) && ($meta->ra_account??null)===$p['stripe_account']));
     }
 
@@ -135,7 +140,7 @@ final class RaInlineRepairCheckout
         if (!self::verifiedOpen($s,$row,$p) || ($s->ui_mode??null)!=='elements'
             || !is_string($s->client_secret??null) || !str_starts_with($s->client_secret,$s->id.'_secret_')
             || !preg_match('/^pk_'.$mode.'_[A-Za-z0-9_]+$/D',$pk)) return null;
-        return ['mode'=>$mode,'publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
+        return ['mode'=>$mode,'host'=>$p['host']??null,'publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
             'ref'=>$row->reference,'duePence'=>(int)$p['amount_pence'],'wallets'=>$p['wallets']];
     }
 
@@ -195,6 +200,10 @@ final class RaInlineRepairCheckout
             $workflow=$row->kind;
             $key=RaCollectionOnlinePay::paymentKey($row);
             $p=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)[$key];
+            $extra=isset($p['signed_branch']);
+            if ($extra && (!RaTestwebPaymentReview::scoped($shop) || !$preferred
+                || $p['signed_branch']!==StorefrontTenant::branch() || (int)$row->ra_branch_id!==$p['signed_branch'])) return $blocked;
+            if (!$extra && RaTestwebPaymentReview::scoped($shop) && !isset($p['expires_at'])) return $blocked;
             $pinned=self::pinned($p);
             if (isset($p['expires_at']) && !$pinned) return $hosted;
             $mode=config('ra_stripe.mode');
@@ -209,14 +218,21 @@ final class RaInlineRepairCheckout
             $sessionHash=hash_hmac('sha256',request()->session()->getId(),(string)config('app.key'));
             $client=$this->stripe->clientForShop($shop,$mode);
             $account=null;
-            if ($mode==='live') {
+            if ($extra) {
+                $eligible=app(RaTestwebPaymentReview::class)->methods($shop,$workflow,$client);
+                if (!in_array(!empty($p['hosted_klarna'])?'klarna':'card',$eligible,true)) return $blocked;
+                $pin=config('ra_postcode.reviewed_merchants')[$shop] ?? RaOwnerMerchant::pin($shop);
+                if (!$pin) return $blocked;
+                if (!hash_equals($pin['pk_sha256'],hash('sha256',$merchant['pk']))) return $blocked;
+                $account=$pin['account'];
+            } elseif ($mode==='live') {
                 $account=$client->accounts->retrieve()->id??null;
                 if (!$account || $account!==config('ra_postcode.phonelabs_live_elements_account')
                     || ($pinned && ($p['stripe_account']??null)!==$account)) return $blocked;
             }
-            $eligible=$this->methods->eligible($shop,$workflow);
+            if (!$extra) $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
-            if (!in_array('card',$types,true)) return $blocked;
+            if (!$extra && !in_array('card',$types,true)) return $blocked;
             $klarna=!empty($p['hosted_klarna']);
             if ($klarna && ($mode!=='live' || !in_array('klarna',$eligible,true)
                 || $p['amount_pence']<100 || $p['amount_pence']>800000)) return $blocked;
@@ -224,9 +240,11 @@ final class RaInlineRepairCheckout
             if ($klarna) $eligible=['klarna']; // Dedicated hosted session, no wallet domain lookup.
             $wallets=['applePay'=>false,'googlePay'=>false];
             // A failed domain lookup never prevents a verified card payment or advertises an unregistered wallet.
-            $refreshWallets=$pinned && $mode==='live' && $shop===3 && $p['host']==='testweb.phonelabs.co.uk'
+            $refreshWallets=$pinned && $mode==='live' && ($extra || ($shop===3 && $p['host']==='testweb.phonelabs.co.uk'))
                 && $p['checkout_style']===self::STYLE && (!empty($p['wallets']['applePay']) || !empty($p['wallets']['googlePay']));
-            if ((!$pinned || $refreshWallets) && array_intersect(['apple_pay','google_pay'],$eligible)) {
+            if ($extra) {
+                $wallets=['applePay'=>in_array('apple_pay',$eligible,true),'googlePay'=>in_array('google_pay',$eligible,true)];
+            } elseif ((!$pinned || $refreshWallets) && array_intersect(['apple_pay','google_pay'],$eligible)) {
                 try {
                     $domains=$client->paymentMethodDomains->all(['domain_name'=>$p['host'],'enabled'=>true,'limit'=>10],['stripe_version'=>self::API]);
                     $wallets=self::activeWallets($domains->data??[],$p['host'],$eligible,$mode==='live');
@@ -256,6 +274,7 @@ final class RaInlineRepairCheckout
                 return $p;
             },3);
             if (!$p) return $blocked;
+            if ($extra && (!RaTestwebPaymentReview::recorded($row,$p) || ($p['stripe_account']??null)!==$account)) return $blocked;
             if (!self::pinned($p)) return $hosted;
             if (!hash_equals((string)($p['merchant_fingerprint']??''),$merchant['fingerprint'])
                 || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
@@ -273,7 +292,7 @@ final class RaInlineRepairCheckout
                 try {
                     $s=$this->create($client,$row,$p,$key);
                 } catch (\Stripe\Exception\InvalidRequestException $e) {
-                    if ($klarna) throw $e;
+                    if ($extra || $klarna) throw $e;
                     $p=$this->fallback($row,$key,$p,$e);
                     if (!$p) throw $e;
                     $s=$this->create($client,$row,$p,$key);

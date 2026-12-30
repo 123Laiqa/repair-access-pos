@@ -113,6 +113,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
 declare -A SWITCH_ALLOW=([RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
+  [RA_MOBILE_BOOTH_TESTWEB]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_PHONELABS_EXCHANGE_ENABLED]='true|false' [RA_PHONELABS_EXCHANGE_RECONCILE]='true|false'
   [RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT]='acct_[A-Za-z0-9]+|off'
@@ -372,8 +373,16 @@ switches)
   REQ=$(tr -dc 'A-Za-z0-9_=|,\n' < "$CTL/switches" 2>/dev/null)
   # Keep this independent from payment, exchange and legacy switches. The old
   # filtered string only selects the guard. Never use it to write a host list.
-  # This release only permits the PhoneLabs read-only owner screen, on its own.
+  # Each isolated pilot switch must be the only entry in its request.
   REVIEW=0
+  if [[ "$REQ" == *RA_MOBILE_BOOTH_TESTWEB* ]]; then
+    if ! [[ "$REQ" =~ ^RA_MOBILE_BOOTH_TESTWEB=(true|false)$ ]] ||
+       ! { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; }; then
+      rm -f "$CTL/switches"
+      echo "FAIL: expected one exact Mobile Booth testweb switch"; exit 1
+    fi
+    REVIEW=1
+  fi
   if [[ "$REQ" == *RA_PHONELABS_SELL* ]]; then
     if ! [[ "$REQ" =~ ^RA_PHONELABS_SELL_KEY_REVIEW=(true|false)$ ]] ||
        ! { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; }; then

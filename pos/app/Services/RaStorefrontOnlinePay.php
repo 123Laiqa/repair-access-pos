@@ -26,6 +26,7 @@ class RaStorefrontOnlinePay
 
     public function available(int $shop): bool
     {
+        if (RaTestwebPaymentReview::signed($shop)) return false; // Only the merchant-verified checkout may create sessions here.
         if (!(bool) config('ra_stripe.website_checkout')) return false;
         try {
             if (!$this->stripe->creationAvailable($shop)) return false;

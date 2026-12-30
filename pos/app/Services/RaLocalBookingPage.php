@@ -49,7 +49,7 @@ final class RaLocalBookingPage
             $new = str_replace($find, $replace, $new);
         }
         $script = (string) file_get_contents(resource_path('views/ra/website/local-booking.js'));
-        if (RaCollectionRollout::eligible($shop)) {
+        if (RaCollectionRollout::eligible($shop) || RaQuickModels::eligible($shop)) {
             $pilot = $new;
             foreach (self::PHONELABS_EDITS as $find => $replace) {
                 if (substr_count($pilot, $find) !== 1) {
@@ -91,6 +91,13 @@ final class RaLocalBookingPage
                     "if(!raRetailReady()&&!raNormalPaymentContract()&&S.pay!=='store' && !(a==='submitrepair'",
                     "S.retailPayment==='pay_at_store'?'Confirm collection':'Continue to secure payment'",
                 ],$pilot);
+            }
+            if (RaQuickModels::eligible($shop)) {
+                $address = file_get_contents(resource_path('views/ra/website/signed-repair-address.js'));
+                if (!$address || substr_count($pilot,"if(way==='collect'&&raCollectionListedAddress())d.address.listed=true;")!==1) return $html;
+                $pilot = str_replace("if(way==='collect'&&raCollectionListedAddress())d.address.listed=true;",
+                    "if((way==='collect'&&raCollectionListedAddress())||(['postal','home'].includes(way)&&raSignedListedRepairAddress()))d.address.listed=true;",$pilot);
+                $script .= "\n".$address;
             }
             $new = $pilot;
         }

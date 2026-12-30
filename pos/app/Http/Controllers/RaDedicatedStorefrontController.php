@@ -272,7 +272,7 @@ final class RaDedicatedStorefrontController extends Controller
                 // Avoid intermediaries replacing a 422 body; other callers keep their original contract.
                 if (($data['method']??null)==='collect'
                     && \App\Services\RaLocalPostcodeLookup::enabledFor(StorefrontTenant::shop())
-                    && \App\Services\RaCollectionRollout::eligible(StorefrontTenant::shop())) {
+                    && (\App\Services\RaCollectionRollout::eligible(StorefrontTenant::shop()) || \App\Services\RaQuickModels::eligible(StorefrontTenant::shop()))) {
                     $code=match($reason) {
                         'Sorry, this address is outside our service area.'=>'outside_service_area',
                         'We could not verify your postcode. Please contact the shop to confirm coverage.'=>'postcode_unverified',
