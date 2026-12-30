@@ -20,6 +20,10 @@ final class RaQuickModels
         'testweb.icanfix.co.uk' => [39, 44],
         'testweb.ifixscreens.uk' => [42, 47],
         'testweb.werepairanyphone.co.uk' => [43, 48],
+        // Existing separately signed previews for the same verified House branch.
+        'testweb.houseofrepairs.co.uk' => [44, 49],
+        'testweb.houseofrepairs.uk' => [44, 49],
+        'testweb.westendrepairs.co.uk' => [45, 50],
     ];
     private const NULL_DEFAULTS = ['testweb.5gconnect.co.uk','testweb.ifixrepairs.co.uk'];
 

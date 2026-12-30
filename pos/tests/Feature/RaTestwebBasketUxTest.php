@@ -25,6 +25,8 @@ final class RaTestwebBasketUxTest extends TestCase
         $this->assertStringContainsString(self::MARKER, $changed);
         $this->assertStringContainsString("p.channel==='accessories'?'Edit accessory':'Edit device'", $changed);
         $this->assertStringContainsString('Get your valuation in store', $changed);
+        $this->assertStringContainsString('A purchase and a sale are separate requests.', $changed);
+        $this->assertStringNotContainsString('use approved credit towards your new purchase.', $changed);
         $this->assertSame(strstr($source, 'function authGate(){'), strstr($changed, 'function authGate(){'));
         $this->assertSame(strstr($source, 'function basket(){', true), strstr($changed, 'function basket(){', true));
         $unexpected = str_replace('Edit device', 'Edit your product', $source);
@@ -79,10 +81,12 @@ final class RaTestwebBasketUxTest extends TestCase
             if ($theme['template']==='core:dedicated-shop') {
                 $this->assertStringContainsString(self::MARKER,$rendered,$theme['slug']);
                 $this->assertStringContainsString('ra signed testweb compatibility',$rendered,$theme['slug']);
+                $this->assertStringContainsString('raTestwebEmptyHome()??home()',$rendered,$theme['slug']);
                 ++$count;
             } else {
                 $this->assertStringNotContainsString(self::MARKER,$rendered,$theme['slug']);
                 $this->assertStringNotContainsString('ra signed testweb compatibility',$rendered,$theme['slug']);
+                $this->assertStringNotContainsString('raTestwebEmptyHome()??home()',$rendered,$theme['slug']);
             }
         }
         $this->assertSame(72,$count);

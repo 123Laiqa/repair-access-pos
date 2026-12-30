@@ -23,7 +23,7 @@
   // branch holds and active service rules. Never fall back to template categories.
   const offered = p => {
     if (!p.raw.cat || [p.enabled,p.active,p.publish_website,p.categoryEnabled].some(v=>v===false || v===0 || v==='0')) return false;
-    if (p.channel === 'repair') return p.services?.some(s => s[0]) === true;
+    if (p.channel === 'repair') return p.services?.some(s => s[0]) === true || (Array.isArray(p.askQuote) && p.askQuote.some(n => typeof n==='string' && !!n.trim()));
     if (p.channel === 'sell') return p.modelId && p.offerVersion && Number(p.price) >= 0;
     return Number(p.stock) > 0;
   };
@@ -162,7 +162,8 @@
     'testweb.phonelabs.co.uk', 'testweb.5gconnect.co.uk', 'testweb.hexhalifax.co.uk',
     'testweb.ifixrepairs.co.uk', 'testweb.mobilewhiz.co.uk', 'testweb.mobileboothsheffield.co.uk',
     'testweb.icanfix.co.uk', 'testweb.ifixscreens.uk', 'testweb.werepairanyphone.co.uk',
-    'testweb.topmobilerepair.co.uk', 'testweb.fonehutoldham.com'
+    'testweb.topmobilerepair.co.uk', 'testweb.fonehutoldham.com',
+    'testweb.houseofrepairs.co.uk', 'testweb.houseofrepairs.uk', 'testweb.westendrepairs.co.uk'
   ];
   const drawer = drawerHosts.includes(location.hostname) && document.getElementById('mobilemenu');
   if (drawer) {
@@ -198,6 +199,9 @@
         services.querySelector('.active')?.setAttribute('aria-current','page');
         back.replaceWith(services);
       }
+      // A contact entry is a route, not another device category submenu.
+      const store = drawer.querySelector('.mpanel[key="0"] [data-action="menu-item"][data-value="Our Store"]');
+      if (store) store.dataset.action = 'stores';
       if (!drawer.contains(document.activeElement)) {
         drawer.scrollTop = 0;
         (drawer.querySelector('.raq-services .active') || drawer.querySelector('.mback, .raq-services button'))?.focus({preventScroll:true});
@@ -308,6 +312,8 @@
         'Laptops & MacBooks':'Laptops','Gaming Consoles':'Gaming','Smartwatches':'Smartwatches'}[label];
       if (category && (!navTabs.includes('buy') ||
           !products.some(p=>p.channel==='buy' && offered(p) && p.raw.cat===category))) link.remove();
+      if (['Phone Repair','Tablet Repair','Laptop Repair','Console Repair','Book a Service'].includes(label)
+          && catalogueLoaded && (!navTabs.includes('repair') || !products.some(p=>p.channel==='repair' && offered(p)))) link.remove();
     }
     if (!Object.keys(marks).length) return;
     const strip = make('div','','raq-marks');

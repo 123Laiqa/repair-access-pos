@@ -63,6 +63,8 @@ function html(t) {
     const basket=page.locator('main');
     const text=await basket.innerText();
     assert.equal(await page.locator('[data-action="sell-home"]:visible').count(),Number(t.cta));
+    assert.doesNotMatch(text,/Trade in[.] Pay less[.]|approved credit|towards your new purchase/i);
+    assert.equal(await basket.getByRole('heading',{name:'Sell your device separately.'}).count(),Number(t.cta));
     assert.equal(await page.getByRole('heading',{name:'Get your valuation in store'}).count(),Number(t.contact));
     assert.equal(await page.getByRole('heading',{name:'Complete your upgrade'}).count(),Number(!!t.promo));
     if(t.contact) assert.equal(await page.getByRole('button',{name:'Find our store'}).count(),1);

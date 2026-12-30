@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\ResolveRegisteredStorefrontDomain;
 use App\Models\RaBranch;
 use App\Services\ShopRepairQuotations as Quotes;
 use App\Services\WebsiteJourneys;
@@ -161,8 +162,13 @@ final class ShopRepairQuotationController extends Controller
                 ->get(['q.id','q.service','b.name as brand','d.model']);
             abort_if($services->isEmpty(),404);
         }
+        $signedBranch = $r->attributes->get(ResolveRegisteredStorefrontDomain::QUOTE_BRANCH);
+        $branches = StorefrontTenant::branches();
+        if ($signedBranch !== null) {
+            $branches = $branches->where('id', $signedBranch)->values();
+        }
         return view('ra.quote-catalogue.public', ['models'=>$models,'services'=>$services,'filter'=>$filter,
-            'branches'=>StorefrontTenant::branches(),'requestKey'=>(string) Str::uuid(),
+            'branches'=>$branches,'signedTestweb'=>$signedBranch !== null,'requestKey'=>(string) Str::uuid(),
             'shopName'=>DB::table('ra_shops')->where('id',$shop)->value('name')]);
     }
 
@@ -178,7 +184,9 @@ final class ShopRepairQuotationController extends Controller
             $data = $r->validate(['branch'=>'required|integer|min:1','offer'=>'required|integer|min:1',
                 'name'=>'required|string|min:2|max:120','email'=>'required|email:rfc|max:254',
                 'message'=>'nullable|string|max:2000','request_key'=>'required|uuid']);
-            Quotes::receive($shop, $data + ['model'=>$model]);
+            $signedBranch = $r->attributes->get(ResolveRegisteredStorefrontDomain::QUOTE_BRANCH);
+            abort_if($signedBranch !== null && (int) $data['branch'] !== $signedBranch, 404);
+            Quotes::receive($shop, $data + ['model'=>$model], $signedBranch);
         } catch (ValidationException $error) {
             // Forms opened before the update posted to a generic URL. Resolve their selected offer if available.
             if ($model === null) {
