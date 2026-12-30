@@ -5,7 +5,8 @@
   if (!root || typeof sourceProducts !== 'function' || typeof modelCards !== 'function') return;
   const marks = __RA_MARKS__;
   const order = new Intl.Collator('en-GB', {numeric:true, sensitivity:'base'});
-  const rank = brand => /^(apple|iphone)\b/i.test(brand) ? 0 : /^samsung\b/i.test(brand) ? 1 : 2;
+  const rank = brand => /^(apple|iphone|ipad)\b/i.test(brand) ? 0 : /^samsung\b/i.test(brand) ? (/\bgalaxy s\b/i.test(brand) ? 1 : 1.5) : 2;
+  const brandOrder = (a,b) => rank(a)-rank(b) || order.compare(a,b);
   const generation = name => Number(name.match(/(?:iPhone |Galaxy S|Pixel )(\d+)/i)?.[1] || 0);
   const iphoneTier = name => {
     const model = name.match(/\biPhone (\d+)(.*)$/i);
@@ -51,9 +52,44 @@
       if (!models.has(label)) models.set(label, []);
       models.get(label).push(p);
     }
-    return [...brands].sort(([a],[b]) => rank(a)-rank(b) || order.compare(a,b));
+    return [...brands].sort(([a],[b]) => brandOrder(a,b));
+  }
+  // The brand step and the home page finder follow the menu: iPhone, Samsung, then the
+  // shop's own order for every other brand.
+  const ordered = list => [...list].sort((a,b) => rank(a)-rank(b));
+  if (typeof repairBrands === 'function') {
+    const native = repairBrands;
+    repairBrands = category => ordered(native(category));
+  }
+  if (typeof RK !== 'undefined' && typeof RK.brands === 'function') {
+    const native = RK.brands;
+    RK.brands = (...args) => ordered(native.apply(RK,args));
+  }
+  // Some shop colours leave white text on a white menu, or dark links on a dark banner.
+  const light = colour => {
+    const [r,g,b] = (colour.match(/[\d.]+/g) || []).map(v => {
+      const c = v/255;
+      return c<=.03928 ? c/12.92 : ((c+.055)/1.055)**2.4;
+    });
+    return .2126*r+.7152*g+.0722*b;
+  };
+  function readable(nav) {
+    const probe = make('i');
+    probe.style.color = 'var(--nav-hover,inherit)';
+    nav.append(probe);
+    const text = light(getComputedStyle(probe).color), back = light(getComputedStyle(nav).backgroundColor);
+    probe.remove();
+    if ((Math.max(text,back)+.05)/(Math.min(text,back)+.05) < 1.5) nav.style.setProperty('--nav-hover','var(--nav-ink,inherit)');
+    const hero = root.querySelector('main h1');
+    const bright = hero && getComputedStyle(hero).color;
+    if (!bright || light(bright) < .6) return;
+    for (const link of hero.closest('section')?.querySelectorAll('p > a.link') || []) link.style.color = bright;
   }
   let trigger, panel;
+  // A page drawn under a resting mouse must not open the menu over it. Wait for a real move.
+  let pointer = null, resting = null;
+  const rests = e => !!resting && e.clientX === resting.x && e.clientY === resting.y;
+  document.addEventListener('mousemove', e => {pointer = {x:e.clientX, y:e.clientY}}, true);
   function close(restore=false) {
     if (!panel) return;
     panel.remove();
@@ -157,15 +193,8 @@
   const barChanges = new MutationObserver(syncServices);
   window.addEventListener('resize',syncServices);
   // RaQuickModels::eligible checks signed enrollment and shop/branch before injection.
-  // Limit the drawer to the individually verified hosts even if enrollment expands later.
-  const drawerHosts = [
-    'testweb.phonelabs.co.uk', 'testweb.5gconnect.co.uk', 'testweb.hexhalifax.co.uk',
-    'testweb.ifixrepairs.co.uk', 'testweb.mobilewhiz.co.uk', 'testweb.mobileboothsheffield.co.uk',
-    'testweb.icanfix.co.uk', 'testweb.ifixscreens.uk', 'testweb.werepairanyphone.co.uk',
-    'testweb.topmobilerepair.co.uk', 'testweb.fonehutoldham.com',
-    'testweb.houseofrepairs.co.uk', 'testweb.houseofrepairs.uk', 'testweb.westendrepairs.co.uk'
-  ];
-  const drawer = drawerHosts.includes(location.hostname) && document.getElementById('mobilemenu');
+  // The server adds this file to signed test websites only.
+  const drawer = location.hostname.startsWith('testweb.') && document.getElementById('mobilemenu');
   if (drawer) {
     const mobile = matchMedia('(max-width:700px)');
     let restoreRoot = false;
@@ -251,6 +280,7 @@
     const header = root.querySelector('header');
     if (!header || header.dataset.raq) return syncServices();
     header.dataset.raq = '1';
+    resting = pointer;
     if (drawer) {
       const trigger = header.querySelector('.hamb');
       trigger?.setAttribute('aria-controls',drawer.id);
@@ -287,6 +317,7 @@
     if (bar) barChanges.observe(bar,{attributes:true,childList:true,subtree:true});
     syncServices();
     nav.dataset.raq = '1';
+    readable(nav);
     for (const button of nav.querySelectorAll('.navinner button')) {
       const category = button.dataset.value;
       if (!allowed.includes(category)) {button.remove(); continue}
@@ -302,8 +333,11 @@
       button.setAttribute('aria-controls','raq-picker');
       button.onmouseover = e => {
         e.stopPropagation();
+        if (rests(e)) return;
+        resting = null;
         if (matchMedia('(hover:hover) and (min-width: 701px)').matches) open(button,false);
       };
+      button.onmousemove = e => {if (resting && !rests(e)) button.onmouseover(e)};
       button.onclick = () => {
         if (panel && trigger === button && innerWidth <= 700) close(true);
         else if (panel && trigger === button) panel.querySelector('input').focus();
