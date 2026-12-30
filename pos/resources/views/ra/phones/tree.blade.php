@@ -7,9 +7,9 @@
 @include('ra.phones._nav')
 <div class="card"><form method="get" class="ph-row ph-hide" style="margin-bottom:14px">
 @foreach(range(0, 4) as $i)<div class="field"><label for="t-{{ $i }}">{{ $i ? 'Then' : 'Group by' }}</label><select id="t-{{ $i }}" name="by[]"><option value=""></option>@foreach(\App\Services\Phones\PhoneReports::LEVELS + \App\Services\Phones\PhoneReports::MORE_LEVELS as $k => $n)<option value="{{ $k }}" @selected(($order[$i] ?? '') === $k)>{{ $n }}</option>@endforeach</select></div>@endforeach
-<div class="field"><label for="t-p">Price</label><select id="t-p" name="price"><option value="own">Sale price</option>@foreach($lists as $l)<option value="{{ $l->id }}" @selected($price === (string) $l->id)>{{ $l->name }}</option>@endforeach<option value="none" @selected($price === 'none')>No price</option></select></div>
+<div class="field"><label for="t-p">Price</label><select id="t-p" name="price"><option value="own">Sale price</option>@if($trade)<option value="trade" @selected($price === 'trade')>Trade price</option>@endif @foreach($lists as $l)<option value="{{ $l->id }}" @selected($price === (string) $l->id)>{{ $l->name }}</option>@endforeach<option value="none" @selected($price === 'none')>No price</option></select></div>
 @if($branches->count() > 1)<div class="field"><label for="t-b">Branch</label><select id="t-b" name="branch"><option value="">All my branches</option>@foreach($branches as $b)<option value="{{ $b->id }}" @selected($branch === (int) $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
-<button class="btn soft">Show</button></form>
+<button class="btn soft">Show</button><button class="btn soft" type="button" onclick="var d=[].slice.call(document.querySelectorAll('.tr-w details')),o=d.some(function(x){return !x.open});d.forEach(function(x){x.open=o})">Open or close all</button></form>
 <div class="tr-w"><div><div class="tr-r tr-h"><span class="tr-n">Phone</span><span>In stock</span><span>Set aside</span><span>Ready</span><span>Price</span></div>
 @if($tree)@include('ra.phones._tree', ['nodes' => $tree, 'depth' => 0])@else<p>No phones in stock.</p>@endif</div></div>
 <p class="tiny">Set aside means on hold, in QC, with a technician, not processed, or reserved online. The Excel for buyers shows only phones ready to sell, and never your costs.</p></div>

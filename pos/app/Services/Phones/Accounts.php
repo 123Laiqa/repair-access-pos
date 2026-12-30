@@ -460,6 +460,32 @@ final class Accounts
         }, 3);
     }
 
+    /** Customers or suppliers whose account was taken off, so they are not offered on a form. @return list<int> */
+    public static function gone(int $shop, string $col): array
+    {
+        return self::on($shop) ? DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('active', false)->whereNull('merged_into')->whereNotNull($col)->pluck($col)->map(fn ($v) => (int) $v)->all() : [];
+    }
+
+    /** Takes an account off every list, or puts it back. Its past sales, payments and papers stay as they are, so nothing in the books changes. */
+    public static function remove(int $user, int $shop, int $id, bool $off): void
+    {
+        DB::transaction(function () use ($user, $shop, $id, $off) {
+            $a = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->whereNull('merged_into')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($a, 404);
+            if ($off && ($b = self::balance($shop, self::find($shop, $id)))) PhoneTrade::no('This account still has '.PhoneTrade::money(abs($b)).($a->kind === 'bank' ? ' in it' : ' to settle').'. Bring it to zero first.', 'account');
+            if ($off && $a->ra_customer_id && PhoneOrders::on() && DB::table('ra_phone_orders')->where('ra_shop_id', $shop)->where('ra_customer_id', $a->ra_customer_id)->where('status', 'open')->exists()) PhoneTrade::no('This customer has an open order. Finish or close it first.', 'account');
+            if ($off && PhoneRules::on() && DB::table('ra_monthly_costs')->where('ra_shop_id', $shop)->where('account_id', $id)->where('active', true)->exists()) PhoneTrade::no('This account has a monthly cost. Stop that first.', 'account');
+            DB::table('ra_trade_accounts')->where('id', $id)->update(['active' => !$off, 'updated_at' => now()]);
+            PhoneTrade::audit($shop, $user, $off ? 'accounts.taken_off' : 'accounts.put_back', ['account_id' => $id]);
+        }, 3);
+    }
+
+    /** An account that was taken off and has money on it again comes back by itself, so no debt is ever out of sight. */
+    public static function wake(int $shop, array $balances): void
+    {
+        if ($ids = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('active', false)->whereNull('merged_into')->pluck('id')->filter(fn ($i) => ($balances[(int) $i] ?? 0) !== 0)->all()) DB::table('ra_trade_accounts')->whereIn('id', $ids)->update(['active' => true, 'updated_at' => now()]);
+    }
+
     public static function merge(int $user, int $shop, int $from, int $to): void
     {
         if ($from === $to) PhoneTrade::no('Choose a different account.', 'into');

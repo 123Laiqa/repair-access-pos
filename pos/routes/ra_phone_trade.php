@@ -73,6 +73,19 @@ Route::middleware('auth')->prefix('pos/phones')->controller(X::class)->group(fun
     Route::post('/checks', 'checksFix')->middleware('throttle:20,1,ra-phones-save')->name('ra.phones.checks.fix');
 });
 
+Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers\RaPhoneMoreController::class)->group(function () {
+    Route::get('/levels', 'levels')->name('ra.phones.levels');
+    Route::post('/levels', 'levelsSave')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.levels.save');
+    Route::post('/trade-price', 'tradePrice')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.trade-price');
+    Route::get('/other-items', 'other')->name('ra.phones.other');
+    Route::post('/names', 'nameSave')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.names.save');
+    Route::get('/order/{id}/paper', 'orderPaper')->whereNumber('id')->name('ra.phones.order.paper');
+    Route::post('/order/{id}/paper', 'orderPaperSave')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.order.paper.save');
+    Route::get('/user-activity', 'people')->name('ra.phones.people');
+    Route::get('/new', 'news')->name('ra.phones.news');
+});
+Route::post('/pos/accounts/{id}/remove', [App\Http\Controllers\RaPhoneMoreController::class, 'accountRemove'])->whereNumber('id')->middleware(['auth', 'throttle:30,1,ra-accounts'])->name('ra.accounts.remove');
+
 // Orders from customers. "order" above is an order to a supplier.
 Route::middleware('auth')->prefix('pos/phones/orders')->controller(App\Http\Controllers\RaPhoneOrdersController::class)->group(function () {
     Route::get('/', 'index')->name('ra.phones.orders');

@@ -2487,3 +2487,51 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
 - **Five set jobs.** `RA_SHOP_JOBS_SHOPS=all`: the page is there for owners and managers of all 36 approved shops. No job is on except at shop 24, whose messages still go only to its own address. Undo: `RA_SHOP_JOBS_SHOPS=24`.
 - **CRM customer list, second pass (30 Dec).** `crmcompanycheck` then `crmcompany` with the owner's private list (not in the repo), CRM database tables backed up first. 41 rows, 8 records changed, 1 POS link added, none overwritten; a second check finds nothing more to fill. Company number and registered director are lines in the notes: the CRM has no field for them. Undo: the affected rows from `backups/crm-company-*.sql.gz`.
 - **Authenticator skips (branch claude/keen-mayer-59upyn, 1613449).** Read through and full suite re-run: 3,661 tests, no failures, 1 skipped. Not released; waits for the owner's yes. The migration name still has to go in `expected-pending-migrations.txt` at release.
+- **Phone trader screens released (PR 500, live dc228ca).** 3,667 tests, no failures, 1 skipped; migration tried up, down and up on MariaDB; rehearsal passed and database backed up. Seen only by the test shop and the POS test copies. Not tried: a real printer, phone camera, email or WhatsApp. Undo: revert the merge.
+
+## 30 Dec 2026: accessories by kind, model, length and power (switch `RA_ACCESSORY_TYPES_SHOPS`, on the branch, NOT released)
+
+Owner's pictures 34 to 38. Branch `claude/bold-keller-ix2maz`. Off for every shop until the switch is set (`0`, `24`, or `all`); with it off the Accessories tab is as before.
+
+- **Sort them.** When one category holds two or more kinds, the tab offers to sort it. The check page (`/pos/prices/accessories/sort`) shows what was found by name and asks only about the rest; the button counts what will move. Cases and screen protectors are linked to the model in their name. The shop presses it, nothing is sorted for a shop. A list that changed meanwhile is refused. Computer categories and items already in a usual category are left alone.
+- **Undo** (30 days) puts items back in their old category with their old links. One the shop moved by hand since then stays. No category is deleted; an emptied one only leaves the page.
+- **Types you sell.** The + opens a tick list with the new types, off until ticked, and "Name my own". Unticking only takes the column away.
+- **Chargers and cables.** Cables by length, plug chargers by power, wireless and car chargers as short lists. An older price for a plug keeps its item and is never put in a length or power; the shop is asked. A shop that has "Chargers" keeps that name.
+- **Tablets** have their own types. **Adapters, memory cards, stands, watch straps, straps and grips, trackers** stand under "You can add" and are made with their first price.
+- The loaded suggestions are used as they are. No new load is needed: `ra_price_page.accessory_types.suggested_as` maps our items to the list's words.
+- Also fixed, for every shop and without the switch: on a computer, typing a price in the Suggested prices view of Accessories saved it but showed a red error.
+
+Limits checked in `RaAccessoryTypesTest`: names, prices and stock are the same before and after sorting, undoing and ticking; other shops' items and models refused; cashiers get 404; no trade price on the pages or the website list.
+
+Tests (commit `96ca2ac`): `RaAccessoryTypesTest` 16; whole suite 3,662, all passed but 1 skipped (`RaSalesSiteTest` needs `website/posweb/build.py` run first). Migration check on MySQL 8.0 and MariaDB 10.6 passed. Looked at in a browser, computer and phone width, against the pictures.
+
+Count on a test copy with four made-up shops and the approved list (of 962):
+
+| Made-up shop | Before | After | After its own press | More when everything is ticked |
+|---|---|---|---|---|
+| Usual categories, 229 models | 598 | 654 | - | 260 |
+| One mixed list, 134 items, 229 models | 4 | 11 | 709 ("Sort them") | 205 |
+| Computer accessories only, 38 models | 0 | 1 | - | 22 |
+| No categories yet, 229 models | 0 | 0 | 654 ("Use these categories") | 260 |
+
+48 lines show nowhere: 36 are for phones the made-up shops do not have (iPhone 18 Pro, 18 Pro Max and Duo, Galaxy S27 and S27 Ultra), 5 are for iPads with no clear model or year, 2 for Amazon Kindle, 2 for film cut to size, 2 for creator items, and 1 is a plug charger with no power given. The count for the real shops is printed by `rehearse` (on its throwaway copy, before step 3); it was not run from this branch.
+
+Migration `2026_12_31_150000_add_accessory_types_and_sorting`: two new tables and two empty columns on `ra_catalog_product_details`; added to the expected list.
+Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo, before the switch goes off. The migration's `down()` drops only the new tables and columns.
+
+## 30 Dec 2026: phone trader screens, third batch after a live comparison (on the branch, NOT released)
+
+- Built: own places, makes, models and grades; stock against orders with a lowest number per model and a dashboard warning; a trade price per kind of phone; other items by supplier;
+  a count of moves by day and model; deleting an account (only at zero; it comes back by itself if money lands on it); supplier refunds in cash, card or bank with something taken off or added;
+  type, date, currency, discount, VAT and delivery note on the paper for a supplier; a seller discount and split payment on trade-in; user activity; What is new; charts; a report as a WhatsApp message;
+  three roles the owner can rename and tick, and six finer ticks; two more stock checks.
+- Settings, all per shop in Phone settings and all starting as before: price on a bulk sale, after saving, opening an IMEI, stock list groups, low models on the dashboard, repair without a price, chart over time, chart of shares.
+  Charts and the dashboard warning start switched on. New ticks start allowed, so nobody loses a page.
+- Reach: only shops in `RA_PHONE_TRADE_SHOPS` and test copies. No new `.env` switch.
+- Migration `2026_12_31_160000` is additive: `ra_unit_details.spot`, two columns on `ra_phone_returns`, tables `ra_phone_kinds`, `ra_phone_order_papers`, `ra_phone_names`. Every older page works before it has run (tested); the new pages say not found until then.
+- A payment on account settles repairs oldest first: already so, now with a test.
+- Tests: `RaPhoneMoreTest` (15) and one in `RaPhoneRepairsTest`. Browser at 1440 and 390 px with made-up records. Full suite in four parts: 3,683 tests, 1 skipped.
+  `RaSellerIdsTest` failed once from parts sharing one picture folder; alone it passes. The run also found that Clear test data did not list the new tables: added, and that part run again.
+  Email, WhatsApp, printers and MariaDB were not tried.
+- Left out: accessories below zero (one stock count is shared with the till and the website), signing in with a username (sign-in is shared by every shop), videos on What is new (none supplied), the internet address in user activity (personal data, not kept).
+- Rollback: revert the merge. The columns and tables can stay; `down()` takes them away. Phones in an own place keep the ordinary place Stock or On hold.

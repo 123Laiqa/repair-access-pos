@@ -27,7 +27,7 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
 
     private function people(int $shop)
     {
-        return DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']);
+        return DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->whereNotIn('id', \App\Services\Phones\Accounts::gone($shop, 'ra_customer_id'))->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']);
     }
 
     // ---------------------------------------------------------------- booking in
@@ -78,7 +78,8 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
         $p->para('For '.($who->name ?? '').(($who->phone ?? '') ? ', '.$who->phone : ''), 11, true);
         if ($b->note) $p->para($b->note);
         $p->y -= 8;
-        $p->table([['Repair', 55], ['Device', 150], ['IMEI', 95], ['Fault', 105], ['Ready by', 55], ['Charge', 55, 'r']], $rows->map(fn ($t) => [PhoneRepairs::code((int) $t->id), trim($t->device_brand.' '.$t->device_model), (string) $t->imei_serial, Str::limit($t->fault, 60), $t->due_date ? CarbonImmutable::parse($t->due_date)->format('d M') : '', $t->quote_pence ? T::money((int) $t->quote_pence) : 'To quote'])->all());
+        $none = \App\Services\Phones\PhoneRules::shop($shop)['no_price'] === 'tbc' ? 'TBC' : 'To quote';
+        $p->table([['Repair', 55], ['Device', 150], ['IMEI', 95], ['Fault', 105], ['Ready by', 55], ['Charge', 55, 'r']], $rows->map(fn ($t) => [PhoneRepairs::code((int) $t->id), trim($t->device_brand.' '.$t->device_model), (string) $t->imei_serial, Str::limit($t->fault, 60), $t->due_date ? CarbonImmutable::parse($t->due_date)->format('d M') : '', $t->quote_pence ? T::money((int) $t->quote_pence) : $none])->all());
         $p->room(30);
         $p->text(555, $p->y, $rows->count().($rows->count() === 1 ? ' device, ' : ' devices, ').T::money((int) $rows->sum('quote_pence')), 12, true, 'r');
         $p->y -= 18;

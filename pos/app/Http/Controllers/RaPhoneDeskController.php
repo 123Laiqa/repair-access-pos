@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{PhoneList, PhoneMoves, PhoneStock, PhoneTrade as T};
+use App\Services\Phones\{PhoneLevels, PhoneList, PhoneMoves, PhoneNames, PhoneRules, PhoneStock, PhoneTrade as T};
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +41,7 @@ class RaPhoneDeskController extends RaPhoneTradeController
         $place = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $ids)->whereIn('status', PhoneMoves::owned())->groupBy('status')->selectRaw('status, COUNT(*) as n')->pluck('n', 'status');
         $serials = DB::table('ra_stocks as k')->join('ra_products as p', 'p.id', '=', 'k.ra_product_id')->where('k.ra_shop_id', $shop)->whereIn('k.ra_branch_id', $ids);
         $other = (int) (clone $serials)->sum('k.quantity') - (int) ($place['in_stock'] ?? 0);
-        return view('ra.phones.home', ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'over' => array_values($over), 'months' => $months, 'top' => $top, 'branches' => $branches, 'place' => $place, 'other' => max(0, $other),
+        return view('ra.phones.home', ['low' => PhoneRules::shop($shop)['low_alert'] === 'yes' ? PhoneLevels::low($shop, $ids) : 0, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'over' => array_values($over), 'months' => $months, 'top' => $top, 'branches' => $branches, 'place' => $place, 'other' => max(0, $other),
             'returned' => (int) $in(DB::table('ra_phone_returns')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $ids)->where('kind', 'customer'), 'created_at')->sum('unit_count'),
             'repairs' => [['Booked in', (int) $day($repairs(), 'r.created_at')->count(), []], ['Repaired', $did(['ready', 'completed']), []], ['Handed over', $did(['collected']), []],
                 ['In progress', (int) $repairs()->whereIn('r.status', ['pending', 'diagnosing', 'waiting_approval', 'waiting_parts', 'in_progress'])->count(), []], ['Ready to collect', (int) $repairs()->whereIn('r.status', ['ready', 'completed'])->count(), ['status' => 'ready']], ['Payments taken', T::money($paid), []], ['Refunds paid', T::money($back), []]]]);
@@ -50,22 +50,23 @@ class RaPhoneDeskController extends RaPhoneTradeController
     // ---------------------------------------------------------------- one price for a kind of phone
 
     /** Phones in stock put together by type, make, model, size and grade. */
-    private function kinds(int $shop, array $ids)
+    public function kinds(int $shop, array $ids)
     {
         return PhoneStock::dress($shop, PhoneStock::query($shop, $ids)->whereIn('u.status', PhoneMoves::owned())->orderBy('u.id')->get())
-            ->groupBy(fn ($u) => substr(hash('sha256', json_encode([(string) $u->type, $u->make, $u->model, (string) $u->capacity, (string) $u->grade])), 0, 20));
+            ->groupBy(fn ($u) => PhoneLevels::kind($u));
     }
 
     public function rates(Request $r)
     {
         [$shop, $branches] = $this->who($r);
         $ids = $branches->pluck('id')->all();
-        $rows = $this->kinds($shop, $ids)->map(function ($g, $key) {
+        $trade = PhoneLevels::trade($shop);
+        $rows = $this->kinds($shop, $ids)->map(function ($g, $key) use ($trade) {
             $u = $g[0]; $p = $g->pluck('price')->unique()->sort()->values(); $c = $g->pluck('cost')->filter(fn ($v) => $v !== null);
-            return ['price' => $p->count() === 1 ? $p[0] : null, 'type' => $u->type, 'make' => $u->make, 'model' => $u->model, 'capacity' => $u->capacity, 'grade' => $u->grade, 'total' => $g->count(), 'cost' => $c->count() ? intdiv((int) $c->sum(), $c->count()) : null,
+            return ['price' => $p->count() === 1 ? $p[0] : null, 'trade' => $trade[$key] ?? null, 'type' => $u->type, 'make' => $u->make, 'model' => $u->model, 'capacity' => $u->capacity, 'grade' => $u->grade, 'total' => $g->count(), 'cost' => $c->count() ? intdiv((int) $c->sum(), $c->count()) : null,
                 '_small' => ['price' => $p->count() === 1 ? '' : T::money($p[0]).' to '.T::money($p->last())], '_key' => $key];
         })->sortBy(fn ($x) => mb_strtolower($x['make'].' '.$x['model'].' '.$x['capacity'].' '.$x['grade']), SORT_NATURAL)->values();
-        $list = PhoneList::show($r, 'phone-prices', ['price' => ['Price', 'money'], 'type' => ['Type'], 'make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Size'], 'grade' => ['Grade'], 'cost' => ['Average cost', 'money'], 'total' => ['In stock', 'num']], $rows, ['sum' => ['total'], 'empty' => 'No phones in stock.']);
+        $list = PhoneList::show($r, 'phone-prices', ['price' => ['Price', 'money']] + (PhoneNames::on() ? ['trade' => ['Trade price', 'money']] : []) + ['type' => ['Type'], 'make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Size'], 'grade' => ['Grade'], 'cost' => ['Average cost', 'money'], 'total' => ['In stock', 'num']], $rows, ['sum' => ['total'], 'empty' => 'No phones in stock.']);
         return is_array($list) ? view('ra.phones.rates', $list) : $list;
     }
 
@@ -91,16 +92,35 @@ class RaPhoneDeskController extends RaPhoneTradeController
     public function names(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $of = $r->validate(['of' => 'nullable|in:make,model,grade'])['of'] ?? 'make';
+        $of = $r->validate(['of' => 'nullable|in:make,model,grade'.(PhoneNames::on() ? ',place' : '')])['of'] ?? 'make';
         $stock = PhoneStock::dress($shop, PhoneStock::query($shop, $branches->pluck('id')->all())->whereIn('u.status', PhoneMoves::owned())->get())->countBy(fn ($u) => mb_strtolower((string) $u->$of));
+        $own = PhoneNames::list($shop, $of)->keyBy(fn ($x) => mb_strtolower($x->name).($of === 'model' ? '|'.mb_strtolower($x->make) : ''));
+        $mine = PhoneRules::may($r->user(), 'prices') && PhoneNames::on();
+        $do = fn (string $name, string $make, bool $off) => $mine ? [[$off ? 'Offer it again' : 'Stop offering it', route('ra.phones.names.save'), $off ? 'open' : 'shut', ['post' => ['of' => $of, 'name' => $name, 'make' => $make, 'do' => $off ? 'on' : 'off']]]] : [];
+        if ($of === 'place') return $this->placeNames($r, $shop, $branches->pluck('id')->all(), $own, $do);
         $cols = $of === 'model' ? ['k.make', 'k.model'] : ["k.$of"];
         $rows = DB::table('ra_phone_products as k')->leftJoin('ra_serial_units as u', 'u.ra_product_id', '=', 'k.ra_product_id')->where('k.ra_shop_id', $shop)->whereNotNull("k.$of")->where("k.$of", '<>', '')->groupBy($cols)->orderBy($cols[0])->when($of === 'model', fn ($q) => $q->orderBy('k.model'))
             ->get([...$cols, DB::raw('COUNT(DISTINCT k.ra_product_id) as kinds'), DB::raw('COUNT(u.id) as ever'), DB::raw('MIN(k.created_at) as first')]);
-        $word = ['make' => 'Make', 'model' => 'Model', 'grade' => 'Grade'][$of];
-        $list = PhoneList::show($r, $of.'s', ['name' => [$word]] + ($of === 'model' ? ['make' => ['Make']] : []) + ['first' => ['Added', 'day'], 'now' => ['In stock', 'num'], 'ever' => ['Ever had', 'num'], 'active' => ['Active']],
-            $rows->map(fn ($x) => ['name' => $x->$of, 'make' => $x->make ?? '', 'first' => $x->first, 'now' => $n = $stock[mb_strtolower($x->$of)] ?? 0, 'ever' => (int) $x->ever, 'active' => $n ? 'Yes' : 'No', '_to' => ['name' => route('ra.phones.items', ['f' => [$of => $x->$of]])]]),
+        $word = PhoneNames::OF[$of];
+        // The shop's own names that no phone has had yet.
+        $have = $rows->map(fn ($x) => mb_strtolower($x->$of).($of === 'model' ? '|'.mb_strtolower((string) $x->make) : ''))->flip();
+        foreach ($own as $k => $x) if (!isset($have[$k])) $rows->push((object) [$of => $x->name, 'make' => $of === 'model' ? $x->make : ($of === 'make' ? $x->name : ''), 'ever' => 0, 'first' => $x->created_at]);
+        $off = fn ($x) => (bool) ($own[mb_strtolower($x->$of).($of === 'model' ? '|'.mb_strtolower((string) $x->make) : '')]->off ?? false);
+        $list = PhoneList::show($r, $of.'s', ['name' => [$word]] + ($of === 'model' ? ['make' => ['Make']] : []) + ['first' => ['Added', 'day'], 'now' => ['In stock', 'num'], 'ever' => ['Ever had', 'num'], 'active' => ['Active']] + (PhoneNames::on() ? ['offer' => ['Offered on forms']] : []),
+            $rows->map(fn ($x) => ['name' => $x->$of, 'make' => $x->make ?? '', 'first' => $x->first, 'now' => $n = $stock[mb_strtolower($x->$of)] ?? 0, 'ever' => (int) $x->ever, 'active' => $n ? 'Yes' : 'No', 'offer' => $off($x) ? 'No' : 'Yes', '_do' => $do($x->$of, (string) ($x->make ?? ''), $off($x)), '_to' => ['name' => route('ra.phones.items', ['f' => [$of => $x->$of]])]]),
             ['keep' => ['of' => $of], 'sum' => $of === 'model' ? [] : ['now', 'ever'], 'empty' => 'None yet. They come from the phones you add.']);
-        return is_array($list) ? view('ra.phones.names', $list + ['of' => $of, 'word' => $word]) : $list;
+        return is_array($list) ? view('ra.phones.names', $list + ['of' => $of, 'word' => $word, 'mine' => $mine]) : $list;
+    }
+
+    /** The usual places, and the shop's own ones, with how many phones are in each. */
+    private function placeNames(Request $r, int $shop, array $ids, $own, \Closure $do)
+    {
+        $n = DB::table('ra_serial_units as u')->leftJoin('ra_unit_details as i', 'i.ra_serial_unit_id', '=', 'u.id')->where('u.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $ids)->whereIn('u.status', PhoneMoves::owned())->groupBy('u.status', 'i.spot')->selectRaw('u.status, i.spot, COUNT(*) as n')->get();
+        $at = fn (string $status, ?string $spot) => (int) $n->where('status', $status)->filter(fn ($x) => (in_array($status, PhoneMoves::SPOTS, true) ? (string) $x->spot : '') === (string) $spot)->sum('n');
+        $rows = collect(PhoneMoves::PLACES)->map(fn ($w, $k) => ['name' => $w, 'sells' => $k === 'in_stock' ? 'Yes' : 'No', 'now' => $at($k, null), 'offer' => 'Yes', '_to' => ['name' => route('ra.phones', ['place' => $k])]])->values()
+            ->merge($own->values()->map(fn ($x) => ['name' => $x->name, 'sells' => $x->sells ? 'Yes' : 'No', 'now' => $at($x->sells ? 'in_stock' : 'held', $x->name), 'offer' => $x->off ? 'No' : 'Yes', '_to' => ['name' => route('ra.phones', ['f' => ['place' => $x->name]])], '_do' => $do($x->name, '', (bool) $x->off)]));
+        $list = PhoneList::show($r, 'places', ['name' => ['Place'], 'sells' => ['Phones here can be sold'], 'now' => ['Phones', 'num'], 'offer' => ['Offered on forms']], $rows, ['keep' => ['of' => 'place'], 'sum' => ['now']]);
+        return is_array($list) ? view('ra.phones.names', $list + ['of' => 'place', 'word' => 'Place', 'mine' => PhoneRules::may($r->user(), 'prices')]) : $list;
     }
 
     // ---------------------------------------------------------------- end of day
