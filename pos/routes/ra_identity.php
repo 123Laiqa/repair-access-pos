@@ -62,3 +62,9 @@ Route::prefix('/api/v1/eva-training')->middleware('throttle:120,1')->controller(
     Route::post('/lessons/{lesson}', 'change')->whereNumber('lesson');
     Route::post('/lessons/{lesson}/delete', 'delete')->whereNumber('lesson');
 });
+
+// Work mailboxes for our own team, from the CRM's staff page: signed server calls, 404 until RA_STAFF_MAILBOXES is on.
+Route::prefix('/api/v1/staff-mailboxes')->middleware('throttle:20,1')->controller(\App\Http\Controllers\RaStaffMailboxController::class)->group(function () {
+    Route::post('/', 'create');
+    Route::post('/password', 'password');
+});

@@ -29,7 +29,7 @@ try {
     $go(null, 'POST', '/login', ['email' => $sam->email, 'password' => 'Newer-pass-12345']); $say('as the main one does', Auth::id() === $sam->id);
     $go(null, 'POST', '/login', ['email' => 'second-sam@example.test', 'password' => 'Wrong-pass-12345']); $say('a wrong password opens nothing', Auth::id() === null);
     $sam->update(['status' => 'suspended']); $go(null, 'POST', '/login', ['email' => 'second-sam@example.test', 'password' => 'Newer-pass-12345']); $say('a suspended person can\'t use it', Auth::id() === null); $sam->update(['status' => 'active']);
-    Notification::fake(); $app->instance('auth.password', new Illuminate\Auth\Passwords\PasswordBrokerManager($app)); DB::table('password_reset_tokens')->delete(); Illuminate\Support\Facades\Password::clearResolvedInstances();
+    Notification::fake(); $app->instance('auth.password', new Illuminate\Auth\Passwords\PasswordBrokerManager($app)); DB::table('password_reset_tokens')->where('email', $sam->email)->delete(); Illuminate\Support\Facades\Password::clearResolvedInstances();
     $go(null, 'POST', '/forgot-password', ['email' => 'second-sam@example.test']); $say('a forgotten password typed with the second address reaches the main one', Notification::sent($sam, Illuminate\Auth\Notifications\ResetPassword::class)->count() === 1);
     foreach ([$boss->email, 'second-sam@example.test'] as $e) $go($boss, 'POST', "$S/emails", ['email' => $e]); $say('an address in use can\'t be added', count(SignInEmail::others($sam)) === 1);
     $go($boss, 'POST', '/admin/users', ['name' => 'Copy', 'email' => 'second-sam@example.test']); $say('nor given to a new person', !User::where('name', 'Copy')->exists());
