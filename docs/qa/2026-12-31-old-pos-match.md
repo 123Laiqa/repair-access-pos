@@ -22,6 +22,7 @@ The customer likes the design, so the look stays. Only the words and the order c
 - A test copy is not switched on by itself. `ra-release.sh` has to be told about the new name before it can set it.
 - Every word is in one file, `pos/app/Services/Phones/OldWords.php`. A list's values, search, sorting, Excel and print are untouched;
   the Excel file gets the old headings too.
+- The staff app's phone trader menu is read from the same list, so it gets the old menu names too. Its own screens keep our words.
 - Order rule: the old columns come first, in the old order. A column of ours that the old POS doesn't have stays, after them.
   A column the old POS has and we don't is not added (it would be an empty column).
 
@@ -93,6 +94,7 @@ Item Movement, Users. The groups were already in the old order.
 - `RaPhoneMatchTest` (5): switch off, nothing changes; menu names and order for the matched shop, not for another trader, not for a cashier,
   not for a shop without the phone trader screens; twenty lists heading by heading; the Excel file; search and sort still work; every old word
   stands for a column and a page that exist; the phones on the price pages by shop, branch and role, never a cost.
+- Full suite in four parts, SQLite: 3,812 tests, no failures, 1 skipped (`RaPilotExchangeTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first.
 - Browser, made-up phones: menu and lists with the switch on at 1440 px; the price grid with phones at 1440 and 390 px (no sideways scroll of the page).
 - Not tried: MariaDB, the Spanish pages with the switch on, the lists at 390 px with the switch on.
 

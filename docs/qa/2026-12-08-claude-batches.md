@@ -2785,5 +2785,5 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 - **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
 - **Waiting for the owner's list**: the sale page, the reports with their Simple and Detailed forms (`PhoneReports::FORMS` unchanged), every form and button, the dashboard, setting names.
 - No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
-- Tests: `RaPhoneMatchTest` (5). Full suite: see the table file's handover note in the pull request or the Main chat.
+- Tests: `RaPhoneMatchTest` (5). Full suite in four parts, SQLite: 3,812 tests, no failures, 1 skipped (`RaPilotExchangeTest`, the browser journey). The three `RaSalesSiteTest` tests stop with an error until `website/posweb/build.py` has run; after it they pass. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`; revert the commit for the price pages.
