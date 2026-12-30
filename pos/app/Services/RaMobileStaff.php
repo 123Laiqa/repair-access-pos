@@ -29,6 +29,15 @@ class RaMobileStaff
     /** What a look-only phone may still send: its own sign-in, its branch, opening a page (look only too, see RaAppWebSession), and signing a phone out. Anything else, new pages included, is refused. */
     private const LOOK_ONLY_MAY = '#^api/v1/staff/(auth/logout|context/branch|web-pass|sessions/[0-9]+/revoke)$#';
 
+    /** How the private iPhone test app's sign-ins are kept, so they can be told apart. Every other phone is 'ios' or 'android'. */
+    public const IPHONE_TEST = 'ios-test';
+
+    /** What kind of phone is signing in. Only an iPhone build made as the test app says so; from Android the word is ignored. */
+    public static function platform(string $platform, ?string $build): string
+    {
+        return $platform === 'ios' && $build === 'iphone-test' ? self::IPHONE_TEST : $platform;
+    }
+
     public static function lookOnly(int $shop): bool
     {
         return \App\Services\AgentPro\EvaVoice::named((string) config('ra_mobile_staff.read_only_shops'), $shop);
@@ -133,6 +142,7 @@ class RaMobileStaff
         if (!$s->last_used_at || now()->diffInMinutes($s->last_used_at, true) >= 5) {
             DB::table('ra_mobile_sessions')->where('id', $s->id)->update(['last_used_at' => now()]);
         }
+        RaAppWeb::from($s);
         return [$u, $s];
     }
 
