@@ -41,5 +41,15 @@ global.raCollectionActive=()=>true;global.repairFulfilmentFor=()=>({inlineElemen
  await btn.events.click();await Promise.resolve();await Promise.resolve();
  assert.equal(paid,1);assert.equal(redirected,'/shop-paid.php?ref=REP-ABCDE1234567&session_id=cs_test_fixture');
  assert.equal(redirected.includes('secret'),false);
+ panel=null;SHOP.repairWays.paymentMode='live';
+ const live={mode:'live',host:'testweb.hexhalifax.co.uk',publishableKey:'pk_live_fixture',sessionId:'cs_live_fixture',clientSecret:'cs_live_fixture_secret_fixture',ref:'REP-ABCDE1234567',duePence:1100,wallets:{applePay:false,googlePay:true}};
+ for(const origin of ['https://testweb.phonelabs.co.uk','https://hexhalifax.co.uk','http://'+live.host]){
+  location.origin=origin;await assert.rejects(raInlineElementsMount(live,'repair',11000));assert.equal(mounted,1);
+ }
+ location.origin='https://'+live.host;session.id=live.sessionId;session.livemode=true;
+ window.Stripe=key=>{assert.equal(key,live.publishableKey);return {initCheckoutElementsSdk(o){assert.equal(o.clientSecret,live.clientSecret);return checkout}}};
+ await raInlineElementsMount(live,'repair',11000);
+ assert.equal(mounted,2);assert.deepEqual(lastOptions.paymentMethodOrder,['card','apple_pay','google_pay']);
+ assert.equal(lastOptions.wallets.applePay,'never');assert.equal(lastOptions.wallets.googlePay,'auto');
  console.log('Mock Stripe UI: contract checks passed, no actual provider network or card input.');
 })().catch(e=>{console.error(e);process.exit(1)});

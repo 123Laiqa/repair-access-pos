@@ -145,6 +145,12 @@ final class StorefrontRequests
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
         $normalOnline=$normalPaymentEnabled && ($d['repair_payment']??null)==='online';
         $paymentHold=$collectionPayment || $normalOnline || ($retailPilot && ($d['retail_payment']??'')==='online');
+        // Reject a missing Elements request before reserving capacity. Resolve provider identity outside row locks.
+        if ($paymentHold && RaTestwebPaymentReview::scoped($shop)
+            && (($input['inline_elements']??false)!==true || $branch!==StorefrontTenant::branch()
+                || !app(RaInlineRepairCheckout::class)->canOffer($shop,$d['type']))) {
+            self::reject('Secure checkout is unavailable for this selection.');
+        }
         if (isset($d['hosted_klarna']) && ($d['hosted_klarna']!==true || !$paymentHold
             || ($input['inline_elements']??false)!==true || isset($d['repair_payment_method'])
             || !app(RaInlineRepairCheckout::class)->canOfferKlarna($shop,$d['type']))) self::reject('Klarna is unavailable for this selection.');
@@ -399,6 +405,10 @@ final class StorefrontRequests
                         'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
                 }
             }
+            if ($paymentHold && RaTestwebPaymentReview::scoped($shop)) {
+                $paymentKey=$retailPilot?'online_payment':($collectionPayment?'collection_payment':'repair_payment');
+                $details[$paymentKey]['signed_branch']=$branch;
+            }
             if (!empty($d['hosted_klarna'])) {
                 $paymentKey=$collectionPayment?'collection_payment':($normalOnline?'repair_payment':'online_payment');
                 $due=$details[$paymentKey]['amount_pence'];
@@ -418,11 +428,10 @@ final class StorefrontRequests
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
     }
 
-    private static function phoneLabsPaidRepair(object $record, ?array $payment): bool
+    private static function verifiedPaidRepair(object $record, ?array $payment): bool
     {
         // The scheduled worker has no request host. Use the verified payment snapshot.
-        return (int)$record->ra_shop_id===3 && $record->kind==='repair'
-            && ($payment['host']??null)==='testweb.phonelabs.co.uk'
+        return $record->kind==='repair' && $payment && RaTestwebPaymentReview::recorded($record,$payment)
             && ($payment['mode']??null)==='live' && ($payment['status']??null)==='paid'
             && !empty($payment['stripe_account']) && isset($payment['paid_pence']);
     }
@@ -432,7 +441,7 @@ final class StorefrontRequests
         $p=RaCollectionOnlinePay::snapshot($record);
         if ($p && ($p['status']??null)!=='paid') return;
         self::email($record);
-        $settlement=self::phoneLabsPaidRepair($record,$p) ? [
+        $settlement=self::verifiedPaidRepair($record,$p) ? [
             'Paid online'=>'£'.number_format($p['paid_pence']/100,2),
             'Remaining balance'=>'£'.number_format(($record->total_pence-$p['paid_pence'])/100,2),
         ] : [];
@@ -552,7 +561,7 @@ final class StorefrontRequests
             if ((int) $r->ra_shop_id === StorefrontTenant::shop()) {
                 try { $shopName = StorefrontTenant::publicProfile()['name'] ?: $shopName; } catch (\Throwable) {}
             }
-            $paidRepairRequest=self::phoneLabsPaidRepair($r,$cp);
+            $paidRepairRequest=self::verifiedPaidRepair($r,$cp);
             $headlineKind = $kind;
             $kind = $r->kind;
             $delivery=($details['method']??'store')==='delivery';
