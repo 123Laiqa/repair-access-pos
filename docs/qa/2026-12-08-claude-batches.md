@@ -2660,3 +2660,23 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Cause: `RaAgentTyped::honest()` looks only at the newest answer from the page. A `look` after a press that saved nothing carries no `nothing_saved`, so the claim goes through. Live has the same gap. Also: an amount typed while the sale card waits should fill Cash tendered and press Complete sale once, not build the basket again.
 - To release after a fix: revert 47f5baf on this branch first, or git will leave the held changes out.
 
+## 30 Dec 2026: typed Repair Agent chat, second part (branch `claude/friendly-lovelace-9delul`)
+
+- Fixes on top of PR 504. The 50 requests: `docs/qa/2026-12-30-typed-agent-50.md`.
+- Fixed: two repairs in one message go on one booking; a cashier may add a missing price for a booking; the customer already picked is no longer lost when the booking page is opened again, or typed in twice; one yes books it without asking about the IMEI again; the till is searched with the shop's exact product name (`check_products`); the search result and the tile of one product no longer count as two; it can't say saved, booked or sold while a card still waits; a new product gets a stock code.
+- Shared file: `public/js/ra-eva-hands.js`, one line in `press` (the till shows a product twice). Eva on a call gains the same.
+- Switch: `RA_AGENT_TYPED_SHOPS`, as before. No new switch. No database change.
+- Needs Google on paid use for real shops: a free key stops at 15 requests a minute and 500 a day, and a booking takes about 8 to 16.
+- Not tried: the POS's own Google address with a real key from this branch, and all 50 in one run on the final code.
+- Full suite on this code: 3,751 passed, 1 skipped, 0 failed.
+- Undo: revert the merge, or `RA_AGENT_TYPED_SHOPS=0`.
+
+## 30 Dec 2026: typed chat, false "I've completed the sale" fixed (branch `claude/friendly-lovelace-9delul`)
+
+- Found by the Main chat before release: with "they gave a tenner" typed while the sale's card waited, the chat started over and wrote that the sale was completed. Nothing was recorded. Live at shop 44 has the same gap.
+- Now it says saved, sold, booked, paid or done only when the POS has said so in that job. The record is kept on the server, so a look or a new page in between changes nothing. Any other such sentence is taken out and the person is told that it isn't saved.
+- Something typed while a card waits: the old card is put away unsaved, the box is filled, and the same button brings a new card. The tap on Yes is still theirs.
+- The till is not opened again with things in the basket, and the chat is told what is in it.
+- After a tap, an error on the page now counts as not saved. This one is in the shared `ra-eva-hands.js`, so Eva on a call gets it too.
+- Checked in a browser with scripted answers (Google's free key was used up): the wrong steps of that day no longer claim a sale; the right ones sell on the tap, stock 40 to 39. Not yet tried with Google's real answers.
+- Full suite in four parts: 3,770 passed, 1 skipped, 0 failed. No database change, no new switch.

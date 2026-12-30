@@ -60,7 +60,7 @@ final class RaAgentTyped
             else $contents[] = ['role' => $role, 'parts' => [['text' => $text]]];
         }
         return self::run($u, $t, ['id' => (string) Str::uuid(), 'user' => (int) $u->id, 'shop' => (int) $u->ra_shop_id, 'thread' => (int) $t->id, 'said' => $body, 'asked' => $asked || !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null,
-            'contents' => $contents, 'map' => $mask->map, 'steps' => 0, 'again' => 0, 'wait' => !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null, 'card' => null, 'extra' => null, 'taps' => 0, 'pending' => null]);
+            'contents' => $contents, 'map' => $mask->map, 'steps' => 0, 'again' => 0, 'first' => $body, 'wait' => $wait = !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null, 'card' => null, 'extra' => null, 'taps' => $wait ? 1 : 0, 'pending' => null]);
     }
 
     /** What is beside the chat now. Only the page's own name, never what is on it. */
@@ -68,7 +68,7 @@ final class RaAgentTyped
     {
         $path = (string) parse_url((string) ($screen['page'] ?? ''), PHP_URL_PATH);
         $name = $path === '' ? null : (collect(EvaVoice::pages($u))->search(fn ($p) => parse_url($p['url'], PHP_URL_PATH) === $path) ?: 'a POS page');
-        $say = array_filter([$name ? "Open beside the chat: $name. Use look before you work on it." : null, !empty($screen['waiting']) ? 'A card with Yes and No from the open page is waiting on the screen: if they agree, call go_ahead.' : null,
+        $say = array_filter([$name ? "Open beside the chat: $name. Use look before you work on it." : null, !empty($screen['waiting']) ? 'A card with Yes and No from the open page is waiting on the screen: if they agree, call go_ahead. If they tell you something new instead, such as the cash they were given, call fill with just that box: the card comes back with it. Do not start the job again, and ask them to tap Yes.' : null,
             $path === route('ra.fast_repair', [], false) && preg_grep('/^book_repair /', self::did(['thread' => (int) $t->id])) ? 'The booking is filled in there already, so do not call book_repair again for it. When they say yes to booking it, press Next until "Confirm booking" shows, then press that with agreed.' : null,
             ($did = self::did(['thread' => (int) $t->id])) ? 'What you did in this chat so far, oldest first: '.implode('; ', $did).'. Carry on from there and never do a saved step again.' : null,
             RaAgentJobs::waiting($u, (int) $t->id) ? 'The card from price_job is waiting on the screen: if they agree, call price_job with agreed and no items.' : null]);
@@ -97,6 +97,7 @@ final class RaAgentTyped
         $mask = new RaAgentMask($s['shop'], $s['map']);
         if ($s['pending'] === null) { // finished before: only a tap on its card carries on
             abort_unless($told !== null && $s['taps'] > 0, 409, 'That job has ended. Ask me again.');
+            $s['ran'] = true; self::noted($s['thread'], $s['proof'] = (bool) preg_match('/carried it out|It is all saved/', $told));
             $s['taps']--; $s['wait'] = false; $s['said'] = ''; $s['asked'] = false; $s['steps'] = 0; $s['card'] = $s['extra'] = null;
             $s['contents'][] = ['role' => 'user', 'parts' => [['text' => '(From the POS, not from the person: '.self::short($mask->hide($told, false)).')']]];
         } else {
@@ -142,8 +143,12 @@ final class RaAgentTyped
             $r = $p['done']; $what = array_intersect_key($p['asked'] ?? [], array_flip(['page', 'search', 'button', 'model', 'repair', 'walk_in']));
             if (!empty($p['asked']['fields'])) $what['fields'] = array_column(array_filter((array) $p['asked']['fields'], 'is_array'), 'field'); // which boxes, never what went in them
             $what = preg_replace('/\[\w+ \d+\]/', 'the customer', json_encode($what, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); // the numbers in brackets start again with each message
-            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card'], true) || isset($r['error'])) continue;
+            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card'], true) || (isset($r['error']) && !in_array($p['name'], ['press', 'go_ahead', 'price_job', 'stock_job'], true))) continue;
+            // Did this step save, or start something that is not saved yet? Looking and opening a page change nothing.
+            if (isset($r['saved'])) { self::noted($s['thread'], true); $s['ran'] = $s['proof'] = true; $s['wait'] = isset($r['stock']); }
+            elseif (isset($r['waiting']) || in_array($p['name'], ['press', 'go_ahead', 'fill', 'price_job', 'stock_job', 'book_repair', 'booking_customer'], true)) { self::noted($s['thread'], false); $s['ran'] = true; $s['wait'] = isset($r['waiting']) || (in_array($p['name'], ['price_job', 'stock_job'], true) ? $s['card'] !== null : $s['wait'] && $p['name'] !== 'go_ahead'); }
             if ($p['name'] === 'booking_customer') { if (isset($r['customer'])) $did[] = 'the customer is on the booking'; continue; }
+            if (isset($r['error'])) continue;
             $did[] = in_array($p['name'], ['price_job', 'stock_job'], true) ? (isset($r['saved']) ? 'price_job SAVED: '.implode(', ', $r['saved']) : $p['name'].' read back, waits for their yes') : $p['name'].' '.mb_substr($what, 0, 300).(isset($r['waiting']) ? ' waits for their yes' : (isset($r['saved']) ? ' SAVED' : ''));
         }
         Cache::put("agent-typed-did:{$s['thread']}", array_slice($did, -8), now()->addHours(6));
@@ -205,6 +210,7 @@ final class RaAgentTyped
         if (!$said[1]) return [];
         preg_match_all('/\d[\d,]*(?:\.\d{1,2})?/', json_encode($contents, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $given);
         $known = array_flip(array_map($pence, $given[0]));
+        foreach (['fiver' => 500, 'tenner' => 1000, 'twenty' => 2000, 'fifty' => 5000] as $w => $v) if (preg_match("/\\b$w\\b/i", json_encode($contents))) $known[$v] = 1;
         // A total or the change is worked out from two amounts it was given.
         if (preg_match('/\b(change|total|altogether|together|balance|owed?|left to pay)\b/i', $text)) foreach ($k = array_keys($known) as $a) foreach ($k as $b) $known[$a + $b] = $known[abs($a - $b)] = 1;
         return array_values(array_unique(array_filter($said[0], fn ($x) => !isset($known[$pence(preg_replace('/[^\d.,]/u', '', $x))]))));
@@ -231,18 +237,51 @@ final class RaAgentTyped
         return [null, ['turn' => $s['id'], 'calls' => []]]; // nothing to do now: kept for the tap
     }
 
-    /** It may not say a thing is done while the POS says it isn't. Google's small model sometimes does. */
+    /** What the POS last told this chat about its work: true when the last step that could save did save. Null when there was none. */
+    public static function noted(int $thread, ?bool $saved = null): ?bool
+    {
+        if ($saved !== null) Cache::put("agent-typed-saved:$thread", $saved, now()->addHours(6));
+        return $saved ?? Cache::get("agent-typed-saved:$thread");
+    }
+
+    /**
+     * It may say that a thing is saved, sold or booked only when the POS has said so. Google's small model sometimes does without.
+     * A sentence that claims it with no such word from the POS is taken out, and the person is told how it really stands.
+     */
     private static function honest(string $text, array $s): string
     {
-        $last = end($s['contents'])['parts'] ?? []; $r = array_filter(array_map(fn ($p) => $p['functionResponse']['response'] ?? null, $last), 'is_array');
-        $claims = false; // a sentence that says it is done, not one that asks or says what is left to do
-        foreach (preg_split('/(?<=[.!?])\s+|\n+/', $text) as $x) $claims = $claims || (preg_match('/\b(saved|booked|added|done|sold|paid|sent|updated|changed|created|refunded|completed?|successful(ly)?)\b/i', $x) && !preg_match('/\?|\b(tap|not|nothing|before|once|when|needs?|still|will|to be|can be)\b|n[\'’]t\b/i', $x));
-        if (array_filter($r, fn ($x) => isset($x['saved'], $x['stock'])) && !preg_match('/\btap/i', $text)) return $text.' The stock is not in yet: tap Yes on the card for that.';
-        if (!$claims || array_filter($r, fn ($x) => isset($x['saved']))) return $text;
-        $ever = false; foreach ($s['contents'] as $c) foreach ($c['parts'] as $p) $ever = $ever || isset($p['functionResponse']['response']['saved']);
-        if ($ever && !preg_match('/\bbooked\b/i', $text) && !array_filter($r, fn ($x) => isset($x['waiting']))) return $text; // it means the thing it saved a moment ago
-        if (array_filter($r, fn ($x) => isset($x['waiting'])) || (!$r && $s['wait'])) return 'Nothing is saved yet. Tap Yes on the card to go ahead.';
-        return array_filter($r, fn ($x) => isset($x['nothing_saved']) || isset($x['error']) || isset($x['problem'])) ? 'That isn\'t saved yet. The page is open beside the chat. Shall I carry on, or will you finish it there?' : $text;
+        $last = array_filter(array_map(fn ($p) => $p['functionResponse']['response'] ?? null, end($s['contents'])['parts'] ?? []), 'is_array');
+        if (array_filter($last, fn ($x) => isset($x['saved'], $x['stock'])) && !preg_match('/\btap/i', $text)) return $text.' The stock is not in yet: tap Yes on the card for that.';
+        $now = (bool) self::noted($s['thread']); $ran = !empty($s['ran']);
+        // From an earlier message only when they just say yes or thanks, or ask about it. A new job needs its own.
+        $before = !$ran && $now && !$s['wait'] && ((preg_match(self::YES, $low = trim(preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower($s['first'])) ?? '')) && str_word_count($low) < 5) || preg_match('/^(thanks?|thank you|ta|cheers|great|nice|perfect|good|cool)\b/', $low) || preg_match('/^(did|is|was|has|have|are|were|so)\b.*\b(sav|book|sold|done|go|gone|went|work|add|chang|updat|paid)/', $low));
+        $any = !empty($s['proof']) || $before; $end = ($ran ? !empty($s['proof']) && $now : $before);
+        $keep = []; $cut = false;
+        foreach (preg_split('/((?<=[.!?:])\s+|\n+)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE) as $k => $x) {
+            $claim = $k % 2 ? null : self::claims($x);
+            if ($claim && !($claim === 'end' ? $end : $any)) { $cut = true; continue; }
+            $keep[] = $x;
+        }
+        if (!$cut) return $text;
+        $rest = trim(preg_replace('/\n{3,}/', "\n\n", implode('', $keep)) ?? '');
+        if (preg_match('/\b(shall|should) I\b|\btap\b/i', $rest)) return $rest;
+        if ($s['wait']) return 'Nothing is saved yet. Tap Yes on the card to go ahead.';
+        return $ran ? 'That isn\'t saved yet. The page is open beside the chat. Shall I carry on, or will you finish it there?' : 'The POS hasn\'t told me that is saved. Please check it on the page, or tell me what to do next.';
+    }
+
+    /** Does this sentence say a thing is done? "end" for a sale, a booking or a refund, "save" for the rest, null when it asks or says what is left to do. */
+    private static function claims(string $x): ?string
+    {
+        $x = trim(str_replace('’', "'", $x), " \t\n-"); $end = 'booked|sold|paid|refunded|taken|completed?|finished|processed|gone through|went through|rung (?:up|through)'; $all = "$end|saved|added|done|sent|updated|changed|created|recorded|increased|lowered|reduced|removed|deleted|cancelled";
+        if (preg_match('/^(?:please )?(tap|press|to|shall|should|do|does|did|is|are|was|were|has|have|would|can|could|will|what|which|how|who|where|when|if|once|after|before|until|as soon as)\b/i', $x)) return null;
+        $hit = null;
+        if (preg_match("/\\b(?:I|we|you)(?:'ve| have| had)?(?: \\w+ly| just| now| already| also| all)*(?: been)? ($all|set)\\b(?! (?:up|out|aside)\\b)/i", $x, $m) && !preg_match('/\b(?:added|set|put)\b.{0,80}\b(?:to|in|on|into) the (?:basket|booking|cart|card|form|page|box|search|sale)\b/i', $x)) $hit = $m[1];
+        elseif (!preg_match("/\\b(not|never|nothing|yet|once|until|if|when|before|to be|can be|will be|must be|needs?|ready to|waits?|waiting)\\b|n't\\b/i", $x)) {
+            if (preg_match("/(?:\\b(?:is|are|was|were|been|it|that|now|all)|'s)(?: \\w+ly| now| all| just| already| been)* ($all)\\b/i", $x, $m)) $hit = $m[1];
+            elseif (preg_match("/^(?:(?:ok|okay|great|right|perfect|lovely|yes|all)[,!. ]+)*($all)\\b(?=\\s*(?:$|[.,!:;]|(?:in|for|to|as|at|and|with|by)\\b))/i", $x, $m)) $hit = $m[1];
+            elseif (preg_match('/\b(?:sale|booking|payment|refund|repair|order|price|stock|customer|product)s? (?:has |have )?('.$all.')\b\s*(?:$|[.,!:;]|for\b|with\b|as\b)/i', $x, $m)) $hit = $m[1];
+        }
+        return $hit === null ? null : (preg_match("/^(?:$end)$/i", $hit) ? 'end' : 'save');
     }
 
     /** One of Eva's calls: done here, or handed to the browser. The person's yes is checked against what they really typed. */
