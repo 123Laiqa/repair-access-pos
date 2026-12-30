@@ -2552,7 +2552,7 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - Undo: `RA_MOBILE_ANDROID_EVA_SHOPS=0` takes her out of every Android phone at once. No migration.
 - Released in PR 502 (live ccb80e9), 3,701 tests, no failures, 1 skipped. `RA_MOBILE_ANDROID_EVA_SHOPS=all` on. Live, read only (`phoneevanew`): she is there for the new version in eight shops, SPT's look only, billing pages refused.
 
-## 30 Dec 2026: three skips of the authenticator setup for shop admins (built, not released)
+## 30 Dec 2026: three skips of the authenticator setup for shop admins
 
 - **Switch:** `RA_MFA_SKIPS_ENABLED`, off. Off means today's rule. Switched off again later, setup is required at the next page.
 - **Database:** one new table, `ra_mfa_skips` (`2026_12_31_150000`). It must be there before the switch does anything. Rollback drops it, which also forgets the counts.
@@ -2565,9 +2565,9 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
   and cashiers or technicians the shop's own rule asks.
 - **History:** `auth.mfa_setup_later` with `skip`, `left` and `via` (web or app).
 - **Setting it up on a POS page inside the app** keeps that phone signed in, so the recovery codes are seen. Other phones sign in again, with a code.
-- **Phone app, separate:** the live Android app has no skip button and keeps showing "Set up two-step sign-in on the POS website first". The app change is in
-  `Staff-App-Authenticator-Skip-2026-12-30.patch` and is **not applied** to `mobile/staff`. Apply it (`git apply`) for the next app version; it works with the switch on or off.
+- **Phone app:** the public 1.1.0 has no skip button and keeps showing "Set up two-step sign-in on the POS website first". 1.2.0 has the button (owner, 30 Dec); it works with the switch on or off.
 - **Tests:** `RaMfaSkipsTest`. Full suite, 3,661 tests in four parts: 3,656 passed, 1 skipped (a browser test), 4 did not pass at first. One was `RaMobileDeskTest`'s list of
   addresses a look-only phone may use, which now includes `/auth/skip`. Three were `RaSalesSiteTest`, which fails the same on `main` until `python3 website/posweb/build.py` is run. All four passed on a re-run.
   The migration passed the MySQL migrations check on GitHub. A practice POS and a web build of the patched app: web, app, web, then refused on both.
 - **Rollback:** `RA_MFA_SKIPS_ENABLED=false`, or revert the merge.
+- **Released** on the owner's yes, 30 Dec 2026, together with the app part in version 1.2.0. The emulated phone check skips three times and is refused at the fourth. The app build now fetches Android's native tools again when a download is cut short.
