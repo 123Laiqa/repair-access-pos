@@ -9,7 +9,7 @@ foreach (array_slice($argv, 2) as $shop) {
     $u = App\Models\User::where('ra_shop_id', (int) $shop)->where('ra_role', 'owner')->where('ra_status', 'active')->orderBy('id')->first();
     if (!$u) { echo "shop $shop: no owner\n"; continue; }
     $say = []; $trader = App\Services\Phones\PhoneTrade::for($u);
-    foreach (['/pos/phones/add', '/pos/phones/sale', '/pos/phones/returns', '/pos/phones/returns/new?kind=customer', '/pos/phones/returns/new?kind=supplier', '/pos/phones/other', '/pos/phones/names?of=model', '/pos/phones/orders', '/pos/accounts', '/pos/accounts/ledger', '/pos/accounts/sales', '/pos/help', '/pos/help/phones-add-stock', '/pos/checkout', '/pos/returns'] as $p) {
+    foreach (['/pos/phones/add', '/pos/phones/sale', '/pos/phones/returns', '/pos/phones/returns/new/customer', '/pos/phones/returns/new/supplier', '/pos/phones/other', '/pos/phones/names?of=model', '/pos/phones/orders', '/pos/accounts', '/pos/accounts/ledger', '/pos/accounts/sales', '/pos/help', '/pos/help/phones-add-stock', '/pos/checkout', '/pos/returns'] as $p) {
         DB::beginTransaction();
         try {
             Auth::guard('web')->setUser($u); $r = Request::create("https://$host$p"); $s = app('session')->driver('array'); $s->start(); $s->put('ra_mfa_passed', $u->id); $r->setLaravelSession($s);
