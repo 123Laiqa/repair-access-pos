@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\RaMarketingPlans;
+use App\Services\{RaBankTransfer, RaMarketingPlans};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -36,7 +36,9 @@ class RaMarketingPlansController extends Controller
         $plans = RaMarketingPlans::plans();
         return view('ra.marketing.plans', ['jobsIn' => \App\Services\ShopJobs\ShopJobs::open((int) $u->ra_shop_id) ? \App\Services\ShopJobs\ShopJobs::inPlans() : [], 'agent' => $plans->filter(fn ($p) => str_starts_with((string) $p->key, 'agent-')),
             'groups' => $plans->reject(fn ($p) => str_starts_with((string) $p->key, 'agent-'))->groupBy(fn ($p) => RaMarketingPlans::serviceOf($p)), 'plans' => $plans,
-            'open' => RaMarketingPlans::openRequests((int) $u->ra_shop_id)->keyBy('plan_id'), 'isOwner' => $u->ra_role === 'owner']);
+            'open' => $open = RaMarketingPlans::openRequests((int) $u->ra_shop_id)->keyBy('plan_id'), 'isOwner' => $u->ra_role === 'owner',
+            'bank' => $bank = $u->ra_role === 'owner' && RaBankTransfer::plansOpen((int) $u->ra_shop_id),
+            'due' => $bank ? $open->map(fn ($q) => RaBankTransfer::waitingFor((int) $q->id))->filter() : collect()]);
     }
 
     /** Records the shop's choice. Nothing is charged: Repair Access arranges payment and then switches the plan on. */
@@ -119,7 +121,8 @@ class RaMarketingPlansController extends Controller
             ->join('ra_marketing_plans as p', 'p.id', '=', 'q.plan_id')->whereIn('q.status', ['requested', 'subscribed'])
             ->orderByRaw("case when q.status = 'requested' then 0 else 1 end")->orderByDesc('q.id')->limit(200)
             ->get(['q.id', 'q.status', 'q.price_pence', 'q.created_at', 's.name as shop', 'p.name as plan']);
-        return view('ra.marketing.admin_plans', ['plans' => RaMarketingPlans::plans(false), 'requests' => $requests]);
+        return view('ra.marketing.admin_plans', ['plans' => RaMarketingPlans::plans(false), 'requests' => $requests,
+            'due' => $requests->where('status', 'requested')->keyBy('id')->map(fn ($q) => RaBankTransfer::waitingFor((int) $q->id))->filter()]);
     }
 
     public function adminSavePlan(Request $r)
@@ -149,6 +152,8 @@ class RaMarketingPlansController extends Controller
         $d = $r->validate(['status' => ['required', Rule::in(['subscribed', 'cancelled'])]]);
         $req = DB::table('ra_marketing_plan_requests')->where('id', $id)->first();
         abort_unless($req, 404);
+        if ($d['status'] === 'subscribed' && ($due = RaBankTransfer::waitingFor($id))) return back()->withErrors(['status' => 'This shop is paying by bank transfer. Press Received on '.$due->reference.' under Bank payments once the money is in.']);
+        if ($d['status'] === 'cancelled') RaBankTransfer::planStopped($id, (int) $admin->id);
         DB::table('ra_marketing_plan_requests')->where('id', $id)->update(['status' => $d['status'], 'decided_by' => $admin->id, 'decided_at' => now(), 'updated_at' => now()]);
         DB::table('ra_audit_logs')->insert(['actor_id' => $admin->id, 'ra_shop_id' => $req->ra_shop_id, 'action' => 'marketing.plan_'.$d['status'],
             'details' => json_encode(['request' => $id]), 'created_at' => now(), 'updated_at' => now()]);

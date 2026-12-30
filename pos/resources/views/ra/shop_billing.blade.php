@@ -3,7 +3,8 @@
 @section('topbar','Billing')
 @section('content')
 @php($gbp = fn($p) => '£'.number_format(((int)$p)/100, 2))
-<div class="pagehead"><div><div class="eyebrow">Your account</div><h1>Billing</h1><p class="sub">Monthly statements of your Repair Access subscription, fees and commissions.</p></div>@if(\App\Services\RaDirectDebit::enabled())<div class="actions"><a class="btn light" href="{{ route('ra.direct-debit') }}">How you pay</a></div>@endif</div>
+<div class="pagehead"><div><div class="eyebrow">Your account</div><h1>Billing</h1><p class="sub">Monthly statements of your Repair Access subscription, fees and commissions.</p></div>@php($bank = \App\Services\RaBankTransfer::open((int) auth()->user()->ra_shop_id))
+@if($bank || \App\Services\RaDirectDebit::enabled())<div class="actions">@if($bank)<a class="btn light" href="{{ route('ra.billing.bank') }}">Top-ups and plans by bank transfer</a>@endif @if(\App\Services\RaDirectDebit::enabled())<a class="btn light" href="{{ route('ra.direct-debit') }}">How you pay</a>@endif</div>@endif</div>
 @if(request('paid'))<div class="notice success">Thank you. Your payment is being confirmed and the statement will show as paid shortly.</div>@endif
 @if($errors->any())<div class="notice">{{ $errors->first() }}</div>@endif
 @forelse($statements as $s)
