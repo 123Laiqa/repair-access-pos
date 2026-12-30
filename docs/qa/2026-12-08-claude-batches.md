@@ -2841,15 +2841,16 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
 - Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.
 
-## 31 Dec 2026: phone trader screens matched to the old POS, words and order, first part (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
+## 31 Dec 2026: phone trader screens matched to the old POS, words and order (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 
-Owner: "screen by screen matching, word by word matching, and the sequence should also match". Table of every page: `docs/qa/2026-12-31-old-pos-match.md`.
+Owner: "screen by screen matching, word by word matching, and the sequence should also match". Every page, with what is matched, different on purpose, not possible or waiting: `docs/qa/2026-12-31-old-pos-match.md`.
 
-- **Source**: the owner's own capture of the old screens (24 Nov, private): menu groups, 40 list names and their column headings. The owner's list of exact words was not in Drive yet, so forms, buttons, reports and the dashboard wait. No word was made up.
-- **Switch** `RA_PHONE_MATCH_SHOPS` (`ra_phone_layout.match`), default `0`, only for a shop with the phone trader screens. A test copy is not on by itself; `ra-release.sh` has to learn the name.
-- **With it on**: twelve menu group names, 32 menu lines and the headings of 26 lists use the old words, old columns first in the old order. Locations opens the places a phone can be in (it opened Branches). One file holds every word: `App\Services\Phones\OldWords`.
+- **Source**: the owner's list "exact words and order" (31 Dec: the left menu and part 1) and the owner's capture of the old lists (24 Nov). Both private. No word was made up. Part 2 of the list, all other pages, was not written yet.
+- **Switch** `RA_PHONE_MATCH_SHOPS` (`ra_phone_layout.match`), default `0`, only for a shop with the phone trader screens. A test copy is not on by itself; `ra-release.sh` has to learn the name and the shop numbers.
+- **With it on**: the whole left menu and quick links in the old order; the headings of 26 lists, old columns first; three page titles; the sale page "Create New Bulk Sales" with its pop-ups; the Activity Report with Simple, Detailed, Sale, Sale & Purchase, Purchase and IMEIs Sold. A report figure is shown only when our records give it for certain.
 - **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
-- **Waiting for the owner's list**: the sale page, the reports with their Simple and Detailed forms (`PhoneReports::FORMS` unchanged), every form and button, the dashboard, setting names.
+- **Changed for every phone trader shop, switch or not**: `PhoneReports::lines` and `backLines` read three more columns each (no change to any figure or page).
+- **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block; and six meanings to confirm (in the table file).
 - No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
-- Tests: `RaPhoneMatchTest` (5). Full suite in four parts, SQLite: 3,812 tests, no failures, 1 skipped (`RaPilotExchangeTest`, the browser journey). The three `RaSalesSiteTest` tests stop with an error until `website/posweb/build.py` has run; after it they pass. MariaDB was not available here.
-- Rollback: `RA_PHONE_MATCH_SHOPS=0`; revert the commit for the price pages.
+- Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite: being run on the final code; the result is added here when it ends.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.
