@@ -300,4 +300,156 @@ class RaPhoneRestTest extends TestCase
         $id = $this->postJson('/pos/phones/draft', ['branch_id' => $this->branch->id, 'lines' => [['s' => $this->imei(3), 'q' => 1, 'p' => '150']], 'own' => ['bank'], 'own_bank' => 'Draft Bank'])->assertOk()->json('id');
         $this->get('/pos/phones/sale?draft='.$id)->assertOk()->assertSee('Draft Bank');
     }
+
+    public function test_adding_stock_knows_the_phone_takes_accessories_and_can_refuse_new_models(): void
+    {
+        $this->actingAs($this->owner);
+        $this->stock(1, 2); $case = $this->thing('Clear case', 5);
+        DB::table('ra_products')->where('id', $case)->update(['barcode' => '5012345678900']);
+        $ask = fn (string $q) => $this->getJson('/pos/phones/add/lookup?q='.urlencode($q))->assertOk();
+        $ask($this->imei(1))->assertJsonPath('fields.make', 'Apple')->assertJsonPath('say', 'This one is already in your stock.')->assertJsonMissing(['purchase']);
+        $ask('5012345678900')->assertJsonPath('item', 'Clear case · #'.$case);
+        $sku = DB::table('ra_products')->where('serialized', 1)->first();
+        $ask($sku->sku)->assertJsonPath('code', true)->assertJsonPath('fields.make', 'Apple');
+        // A phone of the same kind, never seen before: only the make and model are suggested.
+        $new = $this->imei(77);
+        $this->assertSame(substr($this->imei(1), 0, 8), substr($new, 0, 8));
+        $this->assertSame(['type', 'make', 'model'], array_keys($ask($new)->json('fields')));
+        $ask('no such thing')->assertExactJson([]);
+        $this->actingAs($this->other)->getJson('/pos/phones/add/lookup?q='.$this->imei(1))->assertOk()->assertExactJson([]);
+        $m = $this->manager('m4'); $this->off($m, ['stock_in']);
+        $this->actingAs($m)->getJson('/pos/phones/add/lookup?q='.$this->imei(1))->assertForbidden();
+
+        $this->actingAs($this->owner);
+        $model = DB::table('ra_phone_products')->value('model');
+        $base = ['branch_id' => $this->branch->id, 'received_on' => now('Europe/London')->format('Y-m-d'), 'how' => 'type'];
+        $this->post('/pos/phones/add/check', $base + ['imeis' => $new, 'known_only' => 1, 'same' => ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 99', 'purchase' => '10']])->assertOk()->assertSee('you chose existing models only');
+        $page = $this->post('/pos/phones/add/check', $base + ['imeis' => $new, 'known_only' => 1, 'same' => ['type' => 'Phone', 'make' => 'apple', 'model' => $model, 'purchase' => '10'], 'items' => [['n' => 'Clear case · #'.$case, 'q' => 10, 'p' => '1.50'], ['n' => 'Fast charger', 'q' => 2, 'p' => '4', 's' => '12.99'], ['n' => '', 'q' => 1]]])->assertOk()->assertDontSee('you chose existing models only')->assertSee('Fast charger')->assertSee('£33.00');
+        preg_match('/name="key" value="([^"]+)"/', $page->getContent(), $k);
+        $go = $base + ['key' => $k[1], 'known_only' => 1];
+        $this->post('/pos/phones/add', $go)->assertSessionHasNoErrors()->assertRedirect(); $this->post('/pos/phones/add', $go)->assertRedirect();
+        $b = DB::table('ra_phone_batches')->orderByDesc('id')->first();
+        $this->assertSame([1, 12, 3300], [(int) $b->unit_count, (int) $b->other_count, (int) $b->cost_pence]);
+        $this->assertSame(15, $this->have($case));
+        $charger = DB::table('ra_products')->where('name', 'Fast charger')->first();
+        $this->assertSame([1299, 400, 2], [(int) $charger->price_pence, (int) $charger->cost_pence, $this->have((int) $charger->id)]);
+        // Accessories only, then the delivery taken off again.
+        $page = $this->post('/pos/phones/add/check', $base + ['imeis' => '', 'items' => [['n' => 'Clear case · #'.$case, 'q' => 3, 'p' => '1']]])->assertOk();
+        preg_match('/name="key" value="([^"]+)"/', $page->getContent(), $k);
+        $this->post('/pos/phones/add', $base + ['key' => $k[1]])->assertSessionHasNoErrors()->assertSessionHas('message', 'The accessories are in stock.');
+        $last = (int) DB::table('ra_phone_batches')->max('id');
+        $this->assertSame(18, $this->have($case));
+        $this->delete("/pos/phones/deliveries/$last")->assertSessionHasNoErrors();
+        $this->assertSame(15, $this->have($case));
+        $this->assertDatabaseMissing('ra_phone_batch_items', ['ra_phone_batch_id' => $last]);
+    }
+
+    public function test_a_file_can_hold_phones_and_accessories(): void
+    {
+        [$phones, $items] = PhoneStock::split([
+            ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 13', 'imei' => $this->imei(1), 'purchase' => '100', 'quantity' => '1'],
+            ['type' => 'Accessory', 'make' => '', 'model' => 'Clear case', 'imei' => '', 'purchase' => '1.50', 'sale' => '9.99', 'quantity' => '20'],
+            ['type' => '', 'make' => 'Anker', 'model' => 'Cable', 'imei' => '', 'purchase' => '', 'quantity' => '3'],
+            ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 13', 'imei' => '', 'purchase' => '100', 'quantity' => '1'],
+        ]);
+        $this->assertCount(2, $phones, 'a phone without an IMEI stays a phone, and is marked in red');
+        $this->assertSame([['Clear case', 20, 150, 999], ['Anker Cable', 3, 0, 0]], array_map(fn ($i) => [$i['name'], $i['quantity'], $i['each'], $i['sale']], $items));
+        try { PhoneStock::split([['type' => 'Case', 'model' => 'Clear case', 'quantity' => 'lots']]); $this->fail(); } catch (\Illuminate\Validation\ValidationException $e) { $this->assertStringContainsString('Row 2 of the file', $e->getMessage()); }
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('in.csv', "Type,Make,Model,IMEI,Purchase price,Sale price,Quantity\nPhone,Apple,iPhone 13,{$this->imei(5)},100,150,\nAccessory,,Clear case,,1.50,9.99,20\n");
+        $this->actingAs($this->owner)->post('/pos/phones/add/check', ['branch_id' => $this->branch->id, 'received_on' => now('Europe/London')->format('Y-m-d'), 'how' => 'file', 'file' => $file])->assertOk()->assertSee('Clear case')->assertSee('£130.00');
+    }
+
+    public function test_quick_add_in_a_sale_takes_many_phones_or_an_accessory(): void
+    {
+        $this->actingAs($this->owner); $this->stock(1, 1);
+        $this->post('/pos/phones/names', ['of' => 'place', 'do' => 'add', 'name' => 'Window', 'sells' => '1'])->assertSessionHasNoErrors();
+        $spot = 'own-'.DB::table('ra_phone_names')->where('name', 'Window')->value('id');
+        $this->get('/pos/phones/sale')->assertOk()->assertSee('IMEIs or serial numbers, one per line')->assertSee('Window')->assertSee('Accessory');
+        $go = fn (array $d) => $this->postJson('/pos/phones/sale/add-phone', $d + ['key' => (string) Str::uuid(), 'branch_id' => $this->branch->id]);
+        $key = (string) Str::uuid(); $two = $this->imei(21)."\n".$this->imei(22);
+        $d = ['key' => $key, 'imei' => $two, 'type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 14', 'purchase' => '200', 'sale' => '260', 'info' => 'Boxed', 'place' => $spot];
+        $go($d)->assertOk()->assertJsonPath('serial', $this->imei(21).' '.$this->imei(22)); $go($d)->assertOk();
+        $this->assertSame(2, DB::table('ra_unit_details')->where('spot', 'Window')->where('sale_pence', 26000)->where('extra_info', 'Boxed')->count());
+        $this->postJson('/pos/phones/sale/find', ['q' => $two, 'branch_id' => $this->branch->id])->assertOk()->assertJsonCount(2, 'rows')->assertJsonPath('rows.0.p', 26000);
+        // One bad IMEI: nothing is added.
+        $go(['imei' => $this->imei(23).' 123456789012345'] + $d)->assertStatus(409);
+        $go(['key' => (string) Str::uuid(), 'imei' => $this->imei(23).' 123456789012345'] + $d)->assertStatus(422);
+        $this->assertDatabaseMissing('ra_serial_units', ['serial' => $this->imei(23)]);
+        $go(['item' => 'Fast charger', 'quantity' => 4, 'purchase' => '3', 'sale' => '9.99'])->assertOk()->assertJsonPath('row.q', 4)->assertJsonPath('row.p', 999)->assertJsonPath('row.name', 'Fast charger');
+        $this->assertSame(4, $this->have((int) DB::table('ra_products')->where('name', 'Fast charger')->value('id')));
+        $go(['item' => 'Fast charger', 'quantity' => 1])->assertStatus(422);
+        $this->actingAs($this->other)->postJson('/pos/phones/sale/add-phone', ['key' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'item' => 'X', 'purchase' => '1'])->assertStatus(403);
+    }
+
+    public function test_till_favourites_are_kept_for_the_shop(): void
+    {
+        $case = $this->thing('Clear case'); $this->actingAs($this->owner);
+        $page = fn () => $this->get('/pos/checkout')->assertOk();
+        $page()->assertSee('Choose favourites')->assertSee('"ids":[]', false);
+        $this->postJson('/pos/phones/favourite', ['product_id' => $case, 'on' => 1])->assertOk()->assertJson(['ids' => [$case]]);
+        $this->postJson('/pos/phones/favourite', ['product_id' => $case, 'on' => 1])->assertJson(['ids' => [$case]]);
+        $page()->assertSee('"ids":['.$case.']', false);
+        // Saving the settings doesn't lose them.
+        $this->rules(['exact' => 'yes']);
+        $this->assertSame([$case], PhoneRules::shop($this->shop)['favourites']);
+        $this->get('/pos/phones/other-items')->assertOk()->assertSee('Take off the till favourites');
+        $staff = $this->person('till', 'cashier', $this->shop); // sees the row, can't change it
+        $this->actingAs($staff)->postJson('/pos/phones/favourite', ['product_id' => $case, 'on' => 0])->assertForbidden();
+        $this->actingAs($this->other)->postJson('/pos/phones/favourite', ['product_id' => $case, 'on' => 1])->assertNotFound();
+        $this->actingAs($this->owner)->post('/pos/phones/favourite', ['product_id' => $case, 'on' => 0])->assertRedirect();
+        $this->assertSame([], PhoneRules::shop($this->shop)['favourites']);
+        config(['ra_phone_trade.shops' => '']);
+        $this->get('/pos/checkout')->assertOk()->assertDontSee('ck-favs" hidden', false);
+    }
+
+    public function test_labels_for_ticked_accessories(): void
+    {
+        $this->actingAs($this->owner);
+        $a = $this->thing('Clear case', 3); $b = $this->thing('Cable', 2); $c = $this->thing('Gone', 0); $at = $this->branch->id;
+        DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $this->shop, 'product_id' => $a, 'channel' => 'buy', 'brand' => 'Spigen', 'colour' => 'Smoke', 'created_at' => now(), 'updated_at' => now()]);
+        $this->get('/pos/phones/other-items')->assertOk()->assertSee('Spigen')->assertSee('Smoke')->assertSee('value="'.$a.'-'.$at.'"', false);
+        $go = fn (array $d) => $this->from('/pos/phones/other')->post('/pos/phones/other/labels', $d + ['layout' => 'a4_65', 'price' => 1]);
+        $page = $go(['items' => ["$a-$at", "$b-$at", "$c-$at"], 'copies' => 'stock'])->assertOk();
+        $this->assertSame([3, 2, 0], [substr_count($page->getContent(), 'Clear case'), substr_count($page->getContent(), 'Cable'), substr_count($page->getContent(), 'Gone')]);
+        $this->assertSame(4, substr_count($go(['items' => ["$b-$at"], 'copies' => 'own', 'own' => 4])->assertOk()->getContent(), 'Cable'));
+        $go(['items' => ["$c-$at"], 'copies' => 'stock'])->assertSessionHasErrors('items');
+        $go(['copies' => 'one'])->assertSessionHasErrors('items');
+        $this->actingAs($this->other)->from('/pos/phones/other')->post('/pos/phones/other/labels', ['items' => ["$a-$at"], 'copies' => 'one', 'layout' => 'a4_65'])->assertSessionHasErrors('items');
+    }
+
+    public function test_a_make_model_grade_or_place_can_be_renamed(): void
+    {
+        $this->actingAs($this->owner); $this->stock(1, 2);
+        $k = DB::table('ra_phone_products')->first(); $was = DB::table('ra_products')->where('id', $k->ra_product_id)->value('name');
+        $sale = $this->sell(1, 0, ['pay' => 'cash']);
+        $kind = \App\Services\Phones\PhoneLevels::models($this->shop, [(int) $this->branch->id])->first()['kind'];
+        $this->postJson('/pos/phones/levels', ['kind' => $kind, 'low' => 5])->assertOk();
+        $go = fn (array $d) => $this->from('/pos/phones/names')->post('/pos/phones/names', $d + ['do' => 'rename']);
+        $go(['of' => 'model', 'make' => $k->make, 'name' => $k->model, 'to' => 'iPhone Test'])->assertSessionHasNoErrors();
+        $go(['of' => 'make', 'name' => $k->make, 'to' => 'Apple Inc'])->assertSessionHasNoErrors();
+        $new = DB::table('ra_phone_products')->where('ra_product_id', $k->ra_product_id)->first();
+        $this->assertSame(['Apple Inc', 'iPhone Test', PhoneStock::key((array) $new)], [$new->make, $new->model, $new->name_key]);
+        $this->assertStringStartsWith('Apple Inc iPhone Test', DB::table('ra_products')->where('id', $k->ra_product_id)->value('name'));
+        $this->assertSame($was, DB::table('ra_sale_lines')->where('ra_sale_id', $sale)->value('product_name'), 'a sale keeps its words');
+        $level = \App\Services\Phones\PhoneLevels::models($this->shop, [(int) $this->branch->id])->first();
+        $this->assertSame([5, 'iPhone Test'], [$level['low'], $level['model']], 'the lowest number goes with it');
+        // The same phone added again uses the same product.
+        PhoneStock::save($this->shop, (int) $this->branch->id, (int) $this->owner->id, [['imei' => $this->imei(40), 'purchase' => '100'] + array_map('strval', array_intersect_key((array) $new, PhoneStock::FIELDS))], ['received_on' => now()->format('Y-m-d'), 'request_key' => (string) Str::uuid()]);
+        $this->assertSame((int) $k->ra_product_id, (int) DB::table('ra_serial_units')->where('serial', $this->imei(40))->value('ra_product_id'));
+        // Two kinds can't become one, and nothing changes when it is refused.
+        PhoneStock::save($this->shop, (int) $this->branch->id, (int) $this->owner->id, [['imei' => $this->imei(41), 'purchase' => '100', 'model' => 'iPhone Other'] + array_map('strval', array_intersect_key((array) $new, PhoneStock::FIELDS))], ['received_on' => now()->format('Y-m-d'), 'request_key' => (string) Str::uuid()]);
+        $go(['of' => 'model', 'make' => 'Apple Inc', 'name' => 'iPhone Other', 'to' => 'iphone test'])->assertSessionHasErrors('to');
+        $this->assertDatabaseHas('ra_phone_products', ['model' => 'iPhone Other']);
+        // A place, and the phones in it.
+        $go(['of' => 'place', 'do' => 'add', 'name' => 'Window', 'sells' => '1']);
+        $spot = 'own-'.DB::table('ra_phone_names')->where('name', 'Window')->value('id');
+        $this->post('/pos/phones/move', ['imeis' => $this->imei(2), 'to' => $spot])->assertSessionHasNoErrors();
+        $go(['of' => 'place', 'name' => 'Window', 'to' => 'Stock'])->assertSessionHasErrors('to');
+        $go(['of' => 'place', 'name' => 'Window', 'to' => 'Front window'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('ra_unit_details', ['spot' => 'Front window']);
+        $this->get('/pos/phones/names?of=place')->assertOk()->assertSee('Rename Front window');
+        // Another shop's names are its own.
+        $this->actingAs($this->other)->from('/pos/phones/names')->post('/pos/phones/names', ['of' => 'model', 'make' => 'Apple Inc', 'name' => 'iPhone Test', 'to' => 'X', 'do' => 'rename'])->assertSessionHasErrors('to');
+        $this->assertDatabaseHas('ra_phone_products', ['model' => 'iPhone Test']);
+    }
 }

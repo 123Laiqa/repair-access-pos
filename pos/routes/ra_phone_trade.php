@@ -13,6 +13,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(C::class)->group(fun
     Route::post('/unit/{id}', 'edit')->whereNumber('id')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.edit');
     Route::get('/add', 'add')->name('ra.phones.add');
     Route::get('/add/example', 'example')->name('ra.phones.example');
+    Route::get('/add/lookup', 'lookup')->middleware('throttle:240,1,ra-phones-find')->name('ra.phones.lookup');
     Route::post('/add/check', 'check')->middleware('throttle:60,1,ra-phones-check')->name('ra.phones.check');
     Route::post('/add', 'save')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.save');
     Route::get('/deliveries', 'deliveries')->name('ra.phones.deliveries');
@@ -79,6 +80,8 @@ Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers
     Route::post('/levels', 'levelsSave')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.levels.save');
     Route::post('/trade-price', 'tradePrice')->middleware('throttle:240,1,ra-phones-edit')->name('ra.phones.trade-price');
     Route::get('/other-items', 'other')->name('ra.phones.other');
+    Route::post('/favourite', 'favourite')->middleware('throttle:120,1,ra-phones-save')->name('ra.phones.favourite');
+    Route::post('/other/labels', 'otherLabels')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.other.labels');
     Route::post('/names', 'nameSave')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.names.save');
     Route::get('/order/{id}/paper', 'orderPaper')->whereNumber('id')->name('ra.phones.order.paper');
     Route::post('/order/{id}/paper', 'orderPaperSave')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.order.paper.save');

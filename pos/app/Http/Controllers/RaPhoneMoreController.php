@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Phones\{Accounts, Currency, PhoneLevels, PhoneList, PhoneNames, PhoneRules, PhoneTrade as T};
-use App\Services\RaStaffHours;
+use App\Services\{RaLabels, RaStaffHours};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Schema};
 
@@ -64,16 +64,54 @@ class RaPhoneMoreController extends RaPhoneExtrasController
         $ids = $this->mine($branches);
         if (!empty($d['branch'])) { abort_unless(in_array((int) $d['branch'], $ids, true), 403); $ids = [(int) $d['branch']]; }
         $of = $d['count'] ?? '';
-        $rows = DB::table('ra_stocks as s')->join('ra_products as p', 'p.id', '=', 's.ra_product_id')->join('ra_branches as b', 'b.id', '=', 's.ra_branch_id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $ids)->where('p.serialized', 0)->where('p.is_active', 1)
-            ->when($of, fn ($q) => $q->where('s.quantity', ['plus' => '>', 'none' => '=', 'minus' => '<'][$of], 0))->orderBy('p.name')->limit(PhoneList::MAX)->get(['p.id', 'p.name', 'p.sku', 'p.barcode', 'p.category', 'p.price_pence', 'p.cost_pence', 's.quantity', 'b.name as branch']);
+        $rows = DB::table('ra_stocks as s')->join('ra_products as p', 'p.id', '=', 's.ra_product_id')->join('ra_branches as b', 'b.id', '=', 's.ra_branch_id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $ids)->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->leftJoin('ra_catalog_devices as v', 'v.id', '=', 'd.device_id')->where('p.serialized', 0)->where('p.is_active', 1)
+            ->when($of, fn ($q) => $q->where('s.quantity', ['plus' => '>', 'none' => '=', 'minus' => '<'][$of], 0))->orderBy('p.name')->limit(PhoneList::MAX)->get(['p.id', 'p.name', 'p.sku', 'p.barcode', 'p.category', 'p.price_pence', 'p.cost_pence', 's.quantity', 'b.name as branch', 'b.id as at', DB::raw('COALESCE(d.brand, v.brand) as make'), 'v.model', 'd.storage_gb', 'd.condition as grade', 'd.colour'])->unique(fn ($p) => $p->id.'-'.$p->at)->values();
+        $stars = array_flip(PhoneRules::shop($shop)['favourites']);
         // The last supplier: a delivery with accessories on it, or else the last purchase order.
         $from = [];
         foreach (DB::table('ra_purchase_order_lines as l')->join('ra_purchase_orders as o', 'o.id', '=', 'l.ra_purchase_order_id')->join('ra_po_suppliers as s', 's.id', '=', 'o.ra_po_supplier_id')->where('o.ra_shop_id', $shop)->where('o.status', 'submitted')->orderBy('o.id')->get(['l.ra_product_id as p', 's.name']) as $x) $from[$x->p] = $x->name;
         foreach (DB::table('ra_phone_batch_items as l')->join('ra_phone_batches as o', 'o.id', '=', 'l.ra_phone_batch_id')->join('ra_po_suppliers as s', 's.id', '=', 'o.ra_po_supplier_id')->where('o.ra_shop_id', $shop)->orderBy('l.id')->get(['l.ra_product_id as p', 's.name']) as $x) $from[$x->p] = $x->name;
-        $list = PhoneList::show($r, 'other-stock', ['name' => ['Item'], 'supplier' => ['Supplier'], 'category' => ['Category'], 'sku' => ['SKU'], 'barcode' => ['Barcode']] + ($branches->count() > 1 ? ['branch' => ['Branch']] : []) + ['quantity' => ['In stock', 'num'], 'cost' => ['Cost each', 'money'], 'price' => ['Sale price', 'money'], 'value' => ['Value at cost', 'money']],
-            $rows->map(fn ($p) => ['name' => $p->name, 'supplier' => $from[$p->id] ?? '', 'category' => $p->category, 'sku' => $p->sku, 'barcode' => $p->barcode, 'branch' => $p->branch, 'quantity' => (int) $p->quantity, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'price' => (int) $p->price_pence, 'value' => $p->cost_pence === null ? null : (int) $p->cost_pence * (int) $p->quantity]),
+        $list = PhoneList::show($r, 'other-stock', ['name' => ['Item'], 'supplier' => ['Supplier'], 'category' => ['Category'], 'make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Capacity'], 'grade' => ['Grade'], 'colour' => ['Colour'], 'sku' => ['SKU'], 'barcode' => ['Barcode']] + ($branches->count() > 1 ? ['branch' => ['Branch']] : []) + ['quantity' => ['In stock', 'num'], 'cost' => ['Cost each', 'money'], 'price' => ['Sale price', 'money'], 'value' => ['Value at cost', 'money']],
+            $rows->map(fn ($p) => ['_tick' => $p->id.'-'.$p->at, '_do' => [isset($stars[$p->id]) ? ['Take off the till favourites', route('ra.phones.favourite'), 'starred', ['post' => ['product_id' => $p->id, 'on' => 0]]] : ['Make it a till favourite', route('ra.phones.favourite'), 'star', ['post' => ['product_id' => $p->id, 'on' => 1]]]], 'make' => $p->make, 'model' => $p->model, 'capacity' => $p->storage_gb ? str_replace(' ', '', \App\Services\DevicePrices\RaDevicePriceSheet::size((int) $p->storage_gb)) : '', 'grade' => $p->grade, 'colour' => $p->colour, 'name' => $p->name, 'supplier' => $from[$p->id] ?? '', 'category' => $p->category, 'sku' => $p->sku, 'barcode' => $p->barcode, 'branch' => $p->branch, 'quantity' => (int) $p->quantity, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'price' => (int) $p->price_pence, 'value' => $p->cost_pence === null ? null : (int) $p->cost_pence * (int) $p->quantity]),
             ['choices' => ['count' => ['Count', ['' => 'All', 'plus' => 'Above zero', 'none' => 'Zero', 'minus' => 'Below zero'], $of]] + ($branches->count() > 1 ? ['branch' => ['Branch', ['' => 'All my branches'] + $branches->pluck('name', 'id')->all(), $d['branch'] ?? '']] : []), 'sum' => ['quantity', 'value'], 'empty' => 'No other items here.']);
-        return is_array($list) ? view('ra.phones.other', $list) : $list;
+        return is_array($list) ? view('ra.phones.other', $list + ['layouts' => RaLabels::layouts($shop)]) : $list;
+    }
+
+    /** A product in the favourites row on the till, or taken off it. */
+    public function favourite(Request $r)
+    {
+        [$shop] = $this->who($r);
+        $d = $r->validate(['product_id' => 'required|integer', 'on' => 'required|boolean']);
+        $p = DB::table('ra_products')->where('ra_shop_id', $shop)->where('id', $d['product_id'])->first(['id', 'name']) ?? abort(404);
+        $ids = DB::transaction(function () use ($shop, $r, $p) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
+            $ids = array_values(array_diff(array_map('intval', PhoneRules::shop($shop)['favourites']), [(int) $p->id]));
+            if ($r->boolean('on')) $ids[] = (int) $p->id;
+            if (count($ids) > 40) T::no('Up to 40 favourites. Take one off first.', 'product_id');
+            PhoneRules::put($shop, (int) $r->user()->id, ['favourites' => $ids]);
+            return $ids;
+        }, 3);
+        $say = $p->name.($r->boolean('on') ? ' is a favourite on the till.' : ' is no longer a favourite.');
+        return $r->expectsJson() ? response()->json(['ids' => $ids, 'message' => $say]) : back()->with('message', $say);
+    }
+
+    /** Labels for the ticked accessories, one page in the shop's own label size. */
+    public function otherLabels(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        $d = $r->validate(['items' => 'required|array|min:1|max:'.RaLabels::MAX_LABELS, 'items.*' => 'string|max:30', 'copies' => 'required|in:one,stock,own', 'own' => 'nullable|required_if:copies,own|integer|min:1|max:200', 'layout' => 'required|string|max:40', 'skip' => 'nullable|integer|min:0|max:64', 'price' => 'nullable|boolean'], ['items.required' => 'Tick at least one item first.']);
+        $layout = RaLabels::layouts($shop)[$d['layout']] ?? T::no('Choose a label size.', 'layout');
+        // Each tick is one item at one branch.
+        $want = []; $mine = $this->mine($branches);
+        foreach (array_unique($d['items']) as $x) if (preg_match('/^(\d+)-(\d+)$/D', $x, $m) && in_array((int) $m[2], $mine, true)) $want[(int) $m[1]][] = (int) $m[2];
+        $here = DB::table('ra_stocks as s')->join('ra_products as p', 'p.id', '=', 's.ra_product_id')->where('s.ra_shop_id', $shop)->where('p.serialized', 0)->whereIn('s.ra_product_id', array_keys($want))->get(['s.ra_product_id', 's.ra_branch_id', 's.quantity']);
+        $n = [];
+        foreach ($want as $id => $at) if (($rows = $here->where('ra_product_id', $id)->whereIn('ra_branch_id', $at))->isNotEmpty()) $n[$id] = match ($d['copies']) { 'one' => 1, 'own' => (int) $d['own'], default => max(0, (int) $rows->sum('quantity')) };
+        $total = array_sum($n);
+        if (!$total) T::no('None of the ticked items is in stock, so there is nothing to print.', 'items');
+        if ($total + (int) ($d['skip'] ?? 0) > RaLabels::MAX_LABELS || max($n) > 200) T::no('That is '.$total.' labels. Print up to '.RaLabels::MAX_LABELS.' at a time, and up to 200 of one item.', 'items');
+        T::audit($shop, (int) $r->user()->id, 'labels.printed', ['labels' => $total, 'layout' => $d['layout'], 'items' => count($n)]);
+        return response()->view('ra.labels.print', ['labels' => RaLabels::build($shop, $n, [], $r->boolean('price'), (int) ($d['skip'] ?? 0)), 'layout' => $layout, 'layoutKey' => $d['layout']])->header('Cache-Control', 'no-store, private');
     }
 
     // ---------------------------------------------------------------- own names
@@ -81,10 +119,13 @@ class RaPhoneMoreController extends RaPhoneExtrasController
     public function nameSave(Request $r)
     {
         [$shop] = $this->who($r);
-        $d = $r->validate(['of' => 'required|in:'.implode(',', array_keys(PhoneNames::OF)), 'name' => 'required|string|max:80', 'make' => 'nullable|string|max:80', 'sells' => 'nullable|in:0,1', 'do' => 'nullable|in:add,on,off'], ['name.required' => 'Type the name.']);
+        $d = $r->validate(['of' => 'required|in:'.implode(',', array_keys(PhoneNames::OF)), 'name' => 'required|string|max:80', 'make' => 'nullable|string|max:80', 'sells' => 'nullable|in:0,1', 'do' => 'nullable|in:add,on,off,rename', 'to' => 'nullable|required_if:do,rename|string|max:80'], ['name.required' => 'Type the name.', 'to.required_if' => 'Type the new name.']);
         $do = $d['do'] ?? 'add';
         if ($do === 'add') PhoneNames::add($shop, (int) $r->user()->id, $d['of'], $d['name'], $d['make'] ?? '', ($d['sells'] ?? '1') === '1');
-        else PhoneNames::switch($shop, (int) $r->user()->id, $d['of'], $d['name'], $d['make'] ?? '', $do === 'off');
+        elseif ($do === 'rename') {
+            $n = PhoneNames::rename($shop, (int) $r->user()->id, $d['of'], $d['name'], $d['make'] ?? '', $d['to']);
+            return redirect()->route('ra.phones.names', ['of' => $d['of']])->with('message', $d['name'].' is now '.T::clean($d['to'], 80).($n ? ", on $n ".($n === 1 ? 'kind of phone' : 'kinds of phone') : '').'. Past sales keep the old words.');
+        } else PhoneNames::switch($shop, (int) $r->user()->id, $d['of'], $d['name'], $d['make'] ?? '', $do === 'off');
         return redirect()->route('ra.phones.names', ['of' => $d['of']])->with('message', $d['name'].['add' => ' added.', 'on' => ' is offered on forms again.', 'off' => ' is no longer offered on forms.'][$do]);
     }
 

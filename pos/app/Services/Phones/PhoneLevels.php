@@ -31,6 +31,24 @@ final class PhoneLevels
         PhoneTrade::audit($shop, $user, $scope === 'low' ? 'phones.lowest_set' : 'phones.trade_price_set', ['kind' => $name, 'value' => $value]);
     }
 
+    /** A lowest number or trade price follows its phones when their make, model or grade gets a new name. One that is there under the new name already wins. */
+    public static function rename(int $shop, array $old, array $new): void
+    {
+        if (!PhoneNames::on()) return;
+        $of = function (array $x) {
+            $model = $x['model'].(($x['specs'] ?? '') !== '' ? " ($x[specs])" : '');
+            return ['low' => [self::hash(array_map('mb_strtolower', [$x['make'], $model, $x['capacity'] ?? ''])), trim("$x[make] $model ".($x['capacity'] ?? ''))],
+                'trade' => [self::hash([$x['type'] ?? '', $x['make'], $model, $x['capacity'] ?? '', $x['grade'] ?? '']), PhoneStock::name(['colour' => ''] + $x)]];
+        };
+        $to = $of($new);
+        foreach ($of($old) as $scope => [$kind]) {
+            if ($kind === $to[$scope][0]) continue;
+            $at = fn (string $k) => DB::table('ra_phone_kinds')->where('ra_shop_id', $shop)->where('scope', $scope)->where('kind', $k);
+            if ($at($to[$scope][0])->exists()) $at($kind)->delete();
+            else $at($kind)->update(['kind' => $to[$scope][0], 'name' => mb_substr($to[$scope][1], 0, 250), 'updated_at' => now()]);
+        }
+    }
+
     /**
      * Every model the shop knows. Available: in Stock and not reserved online. Committed: still to go out on open customer orders.
      * Final: what is left after those orders. Below zero means more is promised than is here. $days adds what was sold and came back in that time.

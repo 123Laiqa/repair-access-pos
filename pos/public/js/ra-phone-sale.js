@@ -99,16 +99,29 @@
       if (!j.pick && j.unknown) { unknown = unknown.concat(j.unknown.filter(function (u) { return unknown.indexOf(u) < 0; })); offer(); }
     }).catch(function (e) { bad($('s-bad'), q.length < 60 ? q + ': ' + e.message : e.message); }).finally(function () { busy = false; next(); });
   }
-  // An IMEI nobody added to stock yet can be added here and sold straight away.
+  // What nobody added to stock yet can be added here and sold straight away: phones that share their details, or an accessory.
   var fresh = false;
-  function offer() { if (!$('s-new')) return; if (unknown.length) fresh = false; $('s-new').hidden = !unknown.length && !fresh; $('n-iw').hidden = !fresh; $('n-i').textContent = fresh ? 'a product' : unknown[0] || ''; }
+  function offer() { if (!$('s-new')) return; if (unknown.length) { $('n-type').value = $('n-type').value === 'Accessory' ? 'Phone' : $('n-type').value; $('n-imei').value = unknown.join('\n'); } $('s-new').hidden = !unknown.length && !fresh; shape(); }
+  function shape() {
+    var acc = $('n-type').value === 'Accessory', margin = !acc && $('n-tax') && $('n-tax').value === 'margin';
+    document.querySelectorAll('[data-n]').forEach(function (f) { f.hidden = f.dataset.n === 'acc' ? !acc : f.dataset.n === 'margin' ? !margin : acc; });
+  }
   if ($('s-new')) {
     var key = uuid();
-    $('s-prod').addEventListener('click', function () { if (!unknown.length) fresh = true; offer(); (fresh ? $('n-imei') : $('n-model')).focus(); });
-    $('n-no').addEventListener('click', function () { if (fresh) fresh = false; else unknown.shift(); offer(); bad($('s-bad'), ''); $('s-q').focus(); });
+    $('n-type').addEventListener('change', shape); if ($('n-tax')) $('n-tax').addEventListener('change', shape);
+    $('s-prod').addEventListener('click', function () { fresh = true; offer(); (unknown.length ? $('n-model') : $('n-imei')).focus(); });
+    $('n-no').addEventListener('click', function () { fresh = false; unknown = []; $('n-imei').value = ''; offer(); bad($('s-bad'), ''); $('s-q').focus(); });
     $('n-go').addEventListener('click', function () {
-      var b = $('n-go'), d = { key: key, imei: fresh ? $('n-imei').value : unknown[0], branch_id: set.branch }; ['make', 'model', 'capacity', 'grade', 'colour', 'purchase', 'supplier_id'].forEach(function (k) { d[k] = $('n-' + k).value; }); b.disabled = true;
-      post(set.addUrl, d).then(function (j) { key = uuid(); if (fresh) { fresh = false; $('n-imei').value = ''; } else unknown.shift(); offer(); add(j.serial); if (j.unit && window.raPrintLabels) raPrintLabels('units', j.unit); }).catch(function (e) { bad($('s-bad'), e.message); }).finally(function () { b.disabled = false; });
+      var b = $('n-go'), acc = $('n-type').value === 'Accessory', d = { key: key, branch_id: set.branch, customer_id: customer() };
+      (acc ? ['item', 'quantity', 'purchase', 'sale', 'supplier_id'] : ['imei', 'type', 'make', 'model', 'capacity', 'grade', 'colour', 'purchase', 'sale', 'info', 'tax', 'reference', 'supplier_type', 'place', 'supplier_id']).forEach(function (k) { if ($('n-' + k)) d[k] = $('n-' + k).value; });
+      if (acc && !d.item.trim()) { bad($('s-bad'), 'Type the accessory.'); $('n-item').focus(); return; }
+      b.disabled = true;
+      post(set.addUrl, d).then(function (j) {
+        key = uuid(); fresh = false; bad($('s-bad'), '');
+        if (acc) { $('n-item').value = ''; $('n-quantity').value = 1; if (j.row) { var here = function () { return lines.find(function (x) { return !x.s && x.i === j.row.i; }); }, l = here(), w = '', n = l ? l.q : 0; if (l) l.max = j.row.max; else { w = put(j.row); l = here(); } if (l) l.q = Math.min(l.max, n + j.row.q); bad($('s-bad'), w); draw(); } }
+        else { var got = j.serial.split(' '); unknown = unknown.filter(function (u) { return got.indexOf(u) < 0; }); $('n-imei').value = ''; add(j.serial); if (j.unit && $('n-labels').checked && window.raPrintLabels) raPrintLabels('units', j.unit); }
+        $('n-sale').value = ''; offer();
+      }).catch(function (e) { bad($('s-bad'), e.message); }).finally(function () { b.disabled = false; });
     });
   }
   function add(q) { q = q.trim(); if (!q) return; queue.push(q); next(); }

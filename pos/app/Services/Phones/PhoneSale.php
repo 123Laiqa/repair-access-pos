@@ -42,9 +42,7 @@ final class PhoneSale
             if (PhoneRules::shop($shop)['exact'] === 'yes') $rows->where(fn ($x) => $x->where('p.name', $q)->orWhere('p.sku', $q)->orWhere('p.barcode', $q));
             else foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
             $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity', 's.box_number', 's.row_number']);
-            $price = RaPriceLists::prices($shop, $list, $rows);
-            $at = (string) DB::table('ra_branches')->where('id', $branch)->value('name');
-            return ['rows' => $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => '', 'at' => self::spot($at, $p->box_number, $p->row_number)])->values()->all(), 'bad' => [], 'pick' => true];
+            return ['rows' => self::shelf($shop, $branch, $list, $rows), 'bad' => [], 'pick' => true];
         }
         $serials = PhoneStock::serials($q);
         if (count($serials) > ($max = (int) config('ra_phone_trade.max_sell'))) return ['rows' => [], 'bad' => ["Add up to $max IMEIs at a time."], 'pick' => false];
@@ -68,6 +66,21 @@ final class PhoneSale
                 'cost' => $u->cost, 'info' => (string) $u->extra_info, 'at' => self::spot((string) $u->branch, $u->box_number, $u->row_number), 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
         }
         return ['rows' => $rows, 'bad' => $bad, 'pick' => false, 'unknown' => $unknown];
+    }
+
+    /** Accessories as lines for the sale page. */
+    private static function shelf(int $shop, int $branch, mixed $list, \Illuminate\Support\Collection $rows): array
+    {
+        $price = RaPriceLists::prices($shop, $list, $rows);
+        $at = (string) DB::table('ra_branches')->where('id', $branch)->value('name');
+        return $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => '', 'at' => self::spot($at, $p->box_number, $p->row_number)])->values()->all();
+    }
+
+    /** One accessory by its number, ready to go on a sale at this branch. */
+    public static function thing(int $shop, int $branch, int $id, ?int $customer): ?array
+    {
+        $rows = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $branch))->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0)->where('p.id', $id)->get(['p.*', 's.quantity', 's.box_number', 's.row_number']);
+        return self::shelf($shop, $branch, RaPriceLists::available() ? RaPriceLists::resolve($shop, $customer)['list'] : null, $rows)[0] ?? null;
     }
 
     /** Takes $off from the lines in proportion, to the penny. @param list<int> $totals @return list<int> */

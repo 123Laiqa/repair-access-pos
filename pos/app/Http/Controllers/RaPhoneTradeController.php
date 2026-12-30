@@ -104,7 +104,7 @@ class RaPhoneTradeController extends RaOperationsController
         $known = DB::table('ra_phone_products')->where('ra_shop_id', $shop);
         $pick = fn (string $c, array $also = []) => PhoneNames::offer($shop, $c, (clone $known)->whereNotNull($c)->distinct()->orderBy($c)->limit(400)->pluck($c)->merge($also));
         if ($more === [] || !isset($more['d'])) $more['d'] = ['place' => PhoneRules::shop($shop)['place']];
-        return view('ra.phones.add', $more + ['rates' => Currency::rates($shop), 'into' => null, 'branches' => $branches, 'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->whereNotIn('id', \App\Services\Phones\Accounts::gone($shop, 'ra_po_supplier_id'))->orderBy('name')->get(['id', 'name']), 'vat' => T::vat($shop), 'check' => null, 'd' => [],
+        return view('ra.phones.add', $more + ['rates' => Currency::rates($shop), 'into' => null, 'branches' => $branches, 'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->whereNotIn('id', \App\Services\Phones\Accounts::gone($shop, 'ra_po_supplier_id'))->orderBy('name')->get(['id', 'name']), 'things' => \App\Services\Phones\Accounts::more() ? PhoneStock::shelf($shop) : null, 'items' => [], 'vat' => T::vat($shop), 'check' => null, 'd' => [],
             'lists' => ['make' => $pick('make', DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->whereNotNull('brand')->distinct()->orderBy('brand')->limit(100)->pluck('brand')->all()),
                 'model' => $pick('model', DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->distinct()->orderBy('model')->limit(600)->pluck('model')->all()), 'grade' => $pick('grade'), 'colour' => $pick('colour'), 'capacity' => $pick('capacity', ['64GB', '128GB', '256GB', '512GB', '1TB'])]]);
     }
@@ -113,7 +113,7 @@ class RaPhoneTradeController extends RaOperationsController
     {
         return $r->validate(['branch_id' => 'required|integer', 'supplier_id' => 'nullable|integer', 'new_supplier' => 'nullable|string|max:180', 'reference' => 'nullable|string|max:100', 'received_on' => 'required|date_format:Y-m-d|before_or_equal:'.now('Europe/London')->format('Y-m-d').'|after:2010-01-01',
             'note' => 'nullable|string|max:500', 'supplier_type' => 'nullable|in:'.implode(',', array_keys(PhoneStock::SUPPLIER_TYPES)),
-            'expected' => 'nullable|integer|min:1|max:100000', 'other' => 'nullable|integer|min:0|max:100000', 'place' => 'nullable|in:in_stock,qc,unprocessed', 'delivery_id' => 'nullable|integer'] + Currency::FIELDS);
+            'expected' => 'nullable|integer|min:1|max:100000', 'other' => 'nullable|integer|min:0|max:100000', 'place' => 'nullable|in:in_stock,qc,unprocessed', 'delivery_id' => 'nullable|integer', 'known_only' => 'nullable|boolean'] + Currency::FIELDS);
     }
 
     public function check(Request $r, RaSwitchImport $files)
@@ -121,17 +121,23 @@ class RaPhoneTradeController extends RaOperationsController
         [$shop, $branches] = $this->who($r);
         $d = $this->details($r);
         $this->at($r, $branches);
-        $r->validate(['how' => 'required|in:type,file', 'imeis' => 'nullable|required_if:how,type|string|max:20000', 'file' => 'nullable|required_if:how,file|file|max:5120', 'same' => 'nullable|array', 'same.*' => 'nullable|string|max:300']);
+        $more = \App\Services\Phones\Accounts::more(); $cur = Currency::chosen($shop, $d);
+        $typed = $more ? $r->validate(PhoneStock::THINGS)['items'] ?? [] : [];
+        if ($cur) foreach ($typed as &$t) if (($m = Currency::minor((string) ($t['p'] ?? ''))) !== null) $t = ['p' => Currency::typed((string) $t['p'], $cur), 'foreign' => $m] + $t;
+        unset($t);
+        $items = PhoneStock::things($typed, 'what you paid');
+        $r->validate(['how' => 'required|in:type,file', 'imeis' => ($items ? 'nullable' : 'nullable|required_if:how,type').'|string|max:20000', 'file' => 'nullable|required_if:how,file|file|max:5120', 'same' => 'nullable|array', 'same.*' => 'nullable|string|max:300']);
         if ($r->input('how') === 'file') {
             $in = $files->read($r->file('file'));
             $rows = PhoneStock::fromFile($in['headings'], $in['rows']);
         } else $rows = PhoneStock::fromPaste((string) $r->input('imeis'), (array) $r->input('same', []));
-        $rows = PhoneStock::convert($rows, Currency::chosen($shop, $d));
-        $check = PhoneStock::check($shop, $rows);
+        $rows = PhoneStock::convert($rows, $cur);
+        if ($more && $r->input('how') === 'file') { [$rows, $also] = PhoneStock::split($rows); $items = array_merge($items, $also); }
+        $check = $rows || !$items ? PhoneStock::check($shop, $rows, !empty($d['known_only'])) : ['rows' => [], 'ready' => 0, 'problems' => 0, 'cost' => 0];
         // The list waits on the server for an hour, so a long one isn't cut short by the browser.
         $key = (string) Str::uuid();
-        Cache::put("ra-phones-in:$shop:".$r->user()->id.":$key", $rows, 3600);
-        return $this->form($shop, $branches, ['check' => $check, 'key' => $key, 'd' => $d, 'into' => empty($d['delivery_id']) ? null : $this->batch($r, $shop, $branches, (int) $d['delivery_id'])]);
+        Cache::put("ra-phones-in:$shop:".$r->user()->id.":$key", ['rows' => $rows, 'items' => $items], 3600);
+        return $this->form($shop, $branches, ['items' => $items, 'check' => $check, 'key' => $key, 'd' => $d, 'into' => empty($d['delivery_id']) ? null : $this->batch($r, $shop, $branches, (int) $d['delivery_id'])]);
     }
 
     public function save(Request $r)
@@ -140,24 +146,34 @@ class RaPhoneTradeController extends RaOperationsController
         $d = $this->details($r);
         $branch = $this->at($r, $branches);
         $key = $r->validate(['key' => 'required|uuid', 'leave_out' => 'nullable|boolean'])['key'];
-        $rows = Cache::get("ra-phones-in:$shop:".$r->user()->id.":$key");
-        if (!$rows) return redirect()->route('ra.phones.add')->withErrors(['phones' => 'This list waited too long. Add it again. Nothing was saved.']);
+        $got = Cache::get("ra-phones-in:$shop:".$r->user()->id.":$key");
+        $rows = $got['rows'] ?? null; $items = $got['items'] ?? [];
+        if (!$rows && !$items) return redirect()->route('ra.phones.add')->withErrors(['phones' => 'This list waited too long. Add it again. Nothing was saved.']);
         if ($r->boolean('leave_out') && !DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $key)->exists()) {
-            $check = PhoneStock::check($shop, $rows);
+            $check = PhoneStock::check($shop, $rows, !empty($d['known_only']));
             $rows = array_values(array_intersect_key($rows, array_flip(array_keys(array_filter($check['rows'], fn ($x) => $x['why'] === '')))));
-            Cache::put("ra-phones-in:$shop:".$r->user()->id.":$key", $rows, 3600);
+            Cache::put("ra-phones-in:$shop:".$r->user()->id.":$key", ['rows' => $rows, 'items' => $items], 3600);
         }
-        $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, $d + ['request_key' => $key]);
+        $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, $d + ['request_key' => $key] + ($items ? ['items' => $items] : []));
         if ($ids = PhoneStock::ids($shop, $rows)) $r->session()->flash('print_units', $ids);
-        return redirect()->route('ra.phones.delivery', $batch->id)->with('message', empty($d['delivery_id']) ? $batch->unit_count.($batch->unit_count === 1 ? ' phone is' : ' phones are').' in stock. Print their labels below.' : 'Added. This delivery now has '.$batch->unit_count.' phones.');
+        return redirect()->route('ra.phones.delivery', $batch->id)->with('message', !$batch->unit_count ? 'The accessories are in stock.' : (empty($d['delivery_id']) ? $batch->unit_count.($batch->unit_count === 1 ? ' phone is' : ' phones are').' in stock. Print their labels below.' : 'Added. This delivery now has '.$batch->unit_count.' phones.'));
+    }
+
+    /** Details to fill in for a scanned IMEI, barcode or SKU. Never a price that was paid. */
+    public function lookup(Request $r)
+    {
+        [$shop] = $this->who($r);
+        return response()->json((object) PhoneStock::known($shop, $r->validate(['q' => 'required|string|max:120'])['q']));
     }
 
     public function example(Request $r)
     {
         [$shop] = $this->who($r);
-        $heads = array_column(array_diff_key(PhoneStock::FIELDS, T::vat($shop) ? [] : ['tax' => 1]), 0);
-        $one = ['Phone', 'Apple', 'iPhone 13', '128GB', '', '', '', '', 'A', 'Midnight', '356938035643809', 18000, 24900, 'New battery', 'Standard'];
-        return PhoneSheet::download('phones-to-add', $heads, [array_slice($one, 0, count($heads))]);
+        $keys = array_diff_key(PhoneStock::FIELDS, (T::vat($shop) ? [] : ['tax' => 1]) + (\App\Services\Phones\Accounts::more() ? [] : ['quantity' => 1]));
+        $heads = array_column($keys, 0);
+        $row = fn (array $x) => array_map(fn ($k) => $x[$k] ?? '', array_keys($keys));
+        return PhoneSheet::download('phones-to-add', $heads, [$row(['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 13', 'capacity' => '128GB', 'grade' => 'A', 'colour' => 'Midnight', 'imei' => '356938035643809', 'purchase' => 18000, 'sale' => 24900, 'info' => 'New battery', 'tax' => 'Standard']),
+            ...(isset($keys['quantity']) ? [$row(['type' => 'Accessory', 'model' => 'Clear case for iPhone 13', 'purchase' => 150, 'sale' => 999, 'quantity' => '20'])] : [])]);
     }
 
     public function deliveries(Request $r)

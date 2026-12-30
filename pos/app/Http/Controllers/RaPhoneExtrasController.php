@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, Currency, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhoneNames, PhonePdf, PhoneSale, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList, Words};
+use App\Services\Phones\{Accounts, Currency, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhoneMoves, PhoneNames, PhonePdf, PhoneSale, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList, Words};
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,18 +118,36 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         return back()->with('message', 'Draft removed. Stock was not touched.');
     }
 
-    /** A phone sold before anyone added it to stock: it goes in here, then straight on the sale. */
+    /** Phones or an accessory sold before anyone added them to stock: they go in here, then straight on the sale. */
     public function addPhone(Request $r)
     {
         [$shop, $branches] = $this->who($r);
         $branch = $this->at($r, $branches);
-        $d = $r->validate(['key' => 'required|uuid', 'imei' => 'required|string|max:120', 'make' => 'required|string|max:80', 'model' => 'required|string|max:120', 'capacity' => 'nullable|string|max:30', 'grade' => 'nullable|string|max:80', 'colour' => 'nullable|string|max:80', 'purchase' => 'nullable|string|max:20', 'supplier_id' => 'nullable|integer', 'type' => 'nullable|string|max:40']);
-        $row = array_map('strval', array_intersect_key($d, PhoneStock::FIELDS)) + ['tax' => 'standard'];
-        $check = PhoneStock::check($shop, [$row]);
-        if ($check['problems'] && !DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $d['key'])->exists()) T::no($check['rows'][0]['why'], 'imei');
-        PhoneStock::save($shop, $branch, (int) $r->user()->id, [$row], ['supplier_id' => $d['supplier_id'] ?? null, 'received_on' => now('Europe/London')->format('Y-m-d'), 'note' => 'Added from a sale', 'request_key' => $d['key']]);
-        $serial = $check['rows'][0]['imei'];
-        return response()->json(['serial' => $serial, 'unit' => (int) DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $serial)->value('id')]);
+        $d = $r->validate(['key' => 'required|uuid', 'imei' => 'required_without:item|nullable|string|max:20000', 'make' => 'required_without:item|nullable|string|max:80', 'model' => 'required_without:item|nullable|string|max:120', 'capacity' => 'nullable|string|max:30', 'grade' => 'nullable|string|max:80', 'colour' => 'nullable|string|max:80', 'purchase' => 'nullable|string|max:20', 'supplier_id' => 'nullable|integer', 'type' => 'nullable|string|max:40',
+            'sale' => 'nullable|string|max:20', 'info' => 'nullable|string|max:300', 'tax' => 'nullable|in:standard,margin', 'reference' => 'nullable|string|max:100', 'supplier_type' => 'nullable|in:'.implode(',', array_keys(PhoneStock::SUPPLIER_TYPES)), 'place' => 'nullable|string|max:20',
+            'item' => 'nullable|string|max:200', 'quantity' => 'nullable|integer|min:1|max:10000', 'customer_id' => 'nullable|integer']);
+        $in = ['supplier_id' => $d['supplier_id'] ?? null, 'received_on' => now('Europe/London')->format('Y-m-d'), 'note' => 'Added from a sale', 'request_key' => $d['key']];
+        if (!empty($d['item'])) {
+            abort_unless(Accounts::more(), 404);
+            $b = PhoneStock::save($shop, $branch, (int) $r->user()->id, [], $in + ['items' => PhoneStock::things([['n' => $d['item'], 'q' => $d['quantity'] ?? 1, 'p' => $d['purchase'] ?? '', 's' => $d['sale'] ?? '']], 'what you paid')]);
+            $line = PhoneSale::thing($shop, $branch, (int) DB::table('ra_phone_batch_items')->where('ra_phone_batch_id', $b->id)->value('ra_product_id'), $d['customer_id'] ?? null);
+            return response()->json(['row' => $line ? $line + ['q' => min((int) ($d['quantity'] ?? 1), $line['max'])] : null]);
+        }
+        $row = array_diff_key(array_map('strval', array_intersect_key($d, PhoneStock::FIELDS)), ['quantity' => 1]) + ['tax' => 'standard'];
+        $serials = PhoneStock::serials($d['imei']);
+        if (count($serials) > ($max = (int) config('ra_phone_trade.max_sell'))) T::no("Add up to $max phones at a time.", 'imei');
+        $spot = ($d['place'] ?? '') === '' || $d['place'] === 'in_stock' ? null : PhoneNames::place($shop, $d['place']);
+        if (($d['place'] ?? 'in_stock') !== 'in_stock' && (!$spot || !$spot->sells)) T::no('Choose a place phones can be sold from.', 'place');
+        $rows = array_map(fn ($s) => ['imei' => $s] + $row, $serials);
+        $check = PhoneStock::check($shop, $rows);
+        if ($check['problems'] && !DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $d['key'])->exists()) T::no(implode("\n", array_map(fn ($x) => (count($serials) > 1 ? $x['imei'].': ' : '').$x['why'], array_filter($check['rows'], fn ($x) => $x['why'] !== ''))), 'imei');
+        $extra = $row['tax'] === 'margin' ? ['reference' => $d['reference'] ?? '', 'supplier_type' => $d['supplier_type'] ?? ''] : [];
+        DB::transaction(function () use ($shop, $branch, $r, $rows, $in, $extra, $spot, $serials) {
+            PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, $in + $extra);
+            if ($spot) foreach (DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->where('status', 'in_stock')->get() as $u) PhoneMoves::put($u, 'in_stock', (int) $r->user()->id, null, null, null, $spot->name);
+        });
+        $got = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->orderBy('id')->pluck('id', 'serial');
+        return response()->json(['serial' => implode(' ', $serials), 'unit' => $got->implode(',')]);
     }
 
     // ---------------------------------------------------------------- correct a finished sale
