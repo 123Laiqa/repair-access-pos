@@ -6,6 +6,17 @@
 <div class="pagehead"><div><div class="eyebrow">Website management</div><h1>Payments</h1><p class="sub">Mode: <strong>{{ ucfirst($mode) }}</strong>. Stripe keys are managed on <a href="{{ \Illuminate\Support\Facades\Route::has('ra.stripe.settings') ? route('ra.stripe.settings') : '#' }}">Stripe settings</a>.
 @if($cards['state'] === 'ready' && !$stripeReady) <span class="pill">Stripe connected, card payments off</span>@elseif(!$stripeReady) <span class="pill off">Stripe not ready — card, wallets and Klarna stay hidden</span>@else <span class="pill">Stripe ready</span>@endif</p></div></div>
 @include('ra.website_settings._style')
+@if($mode === 'live' && \App\Services\RaTestwebPaymentReview::candidate((int)auth()->user()->ra_shop_id))
+<div class="card">
+    <h2>Test website checkout</h2>
+    <p>Apple Pay and Google Pay require Card to be enabled for the same workflow, a registered wallet domain and a compatible device. Wallet-only checkout is unavailable. Klarna can be enabled independently on the verified Stripe account.</p>
+    @if((int)auth()->user()->ra_shop_id === 26)
+        <p>Merchant identity needs separate verification before test website payments can be approved.</p>
+    @elseif(auth()->user()->ra_role === 'owner')
+        <p>Confirm your live merchant in <a href="{{ route('ra.stripe.settings') }}">Stripe Settings</a> after saving or changing keys. The switches below do not verify ownership.</p>
+    @endif
+</div>
+@endif
 <style>
 .pay-page input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none;margin:0;padding:0;accent-color:#1668c0}
 .pay-page .row{display:flex;flex-wrap:wrap;gap:12px 26px}.pay-page .row label{display:inline-flex;align-items:center;gap:9px;width:auto;margin:0;font-size:15px;font-weight:600;color:#102641;min-height:32px;cursor:pointer}

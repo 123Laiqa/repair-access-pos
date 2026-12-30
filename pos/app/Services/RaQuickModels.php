@@ -41,7 +41,7 @@ final class RaQuickModels
         return $out;
     }
 
-    private static function eligible(int $shop): bool
+    public static function eligible(int $shop): bool
     {
         $host = (string) StorefrontTenant::domain();
         $pilot = config('ra_quick_models.phonelabs') && $shop === 3 && $host === 'testweb.phonelabs.co.uk';
@@ -117,8 +117,8 @@ final class RaQuickModels
 
     private static function methods(int $shop): array
     {
-        // Called after signed site verification. Hold online marks pending Top Mobile merchant approval.
-        if (RaPaymentMethods::topMobileOnlineHold($shop)) return [];
+        $additional = $shop !== 3 && config('ra_stripe.mode') === 'live';
+        if ($additional ? !RaTestwebPaymentReview::scoped($shop) : RaPaymentMethods::topMobileOnlineHold($shop)) return [];
 
         try {
             $sections = RaWebsiteSections::publicSections($shop) ?? ['repair','buy','accessories'];
@@ -142,6 +142,7 @@ final class RaQuickModels
                 && ($repair['retailPayment']['online'] ?? app(RaStorefrontOnlinePay::class)->available($shop))) {
                 $methods = array_merge($methods, $pay->eligible($shop, 'buy'));
             }
+            if ($additional) $klarna = in_array('klarna', $methods, true);
             $wallets = app(RaWebsiteWallets::class);
             $row = $wallets->configFor($shop) ? $wallets->row($shop) : null;
             return self::marks($methods, $row, $klarna);

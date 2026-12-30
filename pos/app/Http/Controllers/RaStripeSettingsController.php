@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RaShop;
+use App\Services\RaOwnerMerchant;
 use App\Services\RaStripePaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -40,8 +41,42 @@ class RaStripeSettingsController extends Controller
         $service = app(RaStripePaymentService::class);
         $readiness = collect(['test', 'live'])->mapWithKeys(fn ($mode) => [$mode => $service->localReadiness($shop, $mode)]);
 
-        return response()->view('ra.operations.stripe_settings', compact('readiness'))
+        $ownerReview = RaOwnerMerchant::available($shop);
+        $confirmed = $ownerReview && RaOwnerMerchant::pin($shop) !== null;
+        $merchant = $request->session()->get('stripe.review.'.$shop.'.'.$request->user()->id);
+        return response()->view('ra.operations.stripe_settings', compact('readiness','ownerReview','confirmed','merchant'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function testweb(Request $request)
+    {
+        $shop = $this->owner($request);
+        abort_unless(RaOwnerMerchant::available($shop),403);
+        $actor = (int)$request->user()->id;
+        $key = 'stripe.review.'.$shop.'.'.$actor;
+        $prior = $request->session()->pull($key);
+        $back = redirect()->route('ra.stripe.settings');
+        try {
+            [$display,$pin] = RaOwnerMerchant::inspect($shop,$request->input('step')==='review');
+            $digest = hash_hmac('sha256',json_encode($pin,JSON_THROW_ON_ERROR),config('app.key'));
+            if ($request->input('step') === 'review') {
+                $request->session()->put($key,$display + ['digest'=>$digest,'nonce'=>bin2hex(random_bytes(24)),
+                    'expires'=>now()->addMinutes(5)->timestamp]);
+                return $back;
+            }
+            if ($request->input('step') !== 'confirm' || !$display['allowed'] || !$prior || !$prior['allowed']
+                || $prior['expires'] <= now()->timestamp || !hash_equals($prior['digest'],$digest)
+                || !hash_equals($prior['nonce'],(string)$request->input('nonce'))
+                || !$request->boolean('ownership') || !hash_equals($pin['account'],trim((string)$request->input('account_id')))
+                || !hash_equals($pin['pk_sha256'],hash('sha256',trim((string)$request->input('dashboard_pk'))))
+                || !\Illuminate\Support\Facades\Hash::check((string)$request->input('current_password'),$request->user()->password)) {
+                throw new \RuntimeException;
+            }
+            RaOwnerMerchant::confirm($shop,$actor,$pin);
+            return $back->with('message','Testweb merchant confirmed. Payment switches are unchanged.');
+        } catch (\Throwable) {
+            return $back->withErrors(['merchant'=>'Merchant confirmation failed. Check your account and keys, then review again.']);
+        }
     }
 
     public function save(Request $request)
@@ -98,6 +133,12 @@ class RaStripeSettingsController extends Controller
             abort_if($credentialsChange && DB::table('ra_stripe_payment_attempts')->where('ra_shop_id', $shop)->where('mode', $mode)
                 ->whereNotNull('snapshot_sha256')->whereNotIn('status', ['completed', 'expired_verified'])->exists(),
                 409, 'Reconcile the existing online payments before replacing payment credentials.');
+            if ($credentialsChange && $mode === 'live' && $existing && ($shop === 3 || \App\Services\RaTestwebPaymentReview::candidate($shop))) {
+                abort_if(DB::table('ra_storefront_requests')->where('ra_shop_id',$shop)
+                    ->where('status','awaiting_payment')->whereIn('kind',['buy','repair'])->exists(),
+                    409,'Reconcile pending website payments before replacing live keys.');
+                RaOwnerMerchant::invalidate($shop);
+            }
             if (!empty($data['webhook_secret'])) {
                 $values['webhook_secret_encrypted'] = Crypt::encryptString($data['webhook_secret']);
             }

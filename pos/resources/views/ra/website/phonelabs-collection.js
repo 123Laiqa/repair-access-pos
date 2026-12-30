@@ -55,11 +55,11 @@ function raNormalPaymentContract(){
 function raCurrentRepairPaymentMethods(){return raCollectionActive()?raCollectionPaymentMethods():raNormalPaymentContract()?.methods||null}
 function raCollectionPaymentReady(){
  const methods=raCollectionPaymentMethods();
- return !raCollectionPaymentRequired()||(raCollectionOnlineAvailable()&&['deposit','full'].includes(S.collectionPaymentChoice)&&raCollectionDue(S.collectionPaymentChoice)>=30&&(methods===null||methods.includes(S.repairPaymentMethod)));
+ return !raCollectionPaymentRequired()||(raCollectionOnlineAvailable()&&(!SHOP.repairWays?.paymentOptions?.signedPolicy||raTenderReady('repair'))&&['deposit','full'].includes(S.collectionPaymentChoice)&&raCollectionDue(S.collectionPaymentChoice)>=30&&(methods===null||methods.includes(S.repairPaymentMethod)));
 }
 function raNormalPaymentReady(){
  const f=raNormalPaymentContract();if(!f)return true;
- return f.deferred&&S.repairPaymentChoice===f.deferredChoice||f.online&&S.repairPaymentChoice==='online'&&raCollectionTotalPence()>=30&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
+ return f.deferred&&S.repairPaymentChoice===f.deferredChoice||f.online&&S.repairPaymentChoice==='online'&&(!SHOP.repairWays?.paymentOptions?.signedPolicy||raTenderReady('repair'))&&raCollectionTotalPence()>=30&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
 }
 function raNormalClearPayment(){S.hostedKlarna='';S.repairPaymentChoice='';S.repairPaymentMethod='';S.terms=false}
 

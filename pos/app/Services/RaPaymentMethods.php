@@ -111,6 +111,12 @@ class RaPaymentMethods
         $mode = $this->mode($shopId);
         $switch = $this->shopSwitches($shopId, $mode);
         $matrix = $this->workflowMatrix($shopId)[$workflow];
+        // Public instalment copy and checkout share the verified signed-site decision.
+        if (RaTestwebPaymentReview::signed($shopId)) {
+            $online = app(RaTestwebPaymentReview::class)->methods($shopId, $workflow);
+            if ($switch['pay_at_store'] && $matrix['pay_at_store']) $online[] = 'pay_at_store';
+            return $online;
+        }
         // Top Mobile's testweb merchant identity is unverified. Keep counter
         // choices intact even if inventory or service methods are published.
         $ready = !self::topMobileOnlineHold($shopId) && $this->stripeReady($shopId, $mode);
