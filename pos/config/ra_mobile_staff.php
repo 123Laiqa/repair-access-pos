@@ -26,9 +26,6 @@ return [
     // Eva in the Android app, only in versions built with her (owner, 30 Dec 2026): shop ids, 'all' or '0'. Such a version says so on every request
     // (RaMobileStaff::WITH_EVA). Version 1.1.0 (build 60), which is public without a microphone, never says it and stays exactly as it was.
     'android_eva_shops' => (string) env('RA_MOBILE_ANDROID_EVA_SHOPS', '0'),
-    // Eva in the private iPhone test app only (owner, 30 Dec 2026): shop ids, 'all' or '0'. Off until the owner says Google's paid plan is topped up.
-    // Only a phone that signed in from that build counts (RaMobileStaff::IPHONE_TEST). Android and any other iPhone build follow app_eva above.
-    'iphone_test_eva_shops' => (string) env('RA_MOBILE_IPHONE_TEST_EVA_SHOPS', '0'),
     // Shops whose owner and managers get the phone trader's view in the app (owner, 30 Dec 2026): ids, 'all' or '0'. Off by default. It also needs the
     // shop's phone pages on the web (RA_PHONE_TRADE_SHOPS) and the app's pages (RA_MOBILE_APP_PAGES_SHOPS). Every other shop keeps its own view.
     'trade_shops' => (string) env('RA_MOBILE_TRADE_SHOPS', '0'),
