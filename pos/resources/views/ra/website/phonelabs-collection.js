@@ -287,7 +287,7 @@ function raOnlineMethodCards(methods){
 function raNormalPaymentPanel(){
  const f=raNormalPaymentContract(),pence=raCollectionTotalPence(),online=f.online&&pence>=30&&f.methods.length>0;
  const deferredSelected=f.deferred&&S.repairPaymentChoice===f.deferredChoice,onlineSelected=online&&S.repairPaymentChoice==='online'&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
- const title=S.method==='store'?'Pay at Store':'Arrange payment with the shop',desc=S.method==='store'?'Pay when you visit the selected branch.':'The shop will confirm how to pay.';
+ const title='Pay at Store',desc=S.method==='store'?'Pay when you visit the selected branch.':'Nothing to pay online. The shop will confirm how to pay.';
  if(!f.deferred&&!online)return '<div class="card stack" role="alert"><h2>Payment unavailable</h2><p>Contact the shop or choose another repair method.</p></div>';
  return '<div class="card stack" style="gap:10px"><h2>Payment method</h2>'+
  (f.deferred?raPaymentChoice(title,desc,'store',deferredSelected,'ra-repair-deferred-payment',f.deferredChoice):'')+

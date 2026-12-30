@@ -93,10 +93,13 @@ final class RaCollectionOnlinePay
         if (!self::normalEnabled($shop)) return null;
         $online=$this->normalAvailable($shop);
         $methods=$online?$this->preferredMethods($shop):[];
+        // Pay at Store covers every repair except Collect My Device, which is always paid online.
+        $counter=in_array('pay_at_store',$this->methods->eligible($shop,'repair'),true);
+        $later=$counter || $this->legacyCounter($shop,'repair');
         $options=[
-            'store'=>['payAtStore'=>in_array('pay_at_store',$this->methods->eligible($shop,'repair'),true),'online'=>$online,'methods'=>$methods],
-            'home'=>['payLater'=>false,'online'=>$online,'methods'=>$methods],
-            'postal'=>['payLater'=>false,'online'=>$online,'methods'=>$methods],
+            'store'=>['payAtStore'=>$counter,'online'=>$online,'methods'=>$methods],
+            'home'=>['payLater'=>$later,'online'=>$online,'methods'=>$methods],
+            'postal'=>['payLater'=>$later,'online'=>$online,'methods'=>$methods],
         ];
         if (RaTestwebPaymentReview::signed($shop)) {
             if ($this->legacyCounter($shop,'repair')) {
@@ -117,7 +120,7 @@ final class RaCollectionOnlinePay
             'online'=>$methodOptions['online'] && (in_array($preference,$methodOptions['methods'],true)
                 || ($preference===null && app(RaInlineRepairCheckout::class)->canOffer($shop))),
             'pay_at_store'=>$method==='store' && $methodOptions['payAtStore'] && $preference===null,
-            'pay_later'=>$method==='postal' && $methodOptions['payLater'] && $preference===null,
+            'pay_later'=>in_array($method,['postal','home'],true) && $methodOptions['payLater'] && $preference===null,
             default=>false,
         };
         if (!$allowed) throw \Illuminate\Validation\ValidationException::withMessages(['repair_payment'=>'Choose an available payment option for this repair.']);

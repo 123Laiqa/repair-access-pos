@@ -28,6 +28,14 @@ if(typeof repairMethodList==='function'&&typeof methodPage==='function'){
   return unavailable.map(m=>'<p role="status" class="notice">'+esc(m[1])+' is available for enquiry only. Contact the shop to arrange payment or choose another available service.</p>').join('')+page();
  };
 }
+// The branch doing a postal or at-home repair belongs on its confirmation too.
+if(typeof confirmation==='function'){
+ const page=confirmation;
+ confirmation=function(){
+  const r=confirmationReceipt(),html=page();
+  return r?.type==='repair'&&r.branch&&['postal','home'].includes(r.method)?html.replace('<div class="notice"><b>',m=>'<p>Repair branch · <b>'+esc(r.branch)+'</b></p>'+m):html;
+ };
+}
 function raAmountTabs(total){
  const deposit=raCollectionDue('deposit',total);
  const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';

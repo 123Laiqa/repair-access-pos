@@ -240,7 +240,7 @@ class RaNormalRepairPaymentTest extends TestCase
         }
         $o=app(\App\Services\RaWebsiteHome::class)->publicRepair($shop);
         $this->assertSame(['payAtStore'=>true,'online'=>true,'methods'=>['card','apple_pay','google_pay','klarna']],$o['paymentOptions']['store']);
-        $this->assertSame(['payLater'=>false,'online'=>true,'methods'=>['card','apple_pay','google_pay','klarna']],$o['paymentOptions']['postal']);
+        $this->assertSame(['payLater'=>true,'online'=>true,'methods'=>['card','apple_pay','google_pay','klarna']],$o['paymentOptions']['postal']);
         $this->assertSame(['card','apple_pay','google_pay','klarna'],$o['collectReturn']['paymentMethods']);
         $data=['key'=>(string)Str::uuid(),'email'=>'normal@example.test','repair_payment'=>'online','repair_payment_method'=>'apple_pay'];
         $r=$this->normal('store',$data);$row=$this->saved($r['ref']);
@@ -281,8 +281,9 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->retrieved=$this->normalProvider($row,'postal',9000,['status'=>'expired','payment_status'=>'unpaid']);
         $this->assertSame('expired',$this->service()->confirm($shop,'cs_test_pickup1',$r['ref'],'test'));
         $this->assertSame('cancelled',$this->publicRequest($r['ref'])->status);Mail::assertNothingSent();
-        $this->refused(fn()=>$this->normal('postal',['repair_payment'=>'pay_later']),'Choose an available');
-
+        $this->refused(fn()=>$this->normal('postal',['repair_payment'=>'pay_later','repair_payment_method'=>'card']),'Choose an available');
+        $r=$this->normal('postal',['repair_payment'=>'pay_later']);
+        $this->assertSame('pending',$r['status']);$this->assertSame('due',$this->publicRequest($r['ref'])->payment_state);
     }
     public function test_unavailable_online_and_disabled_pay_at_store_fail_closed(): void
     {
@@ -985,6 +986,33 @@ class RaNormalRepairPaymentTest extends TestCase
         $buy=['key'=>(string)Str::uuid(),'type'=>'buy','name'=>'Fixture Buyer','email'=>'buyer@example.test','phone'=>'07700900012','terms'=>true,
             'method'=>'store','items'=>[['id'=>'stock-'.$product,'qty'=>1,'price'=>1200]],'total'=>1200,'retail_payment'=>'pay_at_store'];
         $this->signedPost($buy)->assertOk()->assertJsonPath('status','pending')->assertJsonMissingPath('payUrl');
+        $this->assertSame([],$this->created);
+    }
+
+    /** Pay at Store also covers postal and at-home repairs, unless the shop switched it off. Collect My Device is never included. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('additionalSites')]
+    public function test_postal_and_home_repairs_can_be_paid_to_the_shop_without_stripe_keys(int $merchant): void
+    {
+        config(['ra_postcode.reviewed_merchants'=>[]]);
+        app(RaServiceQuote::class)->saveMethods($merchant,['repair'=>['in_store'=>['enabled'=>1],'postal'=>['enabled'=>1,'charge_enabled'=>1],'collection'=>['enabled'=>1,'charge_enabled'=>1],'on_site'=>['enabled'=>1]]]);
+        app(RaServiceQuote::class)->saveBands($merchant,'fix_at_my_address',[['min'=>0,'max'=>5,'price'=>'0']]);
+        foreach (['ra_stripe_settings','ra_payment_method_settings','ra_workflow_payment_methods'] as $table) DB::table($table)->where('ra_shop_id',$merchant)->delete();
+        $send=fn(string $method,array $over=[])=>$this->signedPost(array_replace(['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Fixture Buyer','email'=>'buyer@example.test',
+            'phone'=>'07700900012','terms'=>true,'method'=>$method,'model'=>'repair-'.$this->shops['pilot'][2],'service'=>'Screen','total'=>$method==='home'?8000:9000,
+            'fulfilment'=>['mode'=>['postal'=>'postal','home'=>'at_home','collect'=>'collect_return'][$method]]+($method==='postal'?['serviceKey'=>'standard']:[]),
+            'address'=>['house'=>'4','street'=>'Sample Street','town'=>'Sampleton','postcode'=>'BB11 1AA'],'repair_payment'=>'pay_later'],$over));
+        foreach (['postal','home'] as $method) {
+            $ref=$send($method)->assertOk()->assertJsonPath('status','pending')->assertJsonMissingPath('payUrl')->json('ref');
+            $this->assertSame('due',$this->publicRequest($ref)->payment_state);
+            $this->assertStringContainsString('Payment to be arranged with shop.',$this->publicRequest($ref)->issue);
+        }
+        $send('postal',['repair_payment'=>'pay_at_store'])->assertUnprocessable();
+        $send('collect',['visit'=>now('Europe/London')->addDay()->format('Y-m-d'),'collection_window'=>'morning'])->assertUnprocessable();
+        // The shop switches Pay at Store off for repairs.
+        DB::table('ra_payment_method_settings')->insert(['ra_shop_id'=>$merchant,'mode'=>'live','method'=>'pay_at_store','enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>$merchant,'workflow'=>'repair','method'=>'pay_at_store','allowed'=>0,'created_at'=>now(),'updated_at'=>now()]);
+        foreach (['postal','home'] as $method) $send($method)->assertUnprocessable();
+        $this->assertSame(2,DB::table('ra_storefront_requests')->count());
         $this->assertSame([],$this->created);
     }
 

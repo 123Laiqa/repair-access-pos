@@ -375,7 +375,7 @@ final class StorefrontRequests
                             $extra['payment_state']='awaiting';
                         } else {
                             $extra['payment_state']='due';
-                            if ($d['method']==='postal') $where.=' | Payment to be arranged with shop.';
+                            if ($d['method']!=='store') $where.=' | Payment to be arranged with shop.';
                         }
                     }
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
@@ -545,7 +545,9 @@ final class StorefrontRequests
                             : 'Payment received. The shop will confirm your visit. This email acknowledges your request.';
                     } elseif (($details['repair_payment_choice']??null)==='pay_later') {
                         $summary['Total to arrange with the shop'] = $amount;
-                        $next = 'The shop will provide posting and payment instructions. Do not send your device until the shop confirms the arrangements.';
+                        $next = ($details['method']??null)==='home'
+                            ? 'The shop will contact you to agree the visit and how to pay.'
+                            : 'The shop will provide posting and payment instructions. Do not send your device until the shop confirms the arrangements.';
                     } else {
                         $summary['Payable in store'] = $amount;
                         $next = 'The shop will confirm your visit. This email acknowledges your request.';

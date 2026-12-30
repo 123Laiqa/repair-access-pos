@@ -29,8 +29,8 @@ async function setup(browser,width,stripe,answer){
   .replaceAll('__RA_HEADING_HTML__','Fixture').replaceAll('__RA_INTRO_HTML__','Fixture').replaceAll('__RA_COPY_JSON__',JSON.stringify({profile,headline:'Fixture',intro:'Fixture',canQuote:false}));
  // Same shapes as RaCollectionOnlinePay::normalOptions() and retailOptions().
  const online={online:stripe,methods:stripe?['card','klarna']:[]};
- const repair={store:{enabled:true},collectReturn:{enabled:true,feePayer:'customer',feeVaries:true,paymentRequired:true,onlinePaymentAvailable:stripe,inlineElements:stripe,paymentMethods:online.methods},
-  paymentOptions:{signedPolicy:true,...(stripe?{store:{payAtStore:true,...online}}:{}),home:{payLater:false,...online},postal:{payLater:false,...online}},
+ const repair={store:{enabled:true},postal:{enabled:true,standard:{enabled:true,feePence:1000,feePayer:'customer'}},collectReturn:{enabled:true,feePayer:'customer',feeVaries:true,paymentRequired:true,onlinePaymentAvailable:stripe,inlineElements:stripe,paymentMethods:online.methods},
+  paymentOptions:{signedPolicy:true,...(stripe?{store:{payAtStore:true,...online}}:{}),home:{payLater:true,...online},postal:{payLater:true,...online}},
   retailPayment:{payAtStore:true,...online},inlineRepair:stripe,paymentMode:'live',hostedKlarna:{repair:stripe,buy:stripe}};
  const context=await browser.newContext({viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,deviceScaleFactor:shots?2:1});
  const page=await context.newPage(),state={errors:[],posts:[],n:0};
@@ -106,6 +106,18 @@ const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await
   await p.locator('[data-action="ra-retail-store"]').click();await submit(p,'buy');await p.waitForURL('**/confirmation');
   assert.equal(x.state.posts[0].retail_payment,'pay_at_store');assert.match(await p.locator('body').innerText(),/was sent to your email address/);
   await done(x,'no Stripe keys: accessory, pay at store '+width);
+  // A postal repair with no Stripe keys: Pay at Store, nothing taken online.
+  x=await setup(browser,width,false,(r,b)=>json(r,{ref:'REP-ABCDEF654321',type:b.type,method:b.method,total:b.total,status:'pending',email:'accepted',branch:'Fixture main'}));p=x.page;
+  await start(p);assert.equal(await p.getByText(/Postal[^.]*enquiry only/).count(),0);
+  await p.locator('[data-action="method"][data-value="postal"]').click();
+  while(!await p.locator('[data-field="email"]').count()){const at=p.url();await p.locator('[data-action="next"]').click();await p.waitForFunction(u=>location.href!==u,at)}
+  for(const [k,v] of Object.entries({first:'Fixture',last:'Customer',email:'fixture@example.test',phone:'07700900012',postcode:'BB11 1AA'}))await p.locator('[data-field="'+k+'"]').fill(v);
+  await p.getByRole('button',{name:'Find address'}).click();await p.locator('main select').selectOption({index:1});await p.locator('[data-action="details-next"]').click();
+  await p.waitForURL('**/booking/7');assert.equal(await p.locator('[data-action="ra-online"],[data-action="ra-klarna"]').count(),0);
+  const later=p.locator('[data-action="ra-repair-deferred-payment"]');assert.match(await later.innerText(),/Pay at Store/);await later.click();await shot(p,'postal-checkout-'+width);
+  await submit(p,'repair');await p.waitForURL('**/confirmation');text=await p.locator('main .card').first().innerText();
+  assert.equal(x.state.posts[0].repair_payment,'pay_later');assert.match(text,/REP-ABCDEF654321/);assert.match(text,/Fixture main/);assert.match(text,/nothing paid yet/);
+  await shot(p,'postal-confirmation-'+width);await done(x,'no Stripe keys: postal repair, pay at store '+width);
   // 2. Collect My Device: tabs, card form, change to full, then to Klarna.
   x=await setup(browser,width,true,(r,b,s,p)=>b.hosted_klarna?json(r,{ref:'REP-ABCDEF999999',type:b.type,method:b.method,total:b.total,payUrl:'https://checkout.stripe.com/c/pay/fixture'}):card(r,b,s,p));p=x.page;
   await collect(p);assert.equal(await p.locator('[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"]').count(),0,'no Pay at Store for collection');

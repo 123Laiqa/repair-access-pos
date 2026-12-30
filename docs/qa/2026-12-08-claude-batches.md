@@ -2372,8 +2372,11 @@ Branch `claude/practical-hamilton-xh61bn`. Sandbox proof only: made-up data, a p
   `collection-paid.blade.php` is no longer used and was left in place. The main websites keep their own page.
 - **Emails:** one customer email and one shop copy (first recipient of the branch, else of the shop) on every verified test website. A shop with no recipient saved in Website settings gets no copy.
   A receipt missed by a crash is recovered for all verified shops; the ones added now (all but 3 and 27) only for payments of the last 24 hours, so no old email goes out.
-- Shared file, one line: `RaLocalBookingPage.php` (which function sends the request).
-- Tests: see `RaNormalRepairPaymentTest`, `RaPaidReceiptRecoveryTest`; browser check `node tests/browser/testweb-checkout.cjs` (10 journeys, 390px and 1440px). Also tested together with #496, which is not in this branch.
+- **Pay at Store for postal and at-home repairs** (owner's yes, 30 Dec 2026): offered where the shop allows Pay at Store for repairs, or has saved no payment settings yet. No Stripe keys needed.
+  Collect My Device is still paid online only. The booking is saved as payment due, "to be arranged with shop"; the confirmation shows the branch. A shop that switched Pay at Store off for repairs does not get it.
+- #496 (own Stripe account must be confirmed before online payment) was merged into `main` with the owner's yes and is in this branch.
+- Shared files, small: `phonelabs-collection.js` (title of that choice), `RaLocalBookingPage.php` (which function sends the request).
+- Tests: see `RaNormalRepairPaymentTest`, `RaPaidReceiptRecoveryTest`; browser check `node tests/browser/testweb-checkout.cjs` (12 journeys, 390px and 1440px).
 - Already failing on `main` before this change: `qa/collection-v2/collection-node-test.js`, `collection-browser-test.js` (at the requested time box) and `testweb-repair-activation.cjs`.
 - Rollback: revert the commit and clear compiled views. Nothing in the database to undo. A Klarna payment being opened at that moment may have to be started again.
 
