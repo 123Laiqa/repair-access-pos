@@ -2374,3 +2374,10 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Server check: 22 files read back the same; 17 addresses plus http and www answered as expected; log in, sign up and admin links redirect to the POS and Super Admin; mail record and 3 mailboxes unchanged.
 - Not included: the site has no enquiry or demo form, so nothing goes from it to the CRM yet. A price or free mode change updates only the original site; run `publicsite` again to refresh the copy.
 - Undo: empty the domain's web folder (keep `.well-known` and `cgi-bin`). Built copies are in `backups/public-site-*`.
+
+## 30 Dec 2026 - Shops and branches added on the owner's request
+
+- Tools: `new-shops-look.php` (read-only), `new-shops-set.php` (plan and apply), actions `newshopslook`, `newshopsplan`, `newshopsset`. The list is a private control file, never in the repository.
+- Live: branch 58 added to shop 18, with the two web addresses of the unused shop 50 moved to it; branch 59 added to shop 41; shop 52 made with branch 60. Shop 51 already existed. Shop 50 stays, empty and without an address.
+- Every address is off until its DNS record points at the server; the setup then finishes by itself. No DNS change, email or owner login hand-over was made.
+- Undo: `backups/new-shops-before-20261230-071524.json` holds the earlier owner of the moved addresses; switch the new branches off in Website settings.
