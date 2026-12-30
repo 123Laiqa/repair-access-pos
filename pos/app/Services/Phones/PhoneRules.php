@@ -28,7 +28,7 @@ final class PhoneRules
         'receipt_customer' => ['Customer name on receipts', ['yes' => 'Shown', 'no' => 'Left out']],
     ];
     public const TICKS = [
-        'prices' => 'Change costs and sale prices', 'correct' => 'Correct a finished sale, or date it earlier', 'returns' => 'Take returns and send phones back', 'delete' => 'Take off costs, payments and account lines',
+        'prices' => 'Change costs and sale prices', 'correct' => 'Correct a finished sale, or date it earlier', 'returns' => 'Take returns and send phones back', 'delete' => 'Take off costs, payments, account lines and deliveries',
         'accounts' => 'See accounts and record payments', 'reports' => 'See the Activity and Ask reports', 'checks' => 'Run stock checks',
     ];
     /** route name => tick. A name ending with a dot covers everything under it. */

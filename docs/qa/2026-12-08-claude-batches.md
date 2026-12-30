@@ -2465,6 +2465,7 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
 - **Reports**: Profit and loss by week, month or year (owner), dates on the trial balance, VAT on IMEIs sold, stock list by VAT type or supplier (never in the buyers' Excel), and
   every phone list sorts by its headings.
 - **Fixed**: the shared profit report counted a phone on a bulk return as lost cost while it waited in QC. It now keeps the cost with the shop. Only for phone trader shops.
+- Full suite with `main` f7567a63 merged in: 3,667 tests in four parts, 1 skipped. Three `RaSellerIdsTest` failures came from parts sharing one picture folder; alone it passes (8).
 - Tests: `RaPhoneRestTest` (21). Browser at 1440 and 390 px with made-up records: trade-in with signature, camera and phone square, booking in, a drawer count,
   logo and wording, a split return with money kept back, its A4 and 80 mm papers.
   Real label printers, a real phone's camera and WhatsApp itself were not tried. MariaDB was not available here; only SQLite was used.
