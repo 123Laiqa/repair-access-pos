@@ -44,6 +44,7 @@
 <dialog id="plDlg" aria-labelledby="plT"><h2 id="plT" style="margin-right:0">Putting {{ $title }} live</h2><p class="pp-none" id="plTxt" role="status">Keep this page open.</p><div class="pl-prog"><i></i></div><div id="plBad"></div><a class="pp-go" id="plDone" href="{{ $back }}" hidden>Done</a></dialog>
 </div>
 @php $boot = ['post' => url('/pos/prices/'.$tab), 'csrf' => csrf_token(), 'title' => $title, 'odd' => $x['odds']]; @endphp
+@if($tab === 'buy')@include('ra.phones._grid')@endif
 <script type="application/json" id="plData">{!! json_encode($boot, JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 <script>
 (() => {
@@ -61,17 +62,19 @@
   if ($('plGo')) $('plGo').onclick = async e => {
     if (b.odd && !sure) { sure = true; e.target.textContent = 'Put live anyway'; return say('Check the prices marked in yellow first, or tap again if they are right.'); }
     const d = $('plDlg'), bar = d.querySelector('i'); d.addEventListener('cancel', x => { if ($('plDone').hidden) x.preventDefault(); }); d.showModal();
-    let after = 0, total = 1, done = 0, seen = 0, tries = 0, start = true; const bad = [];
+    let after = 0, total = 1, done = 0, seen = 0, tries = 0, start = true; const bad = [], cells = [];
     while (true) {
       let j; try { j = await send('/live', {after, start}); tries = 0; } catch (x) { if (x.name === 'AbortError') { d.close(); sure = false; return say(done ? `${done} went live. The rest is still waiting.` : 'Nothing was put live.'); } if (++tries > 5) { $('plTxt').textContent = `${x.message} ${done} went live. The rest is still waiting; nothing is lost.`; break; } await new Promise(r => setTimeout(r, x.status === 429 ? 20000 : 1500 * tries)); continue; }
       if (start) { total = Math.max(1, j.total); start = false; }
-      after = j.after; done += j.done; seen += j.done + j.failed.length; bad.push(...j.failed); bar.style.width = Math.min(100, 100 * seen / total) + '%';
+      after = j.after; done += j.done; seen += j.done + j.failed.length; bad.push(...j.failed); cells.push(...(j.cells || [])); bar.style.width = Math.min(100, 100 * seen / total) + '%';
       $('plTxt').textContent = `${done} of ${total} live. Keep this page open.`;
       if (!j.left) { bar.style.width = '100%'; $('plT').textContent = b.title + ' are live'.replace('are', ['Repairs', 'Accessories'].includes(b.title) ? 'are' : 'is'); $('plTxt').textContent = `${done} ${done === 1 ? 'price is' : 'prices are'} on your till and your website now.`; break; }
     }
     if (bad.length) { const p = document.createElement('div'); p.className = 'pp-none'; p.style.marginBottom = '16px'; const h = document.createElement('b'); h.textContent = `${bad.length} did not go live and still ${bad.length === 1 ? 'waits' : 'wait'}:`; p.append(h); bad.slice(0, 6).forEach(x => { const q = document.createElement('p'); q.style.margin = '6px 0 0'; q.textContent = `${x.n}: ${x.why}`; p.append(q); }); $('plBad').append(p); }
-    d.dataset.result = `${done} of ${total} went live.${bad.length ? ` ${bad.length} did not and still wait. The reasons are on the screen.` : ''}${done < total && !bad.length ? ' The rest is still waiting.' : ''}`;
+    const result = `${done} of ${total} went live.${bad.length ? ` ${bad.length} did not and still wait. The reasons are on the screen.` : ''}${done < total && !bad.length ? ' The rest is still waiting.' : ''}`;
     $('plDone').hidden = false; $('plDone').focus();
+    if (window.raGridPhones && cells.length) await raGridPhones.ask(cells, result); // phones in stock with a price of their own
+    d.dataset.result = result;
   };
 })();
 </script>

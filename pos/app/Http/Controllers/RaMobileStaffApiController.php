@@ -288,6 +288,7 @@ class RaMobileStaffApiController extends Controller
         $sub = Request::create('/pos/checkout', 'POST', ['branch_id' => $branch, 'checkout_token' => $d['id'], 'payment_method' => 'cash', 'tendered' => $d['tendered'], 'items' => $d['items']]);
         $sub->setUserResolver(fn () => $u);
         $sub->headers->set('Accept', 'application/json');
+        $sub->attributes->set('ra_price_agreed', true); // the customer has already paid what the phone app showed
         app()->instance('request', $sub);
         try {
             app(RaOperationsController::class)->completeSale($sub);
@@ -371,6 +372,7 @@ class RaMobileStaffApiController extends Controller
             'terminal_payment_id' => (int) $d['payment_id'], 'items' => $d['items']]);
         $sub->setUserResolver(fn () => $u);
         $sub->headers->set('Accept', 'application/json');
+        $sub->attributes->set('ra_price_agreed', true); // the customer has already paid what the phone app showed
         app()->instance('request', $sub);
         try {
             app(RaOperationsController::class)->completeSale($sub);

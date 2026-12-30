@@ -48,7 +48,8 @@ final class PhoneList
     {
         $text = mb_strtolower($text);
         $bare = str_replace([',', '£'], '', $text);
-        foreach (preg_split('/\s+/', mb_strtolower($typed), -1, PREG_SPLIT_NO_EMPTY) as $w) if (!str_contains($text, $w) && !str_contains($bare, str_replace([',', '£'], '', $w))) return false;
+        // "grade A" finds grade A: the word itself is only the name of the column.
+        foreach (preg_split('/\s+/', mb_strtolower($typed), -1, PREG_SPLIT_NO_EMPTY) as $w) if ($w !== 'grade' && !str_contains($text, $w) && !str_contains($bare, str_replace([',', '£'], '', $w))) return false;
         return true;
     }
 

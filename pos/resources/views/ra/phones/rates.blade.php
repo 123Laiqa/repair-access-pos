@@ -2,12 +2,12 @@
 @section('title', 'Phone prices')
 @section('topbar', 'Phone prices')
 @section('content')
-<div class="pagehead"><div><h1>Phone prices</h1><p class="sub">Set one price for every phone of the same kind in stock. Phones you add later keep the price you give them then.</p></div></div>
+<div class="pagehead"><div><h1>Phone prices</h1><p class="sub">Set one price for every phone of the same kind in stock. Phones you add later keep the price you give them then.</p></div>@if(\App\Services\Phones\GridPhones::for(auth()->user()))<div class="actions"><a class="btn soft" href="{{ route('ra.phones.grid') }}">Compare with the price grid</a></div>@endif</div>
 @include('ra.phones._nav')
 <p id="rt-said" role="status" class="tiny" style="min-height:20px"></p>
 @include('ra.phones._bar')
 <div class="card pl-card"><div class="table-wrap pl-w"><table class="ph-list pl-t"><thead><tr><th>Set price</th>@foreach($cols as $k => $c)@if($k !== 'price')<th @class(['ph-num' => in_array($c[1] ?? '', ['num', 'money'], true)])>{{ $c[0] }}</th>@endif @endforeach</tr></thead><tbody>
-@forelse($list as $x)<tr><td style="white-space:nowrap"><form class="rt" data-key="{{ $x['_key'] }}" data-n="{{ $x['total'] }}" style="display:flex;gap:8px;margin:0"><input name="price" inputmode="decimal" style="width:104px;min-height:40px" value="{{ $x['price'] === null ? '' : number_format($x['price'] / 100, 2, '.', '') }}" placeholder="{{ $x['price'] === null ? 'Mixed' : '£' }}" aria-label="Price for {{ $x['make'] }} {{ $x['model'] }} {{ $x['capacity'] }} {{ $x['grade'] }}"><button class="btn soft">Set</button></form>@if($x['_small']['price'])<div class="tiny">{{ $x['_small']['price'] }}</div>@endif</td>
+@forelse($list as $x)<tr><td style="white-space:nowrap"><form class="rt" data-key="{{ $x['_key'] }}" data-n="{{ $x['total'] }}" style="display:flex;gap:8px;margin:0"><input name="price" inputmode="decimal" style="width:104px;min-height:40px" value="{{ $x['price'] === null ? '' : number_format($x['price'] / 100, 2, '.', '') }}" placeholder="{{ $x['price'] === null ? 'Mixed' : '£' }}" aria-label="Price for {{ $x['make'] }}, {{ $x['model'] }} {{ $x['capacity'] }} grade {{ $x['grade'] }}"><button class="btn soft" aria-label="Set the price for {{ $x['model'] }} {{ $x['capacity'] }} grade {{ $x['grade'] }}">Set</button></form>@if($x['_small']['price'])<div class="tiny">{{ $x['_small']['price'] }}</div>@endif</td>
 @foreach($cols as $k => $c)@if($k !== 'price')<td @class(['ph-num' => in_array($c[1] ?? '', ['num', 'money'], true)])>{{ \App\Services\Phones\PhoneList::words($x[$k] ?? '', $c[1] ?? 'text') }}</td>@endif @endforeach</tr>
 @empty<tr><td colspan="8">{{ $f || $q !== '' ? 'Nothing matches. Clear the boxes below to see everything.' : $empty }}</td></tr>@endforelse</tbody>
 <tfoot>@if($list->isNotEmpty())<tr><td>All</td>@foreach($cols as $k => $c)@if($k !== 'price')<td class="ph-num">{{ $k === 'total' ? $sum['total'] : '' }}</td>@endif @endforeach</tr>@endif
@@ -15,6 +15,8 @@
 @include('ra.phones._foot')</div>
 <script>
 document.querySelectorAll('.rt').forEach(function (f) {
+  var set = f.querySelector('button'), says = set.getAttribute('aria-label'); // the button says the whole change, so a question about it can too
+  f.elements.price.addEventListener('input', function () { set.setAttribute('aria-label', says + (this.value.trim() ? ' to £' + this.value.trim().replace('£', '') : '')); });
   f.addEventListener('submit', function (e) {
     e.preventDefault(); var i = f.elements.price, b = f.querySelector('button'), said = document.getElementById('rt-said'); b.disabled = true;
     fetch(@json(route('ra.phones.rates.save')), {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token())}, body: JSON.stringify({key: f.dataset.key, count: f.dataset.n, price: i.value})})

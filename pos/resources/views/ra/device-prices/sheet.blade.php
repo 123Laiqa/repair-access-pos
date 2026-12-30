@@ -91,6 +91,7 @@
       c.classList.remove('saved', 'bad'); c.classList.add('saving'); open++;
       try {
         const j = await post(URLS.price, {device: +row.dataset.d, size: +row.dataset.g, condition: row.dataset.k, side, colour: name, value: v});
+        if (side === 'buy' && window.raGridPhones) raGridPhones.cell({d: +row.dataset.d, g: +row.dataset.g, key: row.dataset.k, ...(name ? {c: name} : {})}); // phones in stock with a price of their own
         const now = name ? gbp((j.colours[Object.keys(j.colours).find(k => k.toLowerCase() === name.toLowerCase())] ?? null)) : gbp(j[side]);
         was = now; if (c.value.trim() === v) c.value = now; c.classList.add('saved'); c.removeAttribute('aria-invalid');
         if (side === 'buy') { row.dataset.c = JSON.stringify(j.colours); const all = row.querySelector('input[data-s=buy]'); if (name && all !== document.activeElement) all.value = gbp(j.buy); for (let n = row.nextElementSibling; n && n.classList.contains('cl'); n = n.nextElementSibling) { const i = n.querySelector('input.p'); i.placeholder = gbp(j.buy); if (i.dataset.c && i !== document.activeElement && !name) i.refresh(j.colours[i.dataset.c]); } }
@@ -117,7 +118,7 @@
   const more = document.querySelector('.rp-more'); more && document.addEventListener('click', e => { if (!more.contains(e.target)) more.open = false; });
   const ask = $('ask'); ask.querySelector('.rp-x').onclick = () => ask.close(); let level, side;
   document.querySelectorAll('.fill button').forEach(b => { b.onclick = async () => { level = b.dataset.l; side = b.parentNode.dataset.s; const what = side === 'sell' ? 'Sell' : 'Buy'; try { const j = await post(URLS.fill, {brand: BRAND, side, level, go: 0}); if (!j.empty) return tell('There is nothing empty to fill, or the market prices are too old to use.'); $('askh').textContent = 'Fill ' + j.empty + ' empty ' + BRAND + ' ' + what + (j.empty === 1 ? ' price?' : ' prices?'); $('askp').textContent = (side === 'sell' ? 'This is what you will offer customers for their devices. ' : 'This is what your till will charge. ') + 'Each one gets the ' + level + ' price. Prices you already have stay as they are.'; $('askgo').disabled = false; $('askgo').textContent = 'Fill them'; ask.showModal(); } catch (e) { tell(String(e), 'rp-err'); } }; });
-  $('askgo').onclick = async () => { const go = $('askgo'); go.disabled = true; open++; let n = 0, skip = 0; try { for (;;) { const j = await post(URLS.fill, {brand: BRAND, side, level, go: 1, skip}); n += j.done; skip = j.skip; go.textContent = n + ' filled'; if (!j.left) break; } open--; sessionStorage.raFilled = skip ? n + ' filled. ' + skip + ' could not be filled and are still empty.' : 'Filled for you. Change only the ones you want.'; location.reload(); } catch (e) { open--; ask.close(); tell(n + ' filled, then it stopped. ' + e, 'rp-err'); } };
+  $('askgo').onclick = async () => { const go = $('askgo'); go.disabled = true; open++; let n = 0, skip = 0; try { for (;;) { const j = await post(URLS.fill, {brand: BRAND, side, level, go: 1, skip}); n += j.done; skip = j.skip; go.textContent = n + ' filled'; if (!j.left) break; } open--; if (side === 'buy' && window.raGridPhones) raGridPhones.later(); sessionStorage.raFilled = skip ? n + ' filled. ' + skip + ' could not be filled and are still empty.' : 'Filled for you. Change only the ones you want.'; location.reload(); } catch (e) { open--; ask.close(); tell(n + ' filled, then it stopped. ' + e, 'rp-err'); } };
   if (say && sessionStorage.raFilled) { tell(sessionStorage.raFilled); delete sessionStorage.raFilled; }
   const cond = $('cond'); if (!cond || !$('editc')) return;
   let list = @json($conditions), key = null, changed = false; const READY = @json((object) $ready), err = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
@@ -130,4 +131,5 @@
   $('cdone').onclick = cond.querySelector('.rp-x').onclick = () => cond.close(); cond.onclose = () => { if (changed) location.reload(); };
 })();
 </script>
+@include('ra.phones._grid')
 @endsection

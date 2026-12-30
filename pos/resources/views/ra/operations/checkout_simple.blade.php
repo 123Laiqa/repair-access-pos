@@ -159,6 +159,7 @@
  const $=id=>document.getElementById(id),items=$('ra-cart-items'),method=$('ra-method'),done=$('ra-complete-sale'),branch=$('ra-checkout-branch'),customer=$('ra-checkout-customer'),search=$('ra-cart-search');
  const money=p=>'£'+(p/100).toFixed(2),rows=()=>[...items.querySelectorAll('.ck-row')],total=()=>Math.round(parseFloat($('ra-cart-total').textContent.replace(/[^0-9.]/g,'')||'0')*100);
  const sale=()=>rows().filter(r=>r.querySelector('.ra-product').value);
+ const own=(row,usual)=>window.raUnitPrice?window.raUnitPrice(row,usual):usual; // a phone's own price beside its IMEI
  const priceOf=(id,fallback)=>window.raListPrices&&window.raListPrices.active&&window.raListPrices.has(id)?window.raListPrices.get(id):fallback;
  const V2=@json($v2 ? $ckL['js'] : null),LIMIT=V2?60:24,step=$('ck-step'),pay=$('ck-payment');
  // Layouts with a payment step: the basket button opens the payment choices in the same place.
@@ -207,8 +208,8 @@
  function refresh(){
   rows().forEach(r=>{const s=r.querySelector('.ra-product'),o=s.selectedOptions[0],on=!!s.value;r.classList.toggle('filled',on);r.classList.toggle('tracked',on&&o.dataset.serial==='1');if(on)r.classList.remove('blank');
    const name=r.querySelector('.ra-cart-item-name');if(on)name.textContent=name.textContent.replace(/ — £[\d.,]+$/,'');
-   r.querySelector('.ck-price').textContent=on?money(priceOf(s.value,Number(o.dataset.price||0))*Number(r.querySelector('.ra-qty').value||0)):'';
-   const unit=r.querySelector('.ck-unit');if(unit){unit.textContent=on?money(priceOf(s.value,Number(o.dataset.price||0))):'';r.querySelector('.ck-stock').textContent=on&&Number(s.value)>0?(window.raCheckoutTiles.list().find(t=>t.id===s.value)?.available??''):'';}});
+   r.querySelector('.ck-price').textContent=on?money(own(r,priceOf(s.value,Number(o.dataset.price||0)))*Number(r.querySelector('.ra-qty').value||0)):'';
+   const unit=r.querySelector('.ck-unit');if(unit){unit.textContent=on?money(own(r,priceOf(s.value,Number(o.dataset.price||0)))):'';r.querySelector('.ck-stock').textContent=on&&Number(s.value)>0?(window.raCheckoutTiles.list().find(t=>t.id===s.value)?.available??''):'';}});
   const n=sale().length;$('ck-empty').hidden=rows().some(r=>!r.classList.contains('blank'));
   done.textContent=n?'Complete sale · '+$('ra-cart-total').textContent:'Complete sale';
   if(V2){const c=sale().reduce((a,r)=>a+Number(r.querySelector('.ra-qty').value||0),0);$('ck-count').textContent=c?'Sale · '+c+(c===1?' item':' items'):'Sale';step?.querySelectorAll('[data-m]').forEach(b=>b.disabled=!n);if($('ck-wipe'))$('ck-wipe').disabled=!n;}
