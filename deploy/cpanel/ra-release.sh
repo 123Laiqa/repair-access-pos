@@ -1009,6 +1009,24 @@ crmpeoplelook)
   "$PHP" "$ROOT/crm/logins/look.php" "$H/soft-access-crm" "$CTL/crm-logins.json" 2>&1 | tail -90
   ;;
 
+crmpeoplecheck|crmpeople)
+  # Owner's request, 30 Dec 2026: two staff mailboxes, the owner's own sign-in address with a reset link, one employee's address and access.
+  C=$H/soft-access-crm; J=$CTL/crm-logins.json; A=$ROOT/crm/logins; B=$H/backups/crm-people-$TS
+  "$PHP" "$A/people.php" "$C" "$J" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmpeoplecheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && cp -p "$C/config/crm.php" "$C/app/Models/Client.php" "$B/" || { echo "FAIL: no backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  "$PHP" "$A/mailboxes.php" "$L" repairagent.uk "$H/ra-staff-mail" "$J" | tee /dev/stderr | grep -q "MAILBOXES=ok" || { echo "FAIL: mailboxes; sign-ins not changed"; exit 1; }
+  BEFORE=$(caches "$C")
+  "$PHP" "$A/people.php" "$C" "$J"; rc=$?
+  recache "$C" "$BEFORE"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" || { cp -p "$B/crm.php" "$C/config/crm.php"; cp -p "$B/Client.php" "$C/app/Models/Client.php"; recache "$C" "$BEFORE"; echo "ROLLED_BACK: smoke failed; the two files are back as they were"; exit 1; }
+  [ "$rc" = 0 ] && echo "CRMPEOPLE=ok"
+  ;;
+
 crmadsinvitecheck|crmadsinvite)
   # One CRM person with the Google Ads setup role only. Name and email come from a private file the owner's request fills in.
   C=$H/soft-access-crm; I=$H/ra-release-control/crm-invite; [ -s "$I" ] || { echo "FAIL: no invite file"; exit 1; }
