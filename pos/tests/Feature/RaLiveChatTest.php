@@ -382,6 +382,31 @@ class RaLiveChatTest extends TestCase
         $this->assertContains('Yes we do.', array_column($seen->json('messages'), 'body'));
     }
 
+    public function test_admins_answer_first_and_the_owner_hands_work_to_eva_later_in_the_shops_own_settings(): void
+    {
+        DB::table('ra_branches')->where('id', $this->main->id)->update(['address' => '1 Sample Street', 'postcode' => 'M1 1AA', 'hours_structured' => 1]);
+        for ($d = 1; $d <= 7; $d++) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $this->main->id, 'weekday' => $d, 'closed' => false, 'opens' => '09:00', 'closes' => '17:00']);
+        $ask = 'What are your opening hours?';
+        [$public] = $this->start($ask);
+        $t = $this->thread($public);
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('thread_id', $t->id)->where('sender', 'ai')->count());
+        $this->actingAs($this->manager)->post('http://localhost/pos/live-chat/'.$t->id.'/reply', ['body' => 'Nine to five.', 'client_token' => 'tok-manager-000001'])->assertRedirect();
+        $this->assertSame(1, DB::table('ra_live_chat_messages')->where('thread_id', $t->id)->where('sender', 'staff')->count());
+
+        // The same form as Website management, Site settings, "Website chat".
+        $form = ['short' => 1, 'enabled' => 1, 'eva_mode' => 'auto', 'eva_topics' => ['hours']];
+        $this->actingAs($this->manager)->post('http://localhost/pos/live-chat/settings', $form)->assertForbidden();
+        $this->actingAs($this->owner)->post('http://localhost/pos/live-chat/settings', $form)->assertRedirect();
+        auth()->logout();
+        [$second] = $this->start($ask);
+        $this->assertSame(1, DB::table('ra_live_chat_messages')->where('thread_id', $this->thread($second)->id)->where('sender', 'ai')->count());
+
+        $this->actingAs($this->owner)->post('http://localhost/pos/live-chat/settings', ['eva_mode' => 'off', 'eva_topics' => []] + $form)->assertRedirect();
+        auth()->logout();
+        [$third] = $this->start($ask);
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('thread_id', $this->thread($third)->id)->where('sender', 'ai')->count());
+    }
+
     public function test_chat_can_be_kept_to_test_addresses_so_main_websites_stay_as_they_are(): void
     {
         config(['ra_live_chat.test_addresses_only' => true]);

@@ -1,6 +1,8 @@
 <?php
-// Website chat for named shops: look at it, or switch ONLY the "Show the chat button" tick on or off. Eva's choice, AI replies,
-// messages and hours are never written. Shop ids come from a one-line, comma-separated control file.
+// Website chat for named shops: look at it, or switch it on or off. A shop switched on here starts with the team answering:
+// Eva and AI replies are set to off, and the owner can hand work to Eva later in the shop's own settings (owner, 30 Dec 2026).
+// "off" changes only the chat button. A shop whose chat is already on is left as it is. Messages and hours are never written.
+// Shop ids come from a one-line, comma-separated control file.
 // Usage: php live-chat-shops.php <app> <file> [on|off]. Without on/off nothing is changed. Prints shop names, addresses and settings only.
 if (PHP_SAPI !== 'cli' || empty($argv[2])) exit("usage\n");
 require $argv[1].'/vendor/autoload.php';
@@ -31,12 +33,15 @@ foreach ($ids as $id) {
     echo '   chat button: '.($s->enabled ? 'on' : 'off').' | Eva replies: '.['off' => 'no', 'ask' => 'ask us first', 'auto' => 'by herself ('.implode(', ', $eva->topics).')'][$eva->mode]
         .' | AI replies: '.($s->ai_replies_enabled ? 'on' : 'off')."\n";
     if ($to === '' || $s->enabled === ($to === 'on')) continue;
-    DB::transaction(function () use ($id, $to) {
+    DB::transaction(function () use ($id, $to, $s, $eva) {
+        $set = ['enabled' => $to === 'on', 'updated_at' => now()] + ($to === 'on' ? ['eva_mode' => 'off', 'ai_replies_enabled' => false] : []);
         $row = DB::table('ra_live_chat_settings')->where('ra_shop_id', $id);
-        if ($row->exists()) $row->update(['enabled' => $to === 'on', 'updated_at' => now()]);
-        else DB::table('ra_live_chat_settings')->insert(['ra_shop_id' => $id, 'enabled' => $to === 'on', 'ai_channels' => json_encode(RaLiveChat::CHANNELS), 'created_at' => now(), 'updated_at' => now()]);
-        RaLiveChat::audit($id, null, null, 'chat_switched_'.$to, ['by' => 'release tool']);
+        if ($row->exists()) $row->update($set);
+        else DB::table('ra_live_chat_settings')->insert($set + ['ra_shop_id' => $id, 'ai_channels' => json_encode(RaLiveChat::CHANNELS), 'created_at' => now()]);
+        if ($to === 'on') DB::table('ra_live_chat_threads')->where('ra_shop_id', $id)->whereNotNull('eva_draft')->update(['eva_draft' => null]);
+        RaLiveChat::audit($id, null, null, 'chat_switched_'.$to, ['by' => 'release tool', 'eva_was' => $eva->mode, 'ai_replies_was' => $s->ai_replies_enabled]);
     });
+    if ($to === 'on' && ($eva->mode !== 'off' || $s->ai_replies_enabled)) echo "   Eva was '{$eva->mode}', AI replies were ".($s->ai_replies_enabled ? 'on' : 'off').": both now off\n";
     $changed[] = $id;
     echo "   now: chat button $to\n";
 }

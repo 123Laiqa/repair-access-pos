@@ -23,7 +23,8 @@ answered 404). The message path to the shop's own POS already worked, but switch
 - A preview-only address shows no chat button (it refuses every message).
 - `deploy/cpanel/live-chat-shops.php` and `ra-release.sh` actions `livechatcheck` / `livechaton` / `livechatoff`.
 
-No migration. Eva's and AI reply settings are never written.
+No migration. Owner, 30 Dec: admins answer first and Eva starts off; a shop hands her work later in its own settings.
+So `livechaton` sets Eva and AI replies to off for each shop it switches on (and says what they were).
 
 ## Tests
 
@@ -69,12 +70,21 @@ Shops (the signed test websites in `RaLocalPostcodeLookup`; confirm against the 
 2. `switches` action with `RA_LIVE_CHAT_TEST_ADDRESSES_ONLY=true`. (`RA_LIVE_CHAT_ENABLED=true` was set on 18 Dec.)
    A shop that already shows chat on a main website would stop showing it there; step 3 shows who that is.
 3. Put `3,19,20,21,22,26,27,31,39,42,43` in `~/ra-release-control/live-chat-shops`; run `livechatcheck`.
-   It changes nothing. Note each shop's "Eva replies" value and check the names match the table.
-4. Run `livechaton` with the same file. It prints the ids it changed; keep that line.
+   It changes nothing. Note each shop's "Eva replies" value and check the names match the table. A shop whose chat
+   button is already on is not changed by step 4: if its Eva value is not "no", tell the owner.
+4. Run `livechaton` with the same file. Each switched shop starts with Eva off. It prints the ids it changed; keep that line.
 5. Open each test website and check the button shows. Send no message to a real shop.
 
+**Admins answering (check at delivery).** Staff read and answer in POS → Live Chat, or from "Website chats" beside the
+Repair Agent. Owners see every branch; managers, cashiers and technicians see the branches they are assigned to. There is
+no phone alert, so keep the POS open.
+
+**Handing work to Eva later (shop owner only).** POS → Website management → Site settings → Website chat → "Can Eva
+reply?" → "Ask me first", or "Yes, by herself" and tick prices, booking page or opening hours → Save website chat.
+"No. My team answers every chat" takes it back. She uses only what is on the website; other questions stay with staff.
+
 Owner's own way, one shop: POS → Website management → Site settings → Website chat → tick "Show the chat button on my
-websites" → Save website chat. Leave "Can Eva reply?" as it is.
+websites" → Save website chat. Leave "Can Eva reply?" on No.
 
 Undo: put only the ids that step 4 changed in the control file and run `livechatoff`. Chats already received stay.
 To undo the address limit, `switches` with `RA_LIVE_CHAT_TEST_ADDRESSES_ONLY=false` (or `switchesundo` straight after
