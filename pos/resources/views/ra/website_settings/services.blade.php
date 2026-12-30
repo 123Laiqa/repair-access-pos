@@ -59,7 +59,7 @@
 <strong>Distance from the shop</strong><p class="muted">Price levels, e.g. up to 3 miles £0, up to 5 miles £10, up to 10 miles £15. Further than the last level is not covered.</p>
 <table><thead><tr><th>Up to (miles)</th><th>£</th></tr></thead><tbody>
 @foreach(array_pad($bands[$t], count($bands[$t])+3, null) as $i=>$b)
-<tr><td><input type="number" step="0.1" min="0" aria-label="Level {{ $i+1 }} up to miles" name="bands[{{ $t }}][{{ $i }}][up_to]" value="{{ isset($b) ? rtrim(rtrim(number_format($b['max'],2,'.',''),'0'),'.') : '' }}"></td>
+<tr><td><input type="number" step="0.01" min="0" aria-label="Level {{ $i+1 }} up to miles" name="bands[{{ $t }}][{{ $i }}][up_to]" value="{{ isset($b) ? rtrim(rtrim(number_format($b['max'],2,'.',''),'0'),'.') : '' }}"></td>
 <td><input type="text" inputmode="decimal" aria-label="Level {{ $i+1 }} price" name="bands[{{ $t }}][{{ $i }}][price]" value="{{ isset($b) ? number_format($b['price_pence']/100,2,'.','') : '' }}"></td></tr>
 @endforeach
 </tbody></table></div><div>
