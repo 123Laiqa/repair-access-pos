@@ -1014,6 +1014,20 @@ adslook)
   "$PHP" "$ROOT/crm/ads-setup/look.php" crm "$H/soft-access-crm"; "$PHP" "$ROOT/crm/ads-setup/look.php" pos "$H/repair-access"
   ;;
 
+crmeyecheck|crmeye)
+  # Show/hide eye on the CRM's password boxes: one script and one line in two layouts. Copies them first; goes back by itself if a page fails.
+  C=$H/soft-access-crm; A=$ROOT/crm/password-eye; B=$H/backups/crm-eye-$TS
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmeyecheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" resources/views) || { echo "FAIL: no backup; nothing changed"; exit 1; }
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz"); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's pages are back as they were"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  recache "$C" "$BEFORE"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/forgot-password" || undo "smoke failed"
+  echo "backup: $B"; echo "CRMEYE=ok"
+  ;;
+
 crmphonecheck|crmphone)
   # Phone screens: bottom menu, quick buttons, Give a task. Only with the owner's yes. Backs up code and database first; goes back by itself if a check fails.
   C=$H/soft-access-crm; A=$ROOT/crm/phone; B=$H/backups/crm-phone-$TS; M=database/migrations/2026_12_30_120000_add_given_tasks.php

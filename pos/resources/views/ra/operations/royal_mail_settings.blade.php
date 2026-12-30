@@ -16,7 +16,7 @@
 <section class="card"><h2>{{ $connection ? 'Replace integration key' : 'Connect your account' }}</h2>
 <p>In Click &amp; Drop, open Settings → Integrations → Click &amp; Drop API and copy the authorisation key for this shop.</p>
 <form method="post" action="{{ route('ra.royal-mail.connect') }}">@csrf @method('PUT')
-<div class="field"><label for="rm-key">Click &amp; Drop integration key</label><input id="rm-key" name="password" type="password" autocomplete="new-password" required maxlength="500"></div>
+<div class="field"><label for="rm-key">Click &amp; Drop integration key</label><input id="rm-key" name="password" type="password" data-no-eye autocomplete="new-password" required maxlength="500"></div>
 <p>This check reads your available services. Postage is charged separately when you buy a label.</p><button class="btn">{{ $connection ? 'Test and replace key' : 'Test and connect' }}</button></form>
 </section>
 @if($connection)<section class="card"><h2>Disconnect this shop</h2><p>Removes the saved key from this POS. Your parcels and packaging records are kept.</p>

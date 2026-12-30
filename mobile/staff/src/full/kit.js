@@ -82,11 +82,13 @@ export const Seg = ({ list, on, pick }) => (
 
 export const input = { borderWidth: 1, borderColor: '#c3d5e6', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, minHeight: 46, fontSize: 16, color: c.dark, backgroundColor: '#fff', width: '100%' };
 export const Lab = ({ children }) => <T b size={12.5} color="#476078" style={{ marginBottom: 5 }}>{children}</T>;
-export const Input = ({ label, long, number, style, ...p }) => (
-  <View style={[{ marginBottom: 12 }, style]}>{label ? <Lab>{label}</Lab> : null}
-    <TextInput autoCorrect={false} placeholderTextColor="#74869a" accessibilityLabel={label || p.placeholder} multiline={!!long} inputMode={number ? 'decimal' : undefined} {...p} style={[input, long && { minHeight: 74, textAlignVertical: 'top' }]} />
-  </View>
-);
+export function Input({ label, long, number, style, secureTextEntry, ...p }) {
+  const [shown, setShown] = useState(false); // a password box gets an eye
+  const box = <TextInput autoCorrect={false} placeholderTextColor="#74869a" accessibilityLabel={label || p.placeholder} multiline={!!long} inputMode={number ? 'decimal' : undefined} {...(secureTextEntry ? { autoCapitalize: 'none', spellCheck: false } : null)} {...p} secureTextEntry={!!secureTextEntry && !shown} style={[input, long && { minHeight: 74, textAlignVertical: 'top' }, secureTextEntry && { paddingRight: 50 }]} />;
+  return <View style={[{ marginBottom: 12 }, style]}>{label ? <Lab>{label}</Lab> : null}
+    {secureTextEntry ? <View>{box}<Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'} onPress={() => setShown(!shown)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' }}><Icon name={shown ? 'eyeOff' : 'eye'} color={c.muted} /></Pressable></View> : box}
+  </View>;
+}
 export function Choice({ label, list, value, pick }) {
   const [open, setOpen] = useState(false);
   return (

@@ -3,7 +3,7 @@
 <style>.sl{max-width:420px;margin:8vh auto;background:#fff;border:1px solid #c9d6e3;border-radius:16px;padding:28px;color:#172e43;font-family:inherit}.sl h1{font-size:24px;margin:0 0 4px}.sl p{margin:0 0 14px;color:#4c5e6b;line-height:1.5}.sl label{display:block;font-weight:600;margin:14px 0 6px}.sl input,.sl select{width:100%;box-sizing:border-box;min-height:48px;border:1px solid #8496a8;border-radius:10px;padding:0 12px;font-size:18px;background:#fff;color:inherit}.sl button{width:100%;min-height:48px;margin-top:16px;border:0;border-radius:10px;background:#1561ba;color:#fff;font-weight:700;font-size:16px;cursor:pointer}.sl button.q{background:#fff;color:#125196;border:1px solid #b9c9da}.sl details{border-top:1px solid #dde5ed;margin-top:20px;padding-top:14px}.sl summary{cursor:pointer;font-weight:600;min-height:32px;color:#125196}.sl .er{color:#991b1b;font-weight:600;margin:10px 0 0}.sl :focus-visible{outline:3px solid #1561ba;outline-offset:2px}</style>
 <h1>Screen locked</h1><p>{{ $name }}</p>
 <form method="POST" action="{{ route('ra.lock.open') }}" data-sl="open" autocomplete="off">@csrf
-<label for="sl-secret">{{ $hasPin ? 'Your PIN or password' : 'Your password' }}</label><input id="sl-secret" name="secret" type="password" maxlength="200" required autofocus autocomplete="off">
+<label for="sl-secret">{{ $hasPin ? 'Your PIN or password' : 'Your password' }}</label><input id="sl-secret" name="secret" type="password" data-eye-on maxlength="200" required autofocus autocomplete="off">
 <p class="er" role="alert" @if(!$errors->has('secret')) hidden @endif>{{ $errors->first('secret') }}</p>
 <button>Unlock</button></form>
 @if($others->isNotEmpty())
