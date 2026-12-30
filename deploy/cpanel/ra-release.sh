@@ -935,6 +935,11 @@ livecompare)
   "$PHP" "$ROOT/deploy/cpanel/live-compare.php" "$L" "$ROOT" 2>&1 | tail -170
   ;;
 
+supportmaillook)
+  # Read-only: whether our own support mailbox's domain can send email. Changes nothing.
+  "$PHP" "$ROOT/deploy/cpanel/mail-domain-look.php" "$L" repairagent.uk support 2>&1 | tail -40
+  ;;
+
 repairwayscheck)
   # Read-only: repair booking ways and website chat each shop has on.
   "$PHP" "$ROOT/deploy/cpanel/repair-ways-check.php" "$L" 2>&1 | tail -70
