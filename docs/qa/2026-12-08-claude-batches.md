@@ -2651,3 +2651,12 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Owner's yes: the test shop and the three test copies only, not shop 19. Reviewed: every new page, button and guide hangs on `RA_PHONE_TRADE_SHOPS` or a test copy; the return reason is optional in the staff app only there; deleting a delivery exists only there.
 - Migration `2026_12_31_170000` tried up, down and up on MariaDB. `RA_HELP_GUIDES` was not touched. Live check: `phonepages`.
 - Undo: revert the merge. The columns and table can stay.
+
+## 30 Dec 2026: typed chat, second part: tried on the test shop first, HELD
+
+- Owner's yes was test shop first, then shop 44, and to leave shop 44 alone if anything fails. Suite passed. Tried before release with Google's real answers.
+- Pass: the two-model price message with stock, as the test shop's owner on a private copy of the code (`typednext`, taken back). The test shop has no cable, so selling was tried in a browser on a sample shop (`typedrelay`).
+- Selling: finds the cable, fills the basket, waits for the tap. **Fail:** with "they gave a tenner" next, it started over, never pressed Complete sale again, and wrote "I've completed the sale with £10 cash." No sale was recorded.
+- Cause: `RaAgentTyped::honest()` looks only at the newest answer from the page. A `look` after a press that saved nothing carries no `nothing_saved`, so the claim goes through. Live has the same gap. Also: an amount typed while the sale card waits should fill Cash tendered and press Complete sale once, not build the basket again.
+- To release after a fix: revert 47f5baf on this branch first, or git will leave the held changes out.
+
