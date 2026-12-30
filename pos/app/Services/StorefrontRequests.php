@@ -364,7 +364,8 @@ final class StorefrontRequests
                             $where.=' | Collection time asked for, not confirmed: '.$requested;
                         }
                     }
-                    if ($normalPaymentEnabled) {
+                    // A shop that has not chosen its payment methods yet takes a plain store request: no payment choice is sent.
+                    if ($normalPaymentEnabled && isset($d['repair_payment'])) {
                         $details['repair_payment_choice']=$d['repair_payment'];
                         if ($normalOnline) {
                             if ($total<30) self::reject('This amount is below the online payment minimum. Choose a different payment option or contact the shop.');
@@ -397,7 +398,8 @@ final class StorefrontRequests
                 $total=\App\Services\RaAccessoriesTheme::applyPromoToOrder($shop,(string)$d['promo_code'],$details,$postageId,$total);
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
-            if ($shop===3 && ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop)))) {
+            // One copy, to the first recipient of the branch (or of the shop when the branch has none).
+            if (($shop===3 || RaTestwebPaymentReview::signed($shop)) && ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop)))) {
                 $details['single_booking_copy']=true;
             }
             if ($retailPilot) {

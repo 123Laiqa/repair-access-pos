@@ -354,6 +354,53 @@ final class RaCollectionOnlinePay
     }
 
     /**
+     * Close an unpaid hold the customer has replaced. Returns expired (released), paid, or pending/unknown (left alone).
+     * Stripe refuses to expire a session that is complete, so a payment in progress is never dropped.
+     */
+    public function release(int $shop,string $ref): string
+    {
+        $row=$this->row($shop,$ref);
+        if (!$row || !self::owns($row)) return 'unknown';
+        $p=self::snapshot($row);
+        if ($row->status!=='awaiting_payment') return in_array($p['status']??null,['paid','expired'],true)?$p['status']:'unknown';
+        // No payment page reached the browser. A session still being created is not handed out once the hold is released.
+        if (empty($p['session_id'])) return $this->releaseUnstarted($shop,$ref)?'expired':'unknown';
+        try {
+            $client=$this->stripe->clientForShop($shop,(string)$p['mode']);
+            if (isset($p['stripe_account']) && $client->accounts->retrieve()->id!==$p['stripe_account']) return 'unknown';
+            $client->checkout->sessions->expire($p['session_id']);
+        } catch (\Throwable) { /* already paid or expired: confirm() reads Stripe's answer */ }
+        return $this->confirm($shop,$p['session_id'],$ref);
+    }
+
+    /** Release a hold whose payment page was never opened. $spare keeps clear of one still being opened by a scheduler run. */
+    private function releaseUnstarted(int $shop,string $ref,?int $spare=null): bool
+    {
+        return DB::transaction(function()use($shop,$ref,$spare){
+            $r=$this->row($shop,$ref,true);
+            if (!$r || $r->status!=='awaiting_payment') return false;
+            $paymentKey=self::paymentKey($r);
+            $d=self::details($r);$p=$d[$paymentKey];
+            if (!empty($p['session_id']) || $p['status']!=='awaiting_payment' ||
+                ($spare!==null && (int)($p['expires_at']??0)>now()->subMinutes($spare)->timestamp)) return false;
+            if ($r->kind==='buy') {
+                StorefrontRequests::releaseRetailStock($r);
+                $d[$paymentKey]['status']='expired';
+                StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'status'=>'cancelled','updated_at'=>now()]);
+                return true;
+            }
+            $request=DB::table('ra_public_repair_requests')->where('ra_shop_id',$shop)
+                ->where('ra_branch_id',$r->ra_branch_id)->where('reference',$r->reference)
+                ->where('status','awaiting_payment')->lockForUpdate()->first();
+            if (!$request) return false;
+            $p['status']='expired';$d[$paymentKey]=$p;if (isset($d['repair_fulfilment'])) $d['repair_fulfilment']['payment_status']='expired';
+            StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'status'=>'cancelled','updated_at'=>now()]);
+            DB::table('ra_public_repair_requests')->where('id',$request->id)->update(['status'=>'cancelled','payment_state'=>'expired','staff_notes'=>'Unstarted online payment expired; no repair arranged.','updated_at'=>now()]);
+            return true;
+        },3);
+    }
+
+    /**
      * Reclaim stale holds for this pilot after their payment links expire.
      * A persisted session must be reread and verified by Stripe; a request
      * whose link was never saved/returned cannot have been paid via our website.
@@ -384,27 +431,7 @@ final class RaCollectionOnlinePay
             // Do not race on an active provider creation. Only reclaim old holds with no published URL.
             if (\Illuminate\Support\Carbon::parse($row->created_at)->gt(now()->subMinutes(50))) continue;
             if ((int)($p['expires_at']??0)>now()->subMinutes(5)->timestamp) continue;
-            $changed=DB::transaction(function()use($shop,$row,$paymentKey){
-                $r=$this->row($shop,$row->reference,true);
-                if (!$r || $r->status!=='awaiting_payment') return false;
-                $d=self::details($r);$p=$d[$paymentKey];
-                if (!empty($p['session_id']) || $p['status']!=='awaiting_payment' ||
-                    (int)($p['expires_at']??0)>now()->subMinutes(5)->timestamp) return false;
-                if ($r->kind==='buy') {
-                    StorefrontRequests::releaseRetailStock($r);
-                    $d[$paymentKey]['status']='expired';
-                    StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'status'=>'cancelled','updated_at'=>now()]);
-                    return true;
-                }
-                $request=DB::table('ra_public_repair_requests')->where('ra_shop_id',$shop)
-                    ->where('ra_branch_id',$r->ra_branch_id)->where('reference',$r->reference)
-                    ->where('status','awaiting_payment')->lockForUpdate()->first();
-                if (!$request) return false;
-                $p['status']='expired';$d[$paymentKey]=$p;if (isset($d['repair_fulfilment'])) $d['repair_fulfilment']['payment_status']='expired';
-                StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'status'=>'cancelled','updated_at'=>now()]);
-                DB::table('ra_public_repair_requests')->where('id',$request->id)->update(['status'=>'cancelled','payment_state'=>'expired','staff_notes'=>'Unstarted online payment expired; no repair arranged.','updated_at'=>now()]);
-                return true;
-            },3);
+            $changed=$this->releaseUnstarted($shop,$row->reference,5);
             if ($changed) $counts['expired']++;
         }
         return $counts;

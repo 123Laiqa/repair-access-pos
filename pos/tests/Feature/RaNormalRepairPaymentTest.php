@@ -23,6 +23,7 @@ class RaNormalRepairPaymentTest extends TestCase
 
     private array $shops = [];
     private array $created=[];
+    private array $expired=[];
     private bool $rejectExplicit=false;
     private string $account='acct_merchant3';
     private array $walletDomains=[];
@@ -108,6 +109,11 @@ class RaNormalRepairPaymentTest extends TestCase
             return \Stripe\Checkout\Session::constructFrom(['id'=>'cs_test_pickup'.count($this->created),'object'=>'checkout.session','status'=>'open','payment_status'=>'unpaid','url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup'.count($this->created)]);
         });
         $sessions->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->retrieved);
+        $sessions->shouldReceive('expire')->andReturnUsing(function($id){
+            if ($this->retrieved->status!=='open') throw \Stripe\Exception\InvalidRequestException::factory('Synthetic: only open sessions can be expired',400);
+            $this->expired[]=$id;$this->retrieved->status='expired';
+            return $this->retrieved;
+        });
         $client=\Mockery::mock(\Stripe\StripeClient::class);$client->checkout=(object)['sessions'=>$sessions];
         $accounts=\Mockery::mock();
         $accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>(object)['id'=>$this->account,'business_profile'=>(object)['name'=>'Synthetic merchant'],'country'=>'GB','charges_enabled'=>true,'capabilities'=>(object)['card_payments'=>'active','klarna_payments'=>$this->klarnaCapability]]);
@@ -462,8 +468,7 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
         $this->assertSame('paid',$this->service()->confirm($shop,$session,$row->reference));
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
-        $this->assertSame($merchant===3 ? ['customer@example.test','admin@example.test']
-            : ['customer@example.test','admin@example.test','second@example.test'],(array)$sent);
+        $this->assertSame(['customer@example.test','admin@example.test'],(array)$sent);
         $this->assertSame(18,(int)StorefrontRequests::stock($product,$shop,$branch)->value('quantity'));
     }
     private function liveFixture(): array
@@ -962,6 +967,127 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->retrieved->payment_intent='pi_synthetic';
         $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
+    }
+
+    /** A shop that has never opened its payment settings or saved a Stripe key still takes store bookings and orders. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('additionalSites')]
+    public function test_new_shop_without_stripe_keys_takes_store_repairs_and_store_orders(int $merchant): void
+    {
+        config(['ra_postcode.reviewed_merchants'=>[]]);
+        foreach (['ra_stripe_settings','ra_payment_method_settings','ra_workflow_payment_methods'] as $table) DB::table($table)->where('ra_shop_id',$merchant)->delete();
+        $repair=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Fixture Buyer','email'=>'buyer@example.test',
+            'phone'=>'07700900012','terms'=>true,'method'=>'store','model'=>'repair-'.$this->shops['pilot'][2],
+            'service'=>'Screen','total'=>8000,'visit'=>now('Europe/London')->addDay()->format('Y-m-d').' 09:00'];
+        $this->signedPost($repair)->assertOk()->assertJsonPath('status','pending');
+        $product=$this->accessory();
+        $buy=['key'=>(string)Str::uuid(),'type'=>'buy','name'=>'Fixture Buyer','email'=>'buyer@example.test','phone'=>'07700900012','terms'=>true,
+            'method'=>'store','items'=>[['id'=>'stock-'.$product,'qty'=>1,'price'=>1200]],'total'=>1200,'retail_payment'=>'pay_at_store'];
+        $this->signedPost($buy)->assertOk()->assertJsonPath('status','pending')->assertJsonMissingPath('payUrl');
+        $this->assertSame([],$this->created);
+    }
+
+    private function accessory(int $stock=20): int
+    {
+        [$shop,$branch]=$this->shops['pilot'];
+        $now=['created_at'=>now(),'updated_at'=>now()];
+        $product = DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'sku' => 'CASE-1', 'name' => 'Sample case', 'price_pence' => 1200, 'cost_pence' => 100,
+            'vat_bps' => 2000, 'serialized' => false, 'is_active' => true, 'publish_website' => true] + $now);
+        $cat = DB::table('ra_catalog_categories')->insertGetId(['ra_shop_id' => $shop, 'name' => 'Accessories', 'channel' => 'accessories', 'active' => true] + $now);
+        DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $shop, 'product_id' => $product, 'category_id' => $cat, 'channel' => 'accessories'] + $now);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $product, 'quantity' => $stock] + $now);
+        return $product;
+    }
+
+    private function guest(): void { $this->withCredentials()->withCookie('__Host-repair_access_storefront',session()->getId()); }
+
+    public function test_switching_between_klarna_and_card_releases_the_unpaid_hold_and_starts_again(): void
+    {
+        $this->klarnaCapability='active';
+        $card=$this->liveFixture();
+        $first=$this->signedPost($card+['hosted_klarna'=>true])->assertOk()->json('ref');
+        $this->guest();
+        // Same details and key, Card instead of Klarna: the open Klarna session is closed at Stripe first.
+        $this->signedPost($card)->assertOk()->assertExactJson(['restart'=>true]);
+        $this->assertSame(['cs_live_fixture'],$this->expired);
+        $this->assertSame('cancelled',$this->saved($first)->status);
+        $this->assertSame('cancelled',$this->publicRequest($first)->status);
+        // The time slot holds one booking, so this only works because the first hold was released.
+        $second=$this->signedPost(['key'=>(string)Str::uuid()]+$card)->assertOk()->assertJsonPath('payElements.duePence',900)->json('ref');
+        $this->assertNotSame($first,$second);
+        Mail::assertNothingSent();
+    }
+
+    public function test_changed_amount_releases_the_previous_hold_and_an_expired_one_restarts(): void
+    {
+        $input=$this->liveFixture();
+        $first=$this->signedPost($input)->assertOk()->json('ref');
+        $this->guest();
+        $full=['key'=>(string)Str::uuid(),'previous_key'=>$input['key'],'collection_payment'=>'full']+$input;
+        $second=$this->signedPost($full)->assertOk()->assertJsonPath('payElements.duePence',9000)->json('ref');
+        $this->assertSame('cancelled',$this->saved($first)->status);
+        $this->retrieved->status='expired';
+        $this->assertSame(1,$this->service()->reconcileExpired()['expired']);
+        $this->assertSame('cancelled',$this->saved($second)->status);
+        $this->signedPost($full)->assertOk()->assertExactJson(['restart'=>true]);
+        $this->signedPost(['key'=>(string)Str::uuid()]+$full)->assertOk()->assertJsonPath('payElements.duePence',9000);
+    }
+
+    public function test_a_hold_already_paid_is_never_released_or_charged_twice(): void
+    {
+        $this->klarnaCapability='active';
+        $input=$this->liveFixture();
+        $ref=$this->signedPost($input+['hosted_klarna'=>true])->assertOk()->json('ref');
+        $this->guest();
+        $this->retrieved->status='complete';$this->retrieved->payment_status='unpaid';
+        $this->signedPost($input)->assertStatus(422)->assertJsonPath('error','A payment you started is still being checked. Please wait a minute and try again. Do not pay twice.');
+        $this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
+        $this->signedPost($input)->assertOk()->assertExactJson(['paidRef'=>$ref]);
+        $this->assertSame('paid',$this->service()::snapshot($this->saved($ref))['status']);
+        $this->assertCount(1,$this->created);
+        // Once it is a finished booking, the next different booking in the same tab goes ahead.
+        $next=['key'=>(string)Str::uuid(),'previous_key'=>$input['key'],'visit'=>now('Europe/London')->addDays(2)->format('Y-m-d')]+$input;
+        $this->signedPost($next)->assertOk()->assertJsonPath('status','awaiting_payment');
+        $this->assertSame('pending',$this->saved($ref)->status);
+    }
+
+    public function test_choosing_pay_at_store_after_opening_card_frees_the_last_item(): void
+    {
+        $merchant=$this->shops['pilot'][0];
+        $input=$this->liveFixture();
+        $product=$this->accessory(1);
+        foreach (['card','pay_at_store'] as $m) DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>$merchant,'workflow'=>'buy','method'=>$m,'allowed'=>1]);
+        $buy=['key'=>(string)Str::uuid(),'type'=>'buy','name'=>'Fixture Buyer','email'=>'buyer@example.test','phone'=>'07700900012','terms'=>true,
+            'method'=>'store','items'=>[['id'=>'stock-'.$product,'qty'=>1,'price'=>1200]],'total'=>1200,'retail_payment'=>'online','inline_elements'=>true];
+        $this->signedPost($buy)->assertOk()->assertJsonPath('payElements.duePence',1200);
+        $this->guest();
+        $counter=['key'=>(string)Str::uuid(),'previous_key'=>$buy['key'],'retail_payment'=>'pay_at_store']+$buy; unset($counter['inline_elements']);
+        $this->signedPost($counter)->assertOk()->assertJsonPath('status','pending')->assertJsonMissingPath('payElements');
+        $this->assertSame(0,(int)StorefrontRequests::stock($product,...$this->shops['pilot'])->value('quantity'));
+    }
+
+    public function test_klarna_page_is_opened_for_the_uk_whatever_the_browser_language(): void
+    {
+        $this->klarnaCapability='active';
+        $this->signedPost($this->liveFixture()+['hosted_klarna'=>true])->assertOk();
+        $this->assertSame('en-GB',$this->created[0][0]['locale']);
+        $this->assertSame('required',$this->created[0][0]['billing_address_collection']);
+    }
+
+    public function test_confirmation_page_says_what_was_paid_and_only_claims_an_accepted_email(): void
+    {
+        $ref=$this->signedPost($this->liveFixture())->assertOk()->json('ref');
+        $get=function(string $suffix='') use ($ref) {
+            StorefrontTenant::reset();$this->flushHeaders();$uri='/shop-paid.php?ref='.$ref.$suffix;
+            return $this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri)->assertOk();
+        };
+        $get('&cancelled=1')->assertSee('Payment not completed')->assertSee($ref)->assertSee('Check status')->assertSee('Return to homepage')->assertDontSee('Payment received')->assertDontSee('emailed');
+        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
+        // Works without session_id too: the saved payment is the one that is checked.
+        $page=$get()->assertSee('Payment received')->assertSee('Main')->assertSee('£9.00')->assertSee('£81.00')->assertSee('Part paid')->assertSee('Check status')->assertSee('Return to homepage');
+        DB::table('ra_storefront_requests')->where('reference',$ref)->update(['email_state'=>'failed']);
+        $get()->assertDontSee('Your confirmation was sent')->assertSee('Keep your reference');
+        DB::table('ra_storefront_requests')->where('reference',$ref)->update(['email_state'=>'accepted']);
+        $get()->assertSee('Your confirmation was sent to your email address.')->assertDontSee('fixture@example.test');
     }
 
     public static function additionalSites(): array

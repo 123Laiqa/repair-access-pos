@@ -80,6 +80,39 @@ action=function(a,v,el){
  }
  return raPaymentAction(a,v,el);
 };
+// Sends the booking. When the customer changed the amount or the way to pay, the server releases their own unpaid
+// hold first; an expired hold is started again once with a new key. Only random keys are kept, in this tab.
+async function raSubmitPayment(payload,slot,online){
+ const open='ra-open-payment',read=()=>{try{return sessionStorage.getItem(open)}catch{return null}};
+ const note=key=>{try{key?sessionStorage.setItem(open,key):sessionStorage.removeItem(open)}catch{}};
+ const send=async body=>{
+  const previous=read();
+  if(online)note(body.key);
+  let r;
+  try{r=await submitShopRequest(previous&&previous!==body.key?{...body,previous_key:previous}:body)}
+  catch(e){
+   // Keep pointing at the earlier hold: this one may never have been made.
+   if(online&&previous)note(previous);
+   if(e instanceof SyntaxError)throw Error('The website did not answer properly. No payment is confirmed. Please try again in a minute.');
+   throw e;
+  }
+  if(typeof r?.paidRef==='string'&&/^(?:REP|ORD)-[A-F0-9]{12}$/.test(r.paidRef)){
+   note(null);location.assign('/shop-paid.php?ref='+encodeURIComponent(r.paidRef));
+   throw Error('Your earlier payment went through. Opening it now.');
+  }
+  return r;
+ };
+ if(payload.type==='sell')return submitShopRequest(payload);
+ let r=await send(payload);
+ if(r?.restart===true){
+  const key=crypto.randomUUID();
+  sessionStorage.setItem(slot,key);
+  r=await send({...payload,key});
+  if(r?.restart===true)throw Error('Secure payment could not be opened. No payment is confirmed. Please try again in a minute.');
+ }
+ if(!online)note(null);
+ return r;
+}
 async function raInlineElementsMount(p,type,total){
  const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
  const mode=SHOP.repairWays?.paymentMode;
@@ -101,20 +134,24 @@ async function raInlineElementsMount(p,type,total){
  const status=document.createElement('p');status.setAttribute('role','alert');status.textContent='';
  const button=document.createElement('button');button.type='button';button.className='btn full';button.disabled=true;button.textContent='Pay securely';
  const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';retry.hidden=true;retry.textContent='Retry secure payment';
- panel.append(title,note,amount,payment,button,status,retry);
+ const change=document.createElement('button');change.type='button';change.className='btn outline full';change.textContent='Change payment option';
+ panel.append(title,note,amount,payment,button,status,retry,change);
  submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
  let paymentElement=null,confirming=false,observer=null;
  // Once the server has reserved stock or a time, keep the amount and tender fixed.
  const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
- choices.forEach(el=>el.disabled=true);
+ const locked=[...choices].filter(el=>!el.disabled);
+ locked.forEach(el=>el.disabled=true);
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
  function retrySame(){
   observer?.disconnect();try{paymentElement?.destroy();}catch{}
   panel.remove();submit.hidden=false;submit.disabled=false; // same idempotency key on next click
  }
  retry.addEventListener('click',retrySame);
+ // The next submit closes this unpaid session at Stripe before another one is opened.
+ change.addEventListener('click',()=>{if(confirming)return;retrySame();locked.forEach(el=>el.disabled=false)});
  try{
-  const stripe=window.Stripe(p.publishableKey);
+  const stripe=window.Stripe(p.publishableKey,{locale:'en-GB'});
   if(typeof stripe.initCheckoutElementsSdk!=='function')throw Error();
   const checkout=stripe.initCheckoutElementsSdk({clientSecret:p.clientSecret,elementsOptions:{appearance:{theme:'stripe',variables:{borderRadius:'8px'}}}});
   // Keep secrets only in the SDK's in-memory instance; no console, history or local/session storage.
@@ -141,14 +178,14 @@ async function raInlineElementsMount(p,type,total){
   async function confirm(){
    if(confirming||!retry.hidden||!panel.isConnected||!valid(actions.getSession()))return;
    if(!actions.getSession().canConfirm)return;
-   confirming=true;button.disabled=true;status.textContent='Confirming securely with Stripe…';
+   confirming=true;button.disabled=true;change.disabled=true;status.textContent='Confirming securely with Stripe…';
    try{
     const result=await actions.confirm();
     if(result?.type==='success'){location.assign(back);return;}
     // Stripe may handle a redirect or error. Never confirm a booking locally.
     status.textContent='Payment has not been confirmed. Check your details and try again.';
    }catch{status.textContent='Payment status is not confirmed. Retry this same payment, or contact the shop.';}
-   finally{confirming=false;valid(actions.getSession());}
+   finally{confirming=false;change.disabled=false;valid(actions.getSession());}
   }
   button.addEventListener('click',()=>void confirm());
   // Re-render/edit/back must tear down the old iframe, never make a new provider session for the same request.

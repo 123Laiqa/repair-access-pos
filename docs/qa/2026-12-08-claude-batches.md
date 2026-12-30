@@ -2358,3 +2358,21 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Owner's yes typed in this chat. `RA_STAFF_MAILBOXES=true`; `crmstaffpage` 10:56 UTC, all page checks pass on live; owner's second sign-in address added.
 - `crmstaffmailcheck` asks the real mail server about a mailbox that doesn't exist: proves the connection, changes nothing. No mailbox or login was made.
 - Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.
+
+## 30 Dec 2026: customer test websites, checkout, payment page and receipts (on the branch, NOT released)
+
+Branch `claude/practical-hamilton-xh61bn`. Sandbox proof only: made-up data, a pretend Stripe, no email sent. No migration, no new switch, no shop's keys read.
+
+- **In-store repair without Stripe:** a shop with no payment settings saved got error 503 on an in-store repair (`repair_payment` was read when none was sent). Fixed in `StorefrontRequests`.
+- **Changing the amount or the way to pay:** card and Klarna shared one request key, so the change was refused, and an unpaid payment that ran out left the tab in an endless "retry".
+  `RaCheckoutRestart` closes the customer's own unpaid payment at Stripe first, reads Stripe's answer, and only then starts again. A paid or unclear payment is never released.
+- **Klarna:** the Stripe page is now asked for in UK English with a billing address. Failures log Stripe's code and request id, never keys or customer details.
+  The cause of the 404 at Klarna and of the 30 Dec error is NOT proven: no live Klarna payment was tried.
+- **Page after paying:** `payment-status.blade.php` shows status, reference, branch, item, total, paid, balance, Check status and Return to homepage. It says the email was sent only when the mail server accepted it.
+  `collection-paid.blade.php` is no longer used and was left in place. The main websites keep their own page.
+- **Emails:** one customer email and one shop copy (first recipient of the branch, else of the shop) on every verified test website. A shop with no recipient saved in Website settings gets no copy.
+  A receipt missed by a crash is recovered for all verified shops; the ones added now (all but 3 and 27) only for payments of the last 24 hours, so no old email goes out.
+- Shared file, one line: `RaLocalBookingPage.php` (which function sends the request).
+- Tests: see `RaNormalRepairPaymentTest`, `RaPaidReceiptRecoveryTest`; browser check `node tests/browser/testweb-checkout.cjs` (10 journeys, 390px and 1440px). Also tested together with #496, which is not in this branch.
+- Already failing on `main` before this change: `qa/collection-v2/collection-node-test.js`, `collection-browser-test.js` (at the requested time box) and `testweb-repair-activation.cjs`.
+- Rollback: revert the commit and clear compiled views. Nothing in the database to undo. A Klarna payment being opened at that moment may have to be started again.
