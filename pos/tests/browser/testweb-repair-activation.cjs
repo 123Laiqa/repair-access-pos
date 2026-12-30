@@ -20,6 +20,7 @@ const candidate=execFileSync(process.env.PHP_BIN||'php',['-r',php],{cwd:pos,enco
 assert.match(candidate,/function raCollectionPopup\(/);assert.match(candidate,/function raSignedListedRepairAddress\(/);
 const fixtures=[
  {host:'testweb.mobileboothsheffield.co.uk',branch:31},
+ {host:'testweb.topmobilerepair.co.uk',branch:30},
  {host:'testweb.houseofrepairs.uk',branch:49},
  {host:'testweb.westendrepairs.co.uk',branch:50},
 ];
@@ -58,6 +59,7 @@ async function setup(browser,{host,branch},width,modes,missing=false,emptyLookup
   return r.abort();
  });
  await page.goto('https://'+host+'/#/repair/product/repair-1');await page.waitForURL('**/booking/2');
+ assert.equal(await page.locator('[data-ra-unavailable-summary]').count(),0,'earlier repair summary stays native');
  await page.locator('[data-action="next"]').click();await page.waitForURL('**/booking/3');
  for(const m of ['store','postal','collect','home']) assert.equal(await page.locator('[data-action="method"][data-value="'+m+'"]').count(),modes.includes(m)?1:0);
  return {page,state};
@@ -70,6 +72,13 @@ async function setup(browser,{host,branch},width,modes,missing=false,emptyLookup
    let {page:p,state:s}=await setup(browser,fixture,width,[],true);
    assert.match(await p.locator('body').innerText(),/Online repair bookings are not available/);
    assert.match(await p.locator('body').innerText(),/contact the shop to confirm coverage/);
+   const summary=p.locator('aside[data-ra-unavailable-summary]');
+   assert.equal(await summary.count(),1);
+   const text=await summary.innerText();
+   assert.match(text,/Repair service\s*£80(?:\.00)?/);
+   assert.match(text,/Estimated total\s*£80(?:\.00)?/);
+   assert.doesNotMatch(text,/Service\s*Free|What happens next\?|\bStore\b|staff will confirm|request shares/i);
+   assert.equal(await p.locator('[data-action="next"]').count(),0);
    assert.deepEqual(s.errors,[]);assert.deepEqual(s.writes,[]);await p.close();n++;
    ({page:p,state:s}=await setup(browser,fixture,width,['store','postal','collect','home']));
    await p.locator('[data-action="method"][data-value="collect"]').click();

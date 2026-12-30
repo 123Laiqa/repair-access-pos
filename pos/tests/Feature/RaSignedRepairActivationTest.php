@@ -266,4 +266,68 @@ final class RaSignedRepairActivationTest extends TestCase
         $this->assertSame(0,DB::table('ra_storefront_requests')->count());
         Mail::assertNothingSent();
     }
+    public function test_working_batch_config_is_default_off_exact_and_signed_only_without_merchant_activation():void
+    {
+        $names=['RA_MOBILE_BOOTH_TESTWEB','RA_WORKING_TESTWEB_CHECKOUT'];
+        $saved=array_intersect_key($_ENV,array_flip($names));
+        $map=function(string $booth,string $remaining)use($names){
+            $_ENV[$names[0]]=$booth;$_ENV[$names[1]]=$remaining;
+            return (require config_path('ra_quick_models.php'))['checkout_sites'];
+        };
+        $remaining=['testweb.5gconnect.co.uk'=>[19,23],'testweb.hexhalifax.co.uk'=>[20,24],
+            'testweb.ifixrepairs.co.uk'=>[21,25],'testweb.mobilewhiz.co.uk'=>[22,26],'testweb.topmobilerepair.co.uk'=>[26,30],
+            'testweb.fonehutoldham.com'=>[31,35],'testweb.icanfix.co.uk'=>[39,44],'testweb.ifixscreens.uk'=>[42,47],
+            'testweb.werepairanyphone.co.uk'=>[43,48],'testweb.westendrepairs.co.uk'=>[45,50]];
+        $booth=['testweb.mobileboothsheffield.co.uk'=>[27,31]];
+        try {
+            foreach($names as $name) $_ENV[$name]='false';
+            $this->assertSame([],(require config_path('ra_quick_models.php'))['checkout_sites']);
+            $this->assertSame([],$map('false','1'));
+            $this->assertSame([],$map('false','all'));
+            $this->assertSame($booth,$map('true','false'));
+            $this->assertSame($remaining,$map('false','true'));
+            $this->assertSame($booth+$remaining,$map('true','true'));
+            config(['ra_quick_models.checkout_sites'=>$map('true','true'),'ra_stripe.mode'=>'live',
+                'ra_stripe.live_enabled'=>true,'ra_stripe.website_checkout'=>true,
+                'ra_postcode.collection_payment_enabled'=>true,'ra_postcode.reviewed_merchants'=>[],
+                'ra_postcode.phonelabs_live_elements_account'=>'acct_fixtureReserved']);
+            $prefix='shop.websiteFulfilment.repair.';
+            foreach($remaining as $host=>[$shop,$branch]){
+                // Explicitly empty merchant/service fixtures: the code flag may expose a
+                // store visit, but cannot switch on remote methods or online payments.
+                $this->assertTrue(RaQuickModels::checkoutShop($shop));
+                $this->signed($host,'/')->assertOk()->assertSee('function repairUnavailableNotice()',false);
+                $r=$this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'store.enabled',true);
+                $r->assertJsonPath($prefix.'postal.enabled',false)->assertJsonPath($prefix.'collectReturn.enabled',false)
+                    ->assertJsonPath($prefix.'atHome.enabled',false)->assertJsonPath($prefix.'retailPayment.online',false)
+                    ->assertJsonPath($prefix.'inlineRepair',false)->assertJsonPath($prefix.'collectReturn.onlinePaymentAvailable',false);
+                $this->assertFalse(\App\Services\RaTestwebPaymentReview::scoped($shop));
+                $this->signed(substr($host,8),'/')->assertOk()->assertDontSee('function repairUnavailableNotice()',false);
+                // Disabling a shop's own in-store service is absolute.
+                $this->saveModes($shop,[]);
+                $this->signed($host,'/shop-catalogue.php')->assertOk()->assertJsonPath($prefix.'store.enabled',false);
+            }
+            $this->assertFalse(\App\Services\RaOwnerMerchant::available(26));
+            $this->assertFalse(RaQuickModels::checkoutShop(44));
+            foreach(['testweb.houseofrepairs.uk','testweb.houseofrepairs.co.uk'] as $house) {
+                $this->signed($house,'/')->assertOk()->assertDontSee('function repairUnavailableNotice()',false);
+                $this->signed($house,'/shop-catalogue.php')->assertOk()->assertJsonPath('shop.websiteFulfilment.repair',null);
+            }
+            // Catalogue permission remains independent and still required.
+            config(['ra_quick_models.targets'=>'testweb.5gconnect.co.uk=19:23']);
+            $this->signed('testweb.hexhalifax.co.uk','/')->assertOk()->assertDontSee('function repairUnavailableNotice()',false);
+            $this->signed('testweb.5gconnect.co.uk','/')->assertOk()->assertSee('function repairUnavailableNotice()',false);
+            config(['ra_quick_models.checkout_sites'=>$map('true','false')]);
+            $this->signed('testweb.5gconnect.co.uk','/')->assertOk()->assertDontSee('function repairUnavailableNotice()',false);
+            $this->assertFalse(RaQuickModels::checkoutShop(19));
+            $this->assertTrue(RaQuickModels::checkoutShop(27));
+            $this->assertSame(0,DB::table('ra_stripe_settings')->count());
+            $this->assertSame(0,DB::table('ra_storefront_requests')->count());
+            $this->assertSame(0,DB::table('ra_public_repair_requests')->count());
+            Mail::assertNothingSent();
+        }finally{
+            foreach($names as $name) unset($_ENV[$name]);
+            foreach($saved as $name=>$value) $_ENV[$name]=$value;
+        }
+    }
 }

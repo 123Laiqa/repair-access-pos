@@ -2,13 +2,66 @@
 const assert=require('node:assert/strict'), fs=require('node:fs'), {chromium}=require('playwright');
 const path=require('node:path'),base=process.cwd();
 const [htmlPath,cataloguePath,host='testweb.phonelabs.co.uk']=process.argv.slice(2);
-const pilotNames={'testweb.phonelabs.co.uk':'Phone Labs','testweb.mobileboothsheffield.co.uk':'Mobile Booth Sheffield'};
-const branch=pilotNames[host];
-assert.ok(branch,'unsupported pilot host');
+const approvedSites={
+  "testweb.phonelabs.co.uk": [
+    "Phone Labs",
+    4
+  ],
+  "testweb.5gconnect.co.uk": [
+    "5G Connect",
+    23
+  ],
+  "testweb.hexhalifax.co.uk": [
+    "HEX Halifax",
+    24
+  ],
+  "testweb.ifixrepairs.co.uk": [
+    "iFix Phones",
+    25
+  ],
+  "testweb.mobilewhiz.co.uk": [
+    "Mobile Whiz Limited",
+    26
+  ],
+  "testweb.topmobilerepair.co.uk": [
+    "Top Mobile Repair",
+    30
+  ],
+  "testweb.mobileboothsheffield.co.uk": [
+    "Mobile Booth Sheffield",
+    31
+  ],
+  "testweb.fonehutoldham.com": [
+    "Fone Hut Oldham",
+    35
+  ],
+  "testweb.icanfix.co.uk": [
+    "I Can Fix",
+    44
+  ],
+  "testweb.ifixscreens.uk": [
+    "iFix Screens",
+    47
+  ],
+  "testweb.werepairanyphone.co.uk": [
+    "We Repair Any Phone",
+    48
+  ],
+  "testweb.westendrepairs.co.uk": [
+    "West End Repairs",
+    50
+  ]
+};
+const expected=approvedSites[host];
+assert.ok(expected,'unsupported testweb host');
+const [merchant,branchId]=expected;
 const assetDir=process.env.RA_RECEIPT_ASSETS||path.join(__dirname,'../../resources/views/ra/website/quick-models');
 const html=fs.readFileSync(htmlPath,'utf8');
 const data=JSON.parse(fs.readFileSync(cataloguePath,'utf8'));
-assert.equal(data.shop.name,branch,'native capture matches merchant');
+assert.equal(data.shop.name,merchant,'native capture matches merchant');
+assert.equal(data.shop.mainBranchId,branchId,'signed public branch matches inventory');
+const branch=data.shop.branches.find(b=>b.id===branchId)?.name;
+assert.ok(branch,'verified branch name present');
 const js=fs.readFileSync(path.join(assetDir,'picker.js'),'utf8'),css=fs.readFileSync(path.join(assetDir,'picker.css'),'utf8');
 const needle='// Uses the native storefront';
 const script=html.lastIndexOf('<script',html.indexOf(needle));
@@ -38,7 +91,7 @@ try {for (const w of [1440,390,320]) for(const [i,r] of records.entries()) {
   });
   await page.goto('https://'+host+'/#/confirmation');
   await page.locator('main h1').waitFor();
-  assert.equal(await page.title(),branch);
+  assert.equal(await page.title(),merchant);
   const enhanced=page.locator('.raq-repair-receipt');
   if(r?.type==='repair'){
     await enhanced.waitFor();
@@ -64,14 +117,16 @@ try {for (const w of [1440,390,320]) for(const [i,r] of records.entries()) {
   console.log('PASS',w,r?.type||'missing receipt',r?.method||'',r?.email||'');
   await page.close();
 }
+for(const excluded of ['phonelabs.co.uk','testweb.phonelabsburnley.co.uk','testweb.houseofrepairs.co.uk','testweb.houseofrepairs.uk','testweb.azmobiles.co.uk','testweb.mobilewhiz.co.uk.invalid']){
 const page=await browser.newPage();
 await page.addInitScript(r=>sessionStorage.setItem('5gc-last',JSON.stringify(r)),records[0]);
 await page.route('**/*',async route=>{
-const u=new URL(route.request().url());if(route.request().method()!=='GET'||u.hostname!=='testweb.mobilewhiz.co.uk')return route.abort();
+const u=new URL(route.request().url());if(route.request().method()!=='GET'||u.hostname!==excluded)return route.abort();
 if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:newHtml});
 if(u.pathname==='/shop-catalogue.php')return route.fulfill({json:data});return route.abort();
 });
-await page.goto('https://testweb.mobilewhiz.co.uk/#/confirmation');
+await page.goto('https://'+excluded+'/#/confirmation');
 await page.locator('main h1').waitFor();assert.equal(await page.locator('.raq-repair-receipt').count(),0);await page.close();
-console.log('PASS negative hostname scope');
+console.log('PASS negative hostname scope',excluded);
+}
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
