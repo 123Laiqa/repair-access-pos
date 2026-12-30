@@ -41,6 +41,7 @@ final class EvaVoice
     /** Minutes a day, for each way of talking: every shop while we test, and later a shop whose plan does not say. */
     public static function dayMinutes(int $shop, string $mode): int
     {
+        if (preg_match('/(?:^|,)\s*'.$shop.'\s*:\s*(\d{1,4})\s*(?:,|$)/', (string) config('ra_agent_pro.voice_shop_minutes'), $own)) return (int) $own[1];
         if (!self::named((string) config('ra_agent_pro.voice_long_shops'), $shop)) return (int) config('ra_agent_pro.voice_test_minutes');
         return (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes');
     }

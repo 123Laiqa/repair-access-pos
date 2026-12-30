@@ -164,6 +164,22 @@ class RaEvaVoiceTest extends TestCase
         $this->assertSame(1800, EvaVoice::secondsLeft($shop));
     }
 
+    public function test_one_shop_can_have_its_own_minutes_a_day_and_every_other_shop_keeps_its_own(): void
+    {
+        $this->connect();
+        [$shop, $next] = [(int) $this->owner->ra_shop_id, (int) $this->other->ra_shop_id];
+        config(['ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => '', 'ra_agent_pro.voice_shop_minutes' => "9$shop:77,$shop:200"]);
+        foreach (['live', 'ptt'] as $mode) $this->assertSame([12000, 600], [EvaVoice::secondsLeft($shop, $mode), EvaVoice::secondsLeft($next, $mode)]);
+        $this->assertSame([200, 'day'], \App\Services\AgentChat\RaAgentShares::plan($shop)['live']);
+        // 195 minutes in, a whole call still starts; the last one gets only what is left, then none until tomorrow.
+        DB::table('ra_agent_pro_use')->insert(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'voice_seconds' => 11640]);
+        $this->actingAs($this->owner)->postJson('/pos/eva/start')->assertOk()->assertJsonPath('seconds', 300);
+        $this->postJson('/pos/eva/start')->assertOk()->assertJsonPath('seconds', 60);
+        $this->postJson('/pos/eva/start')->assertStatus(429);
+        config(['ra_agent_pro.voice_shop_minutes' => 'none']);
+        $this->assertSame(600, EvaVoice::secondsLeft($next));
+    }
+
     public function test_the_shops_plan_sets_both_limits_and_the_owner_sets_push_to_talk(): void
     {
         config(['ra_agent_pro.voice_testing' => false]);
