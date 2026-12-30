@@ -102,7 +102,7 @@ final class RaDedicatedStorefrontController extends Controller
             $at = strripos($html, '</body>');
             $html = $at === false ? $html.$tag : substr_replace($html, $tag, $at, 0);
         }
-        $html = \App\Services\RaQuickModels::page($html, $shop, $nonce);
+        $html = \App\Services\RaPilotExchange::wording(\App\Services\RaQuickModels::page($html, $shop, $nonce), $shop);
         return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')

@@ -1,3 +1,34 @@
+# Buy and Sell in one checkout (all test websites)
+
+Since 31 Dec 2026 the same exchange code serves two groups. Nothing was built twice. Everything under "PhoneLabs testweb exchange review" below still describes shop 3.
+
+| | Phone Labs (shop 3) | Every other shop |
+|---|---|---|
+| Switch | `RA_PHONELABS_EXCHANGE_ENABLED` and `RA_PHONELABS_EXCHANGE_RECONCILE` | `RA_BUY_SELL_SHOPS`, the shop numbers, for example `19` or `19,20`. `0` (default) is off. 3 is ignored in it |
+| Website | `testweb.phonelabs.co.uk` | The shop's own signed, active `testweb.` address. Never a main website, a preview or an unsigned address |
+| Paying the balance | As below | Pay at store, always, when the shop takes nothing online. Card and the rest only when that shop's own reviewed live account is confirmed |
+| Phone trade pages | Needed, the old device goes to quality control | Not needed, the old device goes into stock, off the website and with no price |
+| Open payments | Followed up while its reconcile switch is on | Always followed up, also after the switch goes off |
+
+**Customer.** The basket offers "Sell your old device too?". The sell page says what is being bought and its main button takes the value off the purchase. Selling first offers "Buy a device too?". A strip keeps the other side in sight on every page. A refresh in the same tab keeps both: product numbers, quantities and prices only, never a name, email, phone or bank detail. "Sell only" is still there, as a clear choice. Each side is offered only if the shop has prices for it.
+
+**The check comes first.** No money moves at checkout, and the page says so. An owner or manager checks the device and ID under Website requests. If it is worth less or more, they type the agreed price and tick that the customer agreed it. The balance is worked out again and can change from "customer owes" to "shop owes" or back.
+
+**When the shop owes.** Cash at store, bank transfer, or store credit if the shop has it on. The system never sends money: staff pay from their own bank or till and record it.
+
+**Bank details.** Asked only when the shop owes the customer and they choose bank transfer.
+- Kept encrypted in their own table (`ra_exchange_payouts`), not in the order. So they are not in the receipt, status page, emails, audit log, logs or anything Eva can read.
+- Shown only after the check, only to an owner or manager of that shop and branch, on a page of its own that cannot be framed or stored by the browser. Each look is recorded (who and when, not what).
+- Deleted when the exchange is posted, cancelled, or changes so that the shop owes nothing. Never kept longer than 30 days (`ra_exchange.bank_details_days`), whatever the switch says.
+
+**Privacy words each shop's policy needs** before real customers use it: that we ask for the name on the account, sort code and account number only to pay for a device they sell us; that only the staff who pay see them; that they are encrypted and deleted once paid, or after 30 days at most; that the payment itself stays in the shop's bank and accounts records for as long as the law asks; that we record the IMEI and check photo ID when buying a device; and who to contact. The shop or its adviser should approve the wording. The code does not write it.
+
+**Release.** 1) Release the code. 2) Run migration `2026_12_31_210000_create_ra_exchange_payouts` (one new table, already in `expected-pending-migrations.txt`). 3) With the owner's yes, switch `RA_BUY_SELL_SHOPS=19`. 4) On that shop's test website buy a device and sell one, both ways round, then cancel the test request under Website requests so its stock is put back. 5) Other shops later, by adding their numbers.
+
+**Undo.** `RA_BUY_SELL_SHOPS=0`. The old separate pages come back at once. Exchanges already made can still be checked, paid, posted or cancelled. Before reverting the code, finish or cancel those first. Rolling the migration back deletes any saved bank details and nothing else.
+
+**Limits.** In-store collection only, one old device for each checkout, and at least one device being bought. The stock is held until staff post or cancel the request, as for other website orders. Staff get no alert for a new exchange yet: it shows under Website requests, as sell requests do.
+
 # PhoneLabs testweb exchange review
 
 This draft is for shop 3 on the signed native testweb.phonelabs.co.uk storefront only. Intake and the payment poll are separate switches, both off by default. This branch contains no deployment or merchant settings changes.

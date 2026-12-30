@@ -42,6 +42,7 @@ reject() {
 pin=RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT
 poll=RA_PHONELABS_EXCHANGE_RECONCILE
 intake=RA_PHONELABS_EXCHANGE_ENABLED
+shops=RA_BUY_SELL_SHOPS
 echo RA_PHONE_TRADE_SHOPS=24 > "$L/.env"
 reject "$poll=true"
 reject "$pin=acct_bad-id"
@@ -54,6 +55,10 @@ reject "$poll=true"$'\n'"$intake=true"
 reject "$intake=1"
 reject "$poll=true"$'\n'"RA_PHONELABS_QUICK_MODELS=true"
 reject "RA_QUICK_MODELS_FULL_NAME=true"$'\n'"$intake=false"
+# Every other shop: named by number, never "all", never mixed with a Phone Labs exchange switch.
+for bad in all true '' '19,' '019' '19;id' '19,20|3'; do reject "$shops=$bad"; done
+reject "$shops=19"$'\n'"$intake=true"
+for good in 19 19,20 0; do apply "$shops=$good"; grep -qx "$shops=$good" "$L/.env"; done
 postcode=RA_POSTCODE_LOCAL_SHOPS
 reject "$postcode=3"$'\n'"$intake=true"
 reject "$poll=true"$'\n'"$postcode=3,19"

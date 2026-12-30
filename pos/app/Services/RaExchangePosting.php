@@ -9,6 +9,7 @@ use App\Services\Phones\PhoneStock;
 use App\Services\Phones\PhoneTrade;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -20,11 +21,24 @@ final class RaExchangePosting
         if (!$condition) throw ValidationException::withMessages(['exchange'=>$message]);
     }
 
+    /** Where the old device, the payout record and the customer's account are written. */
+    public static function tables(): bool
+    {
+        foreach (['ra_trade_accounts','ra_account_money','ra_phone_batches','ra_unit_details'] as $table) if (!Schema::hasTable($table)) return false;
+        return true;
+    }
+
     public static function assertPostingAllowed(int $shop): void
     {
+        if ($shop !== 3) {
+            // A shop does not need the phone trade pages for this: they only decide what is on its menu.
+            self::require($shop > 0 && config('ra_financial.actions_enabled') && self::tables(), 'Recording an exchange needs financial actions switched on.');
+            RaPilotExchange::mode($shop);
+            return;
+        }
         self::require($shop === 3 && config('ra_financial.actions_enabled')
             && Accounts::on($shop), 'Exchange posting needs the PhoneLabs pilot with phone stock and financial actions enabled.');
-        app(RaStripePaymentService::class)->assertMode(RaPilotExchange::mode());
+        app(RaStripePaymentService::class)->assertMode(RaPilotExchange::mode($shop));
     }
 
     public static function incoming(array $d, string $serial): array
@@ -68,13 +82,13 @@ final class RaExchangePosting
             'payout_reference'=>'nullable|string|max:100']);
         $method = null;
         if ($online) {
-            self::require(($d['provider']['mode'] ?? null) === RaPilotExchange::mode()
-                && ($d['provider']['account'] ?? null) === RaExchangeCheckout::accountPin()
+            self::require(($d['provider']['mode'] ?? null) === RaPilotExchange::mode($shop)
+                && ($d['provider']['account'] ?? null) === RaExchangeCheckout::accountPin($shop)
                 && !empty($d['provider']['intent']) && $d['provider']['verified_pence'] === $net, 'Payment has not been verified.');
             $method = 'card_recorded';
         } elseif ($net > 0) {
             $method = $input['counter_method'] ?? null;
-            self::require($method && in_array('pay_at_store',app(RaPaymentMethods::class)->eligible($shop,'buy'),true),
+            self::require($method && RaPilotExchange::takes($shop,'pay_at_store'),
                 'Choose how the remaining balance was received at the counter.');
         } elseif ($net < 0 && $d['choice'] === 'bank') {
             self::require(trim($input['payout_reference'] ?? '') !== '', 'Record the completed bank transfer reference.');
@@ -87,7 +101,9 @@ final class RaExchangePosting
         $date = now('Europe/London')->format('Y-m-d');
         $batch = PhoneStock::save($shop,$branch,$actor,[self::incoming($d,$d['inspection']['serial'])],[
             'supplier_id'=>$account->ra_po_supplier_id,'reference'=>$row->reference,'received_on'=>$date,
-            'supplier_type'=>'private_individual','request_key'=>(string)Str::uuid(),'place'=>'qc','note'=>'Inspected exchange',
+            'supplier_type'=>'private_individual','request_key'=>(string)Str::uuid(),'note'=>'Inspected exchange',
+            // Quality control is a phone trade page. A shop without those pages could never move the device out of it.
+            'place'=>Accounts::on($shop) ? 'qc' : 'in_stock',
         ]);
         self::require((int)$batch->cost_pence === $d['trade_pence'], 'The trade acquisition value changed.');
 
@@ -139,6 +155,7 @@ final class RaExchangePosting
             'account_id'=>$accountId,'applied_pence'=>$applied,'net_method'=>$method ?? $d['choice']];
         StorefrontRequests::table()->where('id',$row->id)->update(['status'=>'settled','details'=>json_encode($d,JSON_THROW_ON_ERROR),
             'reviewed_by'=>$actor,'updated_at'=>now()]);
+        RaExchangePayouts::forget($row,$actor);
         return $sale;
     }
 }

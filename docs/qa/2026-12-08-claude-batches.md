@@ -2735,3 +2735,13 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Tests: `RaBankTransferTest` (10). Full suite: 3,783 tests, no failures, 1 skipped (the sales site built first with `website/posweb/build.py`). After that run only the colour of the Top up link in the chat changed; `RaBankTransferTest` and the `RaAgent` tests were run again (56 passed). `RaAgentTypedTest`'s ten-minute trial test sometimes fails by one second (359, not 360), also without this change. Looked at on phone and computer width with made-up details.
 - Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
 - Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.
+
+## 31 Dec 2026: one Buy and Sell checkout on every shop's test website (branch `claude/epic-faraday-3ziwis`)
+
+- Owner, on 5G Connect's test website: the sell page "let me check out with the sell option only. So it forgot that I was trying to buy a device also."
+- Cause: the exchange was locked to Phone Labs. Other test websites said "a purchase and a sale are separate requests".
+- Dot's exchange opened to other shops, not rebuilt. **Off for every shop:** `RA_BUY_SELL_SHOPS=0`. Phone Labs keeps its own two switches and payments. How it works, bank details, privacy words, release and undo: `docs/phonelabs-exchange.md`.
+- Phone Labs' exchange, when it is switched on, gets the new page and the agreed price at the check too.
+- Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table.
+- Shares with sample stock work: only reads products, stock and sell prices. A shop needs at least one priced sell device and one in-stock device to buy, or the offer does not show.
+- Tests: `RaBuySellCheckoutTest` (10, one of them 12 journeys in real Chromium: from buy and from sell, customer owes, shop owes, even swap, back and forth, refresh, computer and phone width, no online payment). `RaPilotExchangeTest` (12) with its six browser journeys. Stripe was simulated: no real payment, payout or customer.
