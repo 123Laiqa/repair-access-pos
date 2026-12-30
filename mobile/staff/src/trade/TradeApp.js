@@ -53,7 +53,7 @@ export default function TradeApp({ ctx, setup, pages, onError, onEva, ticket }) 
       setup, ctx, pages, may: can, max: setup.trade.max || 200, key: offline.uuid,
       branch: list => (list.some(b => b.id === ctx.active_branch_id) ? ctx.active_branch_id : list[0] && list[0].id),
       to: (p, a) => { setSheet(null); if (ok(p)) setStack(s => [...s, item(p, a)]); }, swap: (p, a) => { setSheet(null); if (ok(p)) setStack(s => [...s.slice(0, -1), item(p, a)]); }, root: (p, a) => { setSheet(null); if (ok(p)) setStack([item(p, a)]); },
-      open: (to, title) => { const x = screenFor(to); x ? me.to(...x) : me.to('web', { to: to.replace(/[?&]web=1/, ''), title }); }, swapOpen: to => { const x = to && screenFor(to); x ? me.swap(...x) : to ? me.swap('web', { to }) : me.back(); },
+      open: (to, title) => { const x = screenFor(to); x ? me.to(...x) : me.to('web', { to: to.replace(/\?web=1$|&web=1/, ''), title }); }, swapOpen: to => { const x = to && screenFor(to); x ? me.swap(...x) : to ? me.swap('web', { to }) : me.back(); },
       back: () => { setSheet(null); setStack(s => (s.length > 1 ? s.slice(0, -1) : [item('home')])); },
       sheet: (S, props) => setSheet({ S, props: props || {}, k: seq.current++ }), shut: () => setSheet(null), sure: props => setSheet({ S: Sure, props, k: seq.current++ }), scan: props => setScan({ ...props, k: seq.current++ }),
       say: t => { if (!t) return; setToast(t); clearTimeout(timer.current); timer.current = setTimeout(() => setToast(null), 4200); }, again: () => setTick(n => n + 1),

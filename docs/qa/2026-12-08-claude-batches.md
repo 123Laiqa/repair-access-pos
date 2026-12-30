@@ -2272,7 +2272,9 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
   A shop's own real dashboard comes first; a shop with only the practice dashboard can show this view.
 - `App\Services\Phones\TradeApp` runs the web page's own route for each job, so prices, rights, branches and retry protection are the web's; the app gets named
   fields only. A look-only phone changes nothing. Eva sits bottom right only while `RA_MOBILE_APP_EVA` is on (off).
-- Opened as POS pages inside the app, not rebuilt: receipt, A4 invoice, email, Excel files, price list, rates, statements, settings, a seller's ID photo.
+- Found by the emulated check and fixed: Receipt, Email and the stock Excel button opened the app's own screen again instead of the POS page. An invoice is now
+  emailed from the app (PDF, Excel or both) through the web page's own route.
+- Opened as POS pages inside the app, not rebuilt: receipt, A4 invoice, Excel files, price list, rates, statements, settings, a seller's ID photo.
   Labels print from the shop's computer. There is no list of past trade-ins, on the web or here.
 - Tests: `RaMobileTradeTest` (12), `RaMobileDeskTest`; `mobile/staff/test/trade-connected.cjs` opens every screen and does every job in a phone-sized browser
   against a running POS; the emulated Android check signs in as a made-up trader. Not tested: a real phone's camera reading a box of phones.
