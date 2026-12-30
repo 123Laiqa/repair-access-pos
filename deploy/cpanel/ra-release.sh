@@ -824,6 +824,16 @@ locktimes)
   done
   ;;
 
+typedlook)
+  # Read-only: which shops have the typed chat that does jobs.
+  "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" 2>&1 | tail -20
+  ;;
+
+typedcheck)
+  # The same, and four typed messages answered by Google as the test shop's owner, all taken back.
+  timeout 200 "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" ask 2>&1 | tail -40
+  ;;
+
 skipscheck)
   # The three authenticator skips: counts only, and a made-up owner on shop 24 that is taken back in the same step.
   "$PHP" "$ROOT/deploy/cpanel/skips-check.php" "$L" 2>&1 | tail -20
