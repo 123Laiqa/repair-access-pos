@@ -1166,7 +1166,7 @@ onlinepaypausecheck|onlinepaypause)
   ;;
 
 siteweblog)
-  "$PHP" "$ROOT/deploy/cpanel/site-weblog.php" "$L" phonelabs.co.uk testweb.phonelabs.co.uk "2026-12-30 06:10:00" "2026-12-30 06:30:00" 2>&1 | tail -260
+  "$PHP" "$ROOT/deploy/cpanel/site-weblog.php" "$L" phonelabs.co.uk testweb.phonelabs.co.uk "2026-12-30 06:05:00" "2026-12-30 06:55:00" 2>&1 | tail -260
   ;;
 paytrace)
   # Read-only: shop 3 online bookings of 30 Dec and the log around a failed payment.
