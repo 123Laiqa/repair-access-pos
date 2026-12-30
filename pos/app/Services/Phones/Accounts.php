@@ -272,7 +272,8 @@ final class Accounts
         $words = ['opening' => 'Opening balance', 'journal' => 'Journal', 'bill' => 'Supplier bill', 'credit' => 'Credit'];
         foreach (DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $a->id)->whereNull('removed_at')->orderBy('id')->get() as $e)
             $out[] = [$e->entry_on.($e->kind === 'opening' ? ' 00:00:00' : ' '.substr($e->created_at, 11)), $words[$e->kind], implode(', ', array_filter([$e->reference, $e->note])), max(0, (int) $e->pence), max(0, -(int) $e->pence), null, ['entry' => (int) $e->id]];
-        usort($out, fn ($x, $y) => strcmp((string) $x[0], (string) $y[0]));
+        // In the same second, the sale or delivery comes before the money paid for it.
+        usort($out, fn ($x, $y) => [(string) $x[0], isset($x[6]['money'])] <=> [(string) $y[0], isset($y[6]['money'])]);
         $run = 0;
         foreach ($out as &$l) $l[] = $run += $l[3] - $l[4];
         return $out;

@@ -11,7 +11,7 @@ final class PhoneDrafts
 
     public static function save(int $shop, int $branch, int $user, ?int $id, ?int $customer, array $data): ?int
     {
-        $data = array_intersect_key($data, array_flip(['sale_type', 'note', 'sold_on', 'lines', 'discount', 'discount_type', 'charge', 'charge_name', 'currency', 'rate', 'order_id']));
+        $data = array_intersect_key($data, array_flip(['sale_type', 'note', 'sold_on', 'lines', 'discount', 'discount_type', 'charge', 'charge_name', 'currency', 'rate', 'order_id', 'own', 'own_bank', 'own_terms']));
         $cur = ($data['currency'] ?? '') && preg_match('/^\d{1,5}(\.\d{1,6})?$/D', (string) ($data['rate'] ?? '')) && (float) $data['rate'] > 0 ? [$data['currency'], (int) round((float) $data['rate'] * 1000000)] : null;
         $data['lines'] = array_map(fn ($l) => ['s' => (string) ($l['s'] ?? ''), 'i' => (int) ($l['i'] ?? 0), 'n' => PhoneTrade::clean($l['n'] ?? '', 180), 'q' => max(1, (int) ($l['q'] ?? 1)), 'p' => (string) ($l['p'] ?? ''), 't' => $l['t'] ?? null], array_values($data['lines'] ?? []));
         if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->exists()) $customer = null;

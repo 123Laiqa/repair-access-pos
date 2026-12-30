@@ -2536,6 +2536,25 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - Left out: accessories below zero (one stock count is shared with the till and the website), signing in with a username (sign-in is shared by every shop), videos on What is new (none supplied), the internet address in user activity (personal data, not kept).
 - Rollback: revert the merge. The columns and tables can stay; `down()` takes them away. Phones in an own place keep the ordinary place Stock or On hold.
 
+## 30 Dec 2026: phone trader screens, fourth batch after a page by page review (released 30 Dec: shop 24 and the test copies)
+
+- Built: favourites on the till; a known IMEI or barcode fills in the details on Add stock; "Existing models only"; accessories typed or from a file in a delivery; an "Each model" card with average cost;
+  print, PDF, email, WhatsApp and Excel right after a sale; a receipt for a payment on an account; a Ledger page; activity on 80mm paper; labels for many ticked accessories; type and currency first on a new account; 18 help guides.
+- Customer return: optional reason, a price for each phone, accessories, currency and an earlier date on the paper, and a swap that opens the next sale with the credit. Supplier return: a credit for each phone, and accessories.
+- Quick add in a sale takes many IMEIs or an accessory. Bank details and terms can be changed for one sale. Renaming a make, model, grade or place. A list of orders to suppliers with every field.
+- An earlier return date is on the paper only. The money, till and VAT stay on the day it was done, so a closed day or a sent VAT return never changes.
+- **Fixed**: a sale and its payment saved in the same second could show the payment first on a statement, which gave the wrong balance on a receipt.
+- **Changed**: deleting a delivery now takes its accessories out of stock too.
+- Reach: only shops in `RA_PHONE_TRADE_SHOPS` and test copies. No new `.env` switch. Help guides need the existing `RA_HELP_GUIDES`.
+- Migration `2026_12_31_170000` is additive: columns for a sale's own bank details and terms and for the new return fields, and table `ra_phone_return_items`. Older pages work before it has run (tested).
+- Tests: `RaPhoneReviewTest` (17). Browser at 1440 and 390 px with made-up records: add, quick add, sale, return, swap, favourites, labels and renaming. Full suite in four parts: 3,679 tests, 1 skipped, 3 failures.
+  Two were `RaSellerIdsTest`, from parts sharing one picture folder: alone it passes. One was `RaMobileTradeTest`, which still expected a return without a reason to be refused. The reason is now optional for the staff app too, so the test was changed; it passes.
+  After merging `main` the full suite ran again: 3,695 tests, 1 skipped, no failures.
+  Those runs lacked 21 older tests in `RaPhoneRestTest`, which this batch had written over by mistake. They are back (one needed a new label's words), and the full suite ran once more: 3,716 tests, 1 skipped, no failures.
+  Email, WhatsApp, printers, a phone camera and MariaDB were not tried.
+- Left out: merging two kinds of phone by renaming (refused with a message). Till prices and the price grid belong to another piece of work.
+- Rollback: revert the merge. The columns and table can stay; `down()` takes them away.
+
 ## 30 Dec 2026 (evening): PR 501 released, live ab58067
 
 - Accessories by type (switch off for every shop) and the third batch of phone trader screens (test shop and test copies only). 3,699 tests, no failures, 1 skipped. All three new migrations tried up, down and up on MariaDB. Rehearsal passed, database backed up, no errors logged since.
@@ -2612,6 +2631,26 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Browser, sample shop with made-up Google answers, laptop and phone width: four jobs in a row, the chat stays in AI view with the page beside it; the price and stock card saves on a tap; no page errors.
 - Not tried: a real sign-in at shop 44, and Google's own answers in shop 44.
 - Undo: `RA_AGENT_TYPED_SHOPS=0`, or revert the merge.
+
+## 30 Dec 2026: phone trader prices and Eva (PR 505, live 2025204), shop 24 only
+
+- `RA_PHONE_GRID_SHOPS`, `RA_PHONE_SIGNS_SHOPS`, `RA_EVA_PHONE_LAYOUT_SHOPS` = 24; `RA_EVA_PHONE_CHANGES_SHOPS` = 0. Full suite, no failures, 1 skipped. Rehearsal PASS, backup ok.
+- **Eva's test on the real voice model: NOT passed.** Guiding only: 32 of 44 (five more were right but she said the price in words and the marker looks for digits). Making changes: 30 of 44.
+- Must be fixed first: (1, 2) with changes on she presses Set at once instead of asking "grid or phones in stock?"; (18) she says stock is updated while it still waits; (33) she says the shop doesn't buy used phones; (17, 25) she asks a question without opening the page; (14) two pages differ only by a capital letter, "Price lists" and "Price Lists".
+- The marker should accept prices said in words, and "receiving or paying it out" (38).
+- Undo: each switch to `0`, or revert the merge.
+
+## 30 Dec 2026: one shop's own minutes with Eva, shop 44 at 200 a day
+
+- Owner, 18:41Z: 200 minutes for shop 44, browser and app together. `RA_EVA_SHOP_MINUTES=44:200`. Live calls and push to talk are counted apart, as in every shop, so each has 200. Every other shop keeps 10 (shops 23 and 24: 30).
+- The browser and the Android app use the same start address and the same count. No database change. One call still ends after 5 minutes; a new one can start at once.
+- Check: `evaminutes`. Undo: `RA_EVA_SHOP_MINUTES=none`.
+
+## 30 Dec 2026: fourth batch of phone trader screens released
+
+- Owner's yes: the test shop and the three test copies only, not shop 19. Reviewed: every new page, button and guide hangs on `RA_PHONE_TRADE_SHOPS` or a test copy; the return reason is optional in the staff app only there; deleting a delivery exists only there.
+- Migration `2026_12_31_170000` tried up, down and up on MariaDB. `RA_HELP_GUIDES` was not touched. Live check: `phonepages`.
+- Undo: revert the merge. The columns and table can stay.
 
 ## 30 Dec 2026: typed Repair Agent chat, second part (branch `claude/friendly-lovelace-9delul`)
 

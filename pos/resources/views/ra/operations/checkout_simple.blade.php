@@ -68,6 +68,8 @@
 @if($v2 && $ckL['tabs'])<div class="ck-views" id="ck-views" role="group" aria-label="Show">@foreach($ckL['tabs'] as $t)<button type="button" data-view="{{ $t }}" aria-pressed="false">{{ ['popular' => 'Popular', 'all' => 'All items', 'pad' => 'Number pad'][$t] }}</button>@endforeach</div>@endif
 @if($tillExtras ?? false)@include('ra.till._buttons')@endif
 @if(!($exchangeContext ?? null) && \App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id))@include('ra.till-care._till')@endif
+@php $ckFavs = !($exchangeContext ?? null) && \App\Services\Phones\PhoneTrade::shop((int) auth()->user()->ra_shop_id) ? ['ids' => array_values(\App\Services\Phones\PhoneRules::shop((int) auth()->user()->ra_shop_id)['favourites']), 'mine' => \App\Services\Phones\PhoneTrade::for(auth()->user()) && \App\Services\Phones\PhoneRules::on(), 'url' => \App\Services\Phones\PhoneTrade::for(auth()->user()) ? route('ra.phones.favourite') : ''] : null; @endphp
+@if($ckFavs)<div id="ck-favs" hidden><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px"><b>★ Favourites</b>@if($ckFavs['mine'])<button type="button" class="btn soft" id="ck-star" aria-pressed="false">Choose favourites</button>@endif</div><p class="tiny" id="ck-star-say" role="status" hidden style="margin:8px 0 0"></p><div class="ck-tiles {{ $v2 ? 't2-'.$ckL['tile'] : '' }} {{ $ckL['products'] === 'list' ? 'ck-list' : '' }}" id="ck-fav-tiles" aria-label="Favourites"></div></div>@endif
 <div class="ck-shelf ck-cat-{{ $ckL['categories'] }}">@if($ckL['categories'] !== 'none')<div class="ck-cats" id="ck-cats" role="group" aria-label="Product groups" hidden></div>@endif
 @if($v2 && in_array('pad', $ckL['tabs'], true))@include('ra.operations.partials.checkout_keypad')@endif
 <div class="ck-tiles {{ $v2 ? 't2-'.$ckL['tile'] : '' }} {{ $ckL['products'] === 'list' ? 'ck-list' : '' }}" id="ck-tiles" aria-label="Products in stock"></div></div>
@@ -170,7 +172,7 @@
   else if(a==='customer')customer.focus();
   else if(a==='keep'){if(sale().length)$('ra-save-draft').click();else $('ra-cart-search-status').textContent='Add a product first.';}
   else if(a==='clear'&&sale().length&&confirm('Empty the basket?'))sale().forEach(r=>r.querySelector('.ra-remove').click());});
- const NONE=@json($ckL['products'] === 'search');let group='',many='',view='';
+ const NONE=@json($ckL['products'] === 'search');let group='',many='',view='',starring=false;const FAV=@json($ckFavs);
  const POP=V2?V2.popular:[],hues=V2?V2.hues:[];let cats=[];
  // Product groups come from the category saved on each product.
  function groups(list){const box=$('ck-cats'),names=[...new Set(list.map(t=>t.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).slice(0,30);cats=names;if(!box)return;if(!names.includes(group)&&!(V2&&group==='*'))group='';box.hidden=names.length<2;box.replaceChildren();
@@ -194,17 +196,24 @@
  function tiles(){
   const box=$('ck-tiles'),note=$('ck-tiles-note');box.replaceChildren();
   const stock=branch.value?window.raCheckoutTiles.list().filter(t=>t.available>0):[];
-  groups(stock);let all=stock.filter(t=>!group||t.cat===group);if(V2)all=twoShown(all,stock);
+  favourites(stock);groups(stock);let all=stock.filter(t=>!group||t.cat===group);if(V2)all=twoShown(all,stock);
   if(NONE){note.hidden=false;note.textContent='Type or scan to find a product.';return;}
   if(V2&&V2.groups==='drill'&&!group&&cats.length>1&&view!=='popular')return drill(box,note);
-  all.slice(0,LIMIT).forEach(t=>{
-   const m=t.text.match(/^(.*) \(([^()]*)\) — £[\d.,]+$/s);t.name=m?m[1]:t.text;
-   const b=document.createElement('button');b.type='button';b.className='ck-tile';
-   const n=document.createElement('b');n.textContent=t.name;const s=document.createElement('span'),p=document.createElement('strong'),q=document.createElement('span');
-   p.textContent=money(priceOf(t.id,t.price));q.textContent=t.available+' left';s.append(p,q);b.append(n,s);if(V2){b.style.setProperty('--t',hues[Math.max(0,cats.indexOf(t.cat))%hues.length]);if(V2.tile==='photo'||V2.tile==='round'){const i=document.createElement('i');i.setAttribute('aria-hidden','true');i.textContent=t.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();b.prepend(i);}}b.addEventListener('click',()=>put(t));box.appendChild(b);});
+  all.slice(0,LIMIT).forEach(t=>box.appendChild(tile(t)));
   note.hidden=all.length<=LIMIT&&all.length>0||!branch.value;
   note.textContent=all.length?'Showing '+LIMIT+' of '+all.length+' products in stock. Search for the rest.':'No products in stock at this branch yet.';
  }
+ function tile(t){
+   const m=t.text.match(/^(.*) \(([^()]*)\) — £[\d.,]+$/s);t.name=m?m[1]:t.text;
+   const b=document.createElement('button');b.type='button';b.className='ck-tile';
+   const n=document.createElement('b');n.textContent=t.name;const s=document.createElement('span'),p=document.createElement('strong'),q=document.createElement('span');
+   p.textContent=money(priceOf(t.id,t.price));q.textContent=t.available+' left';s.append(p,q);b.append(n,s);if(V2){b.style.setProperty('--t',hues[Math.max(0,cats.indexOf(t.cat))%hues.length]);if(V2.tile==='photo'||V2.tile==='round'){const i=document.createElement('i');i.setAttribute('aria-hidden','true');i.textContent=t.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();b.prepend(i);}}b.addEventListener('click',()=>starring?star(t):put(t));if(starring){b.setAttribute('aria-pressed',FAV.ids.includes(Number(t.id))?'true':'false');n.prepend(FAV.ids.includes(Number(t.id))?'★ ':'☆ ');}return b;
+ }
+ // Favourites: a row above the groups, in the order they were starred. Phone traders only.
+ function favourites(stock){if(!FAV)return;const own=FAV.ids.map(id=>stock.find(t=>Number(t.id)===id)).filter(Boolean);$('ck-favs').hidden=!own.length&&!(FAV.mine&&stock.length);$('ck-fav-tiles').replaceChildren(...own.map(tile));}
+ function star(t){const id=Number(t.id),on=!FAV.ids.includes(id),say=$('ck-star-say');
+  fetch(FAV.url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':document.querySelector('#ra-sale-form [name=_token]').value},body:JSON.stringify({product_id:id,on:on?1:0})}).then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw new Error(j.message||'That did not work. Try again.');FAV.ids=j.ids;say.textContent=j.message;tiles();})).catch(e=>{say.textContent=e.message;});}
+ $('ck-star')?.addEventListener('click',e=>{starring=!starring;e.currentTarget.setAttribute('aria-pressed',starring?'true':'false');e.currentTarget.textContent=starring?'Done':'Choose favourites';const s=$('ck-star-say');s.hidden=!starring;s.textContent='Tap a product to add it here or take it off.';tiles();});
  function refresh(){
   rows().forEach(r=>{const s=r.querySelector('.ra-product'),o=s.selectedOptions[0],on=!!s.value;r.classList.toggle('filled',on);r.classList.toggle('tracked',on&&o.dataset.serial==='1');if(on)r.classList.remove('blank');
    const name=r.querySelector('.ra-cart-item-name');if(on)name.textContent=name.textContent.replace(/ — £[\d.,]+$/,'');
@@ -245,7 +254,7 @@
  done.addEventListener('click',e=>{if(!sale().length){e.preventDefault();$('ra-cart-search-status').textContent='Add a product first.';search.focus();return;}rows().filter(r=>!r.querySelector('.ra-product').value).forEach(r=>r.remove());});
  $('ra-secure-card')?.addEventListener('click',()=>{if(sale().length)rows().filter(r=>!r.querySelector('.ra-product').value).forEach(r=>r.remove());});
  // A typed search replaces the tiles.
- search.addEventListener('input',()=>{$('ck-tiles').hidden=$('ck-tiles-note').hidden=search.value.trim()!=='';if(!search.value.trim())tiles();});
+ search.addEventListener('input',()=>{$('ck-tiles').hidden=$('ck-tiles-note').hidden=search.value.trim()!=='';if(FAV&&search.value.trim())$('ck-favs').hidden=true;if(!search.value.trim())tiles();});
  let was='';document.addEventListener('ra-cart-changed',()=>{refresh();if($('ck-tiles').hidden&&!search.value.trim()){$('ck-tiles').hidden=false;}const k=branch.value+'|'+(window.raListPrices?[window.raListPrices.active,...window.raListPrices.values()].join():'');if(k!==was){was=k;tiles();}});
  branch.addEventListener('change',()=>{was='';tiles();});
  if(branch.value&&!search.value)$('ra-cart-search-status').textContent='Type to search, scan, or tap a product below.';

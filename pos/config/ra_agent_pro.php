@@ -19,6 +19,8 @@ return [
     'voice_long_shops' => (string) env('RA_AGENT_PRO_VOICE_LONG_SHOPS', '23,24'), // these have the longer daily limits below
     'voice_test_minutes' => 10, // every other shop, a day, for live calls and for push to talk each
     'voice_day_minutes' => 30,
+    // One shop's own minutes a day, instead of the two above: "44:200", more with commas. For live calls and for push to talk each.
+    'voice_shop_minutes' => (string) env('RA_EVA_SHOP_MINUTES', ''),
     'ptt_press_seconds' => 60,
     'ptt_talk_seconds' => 600, // one connection stays open this long at most
     'ptt_day_minutes' => 30,

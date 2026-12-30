@@ -144,7 +144,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         $used = (int) $m->pence - (int) $m->left_pence;
         // From the page for many payments, a shop can stay there for the next one.
         $next = $r->boolean('again') && PhoneRules::shop($shop)['after'] === 'clear';
-        return ($next ? redirect()->route('ra.accounts.pay', ['way' => $d['direction']]) : redirect()->route('ra.accounts.show', $id))->with('message', T::money((int) $m->pence).($m->direction === 'in' ? ' received.' : ' paid.').($used && $m->left_pence ? ' '.T::money($used).' went on open sales and '.T::money((int) $m->left_pence).' is kept as paid in advance.' : ($m->direction === 'in' && !$used ? ' It is kept as paid in advance.' : '')));
+        return ($next ? redirect()->route('ra.accounts.pay', ['way' => $d['direction']]) : redirect()->route('ra.accounts.show', $id))->with('receipt', $mine)->with('message', T::money((int) $m->pence).($m->direction === 'in' ? ' received.' : ' paid.').($used && $m->left_pence ? ' '.T::money($used).' went on open sales and '.T::money((int) $m->left_pence).' is kept as paid in advance.' : ($m->direction === 'in' && !$used ? ' It is kept as paid in advance.' : '')));
     }
 
     public function useAdvance(Request $r, int $id)

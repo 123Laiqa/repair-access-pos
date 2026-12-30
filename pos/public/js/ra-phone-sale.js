@@ -35,10 +35,12 @@
   function keep() { if (!set.draftUrl || finished) return; $('s-kept').textContent = ''; clearTimeout(timer); timer = setTimeout(store, 900); }
   function store() {
     if (finished) return; if (saving) { again = true; return; } saving = true;
-    post(set.draftUrl, { branch_id: set.branch, id: draft, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, sold_on: day(), lines: lines.map(function (l) { return { s: l.s || '', i: l.i, n: l.name, q: l.q, p: l.p === null ? '' : plain(l.p), t: hasTax ? l.tax : null }; }), discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, currency: cur.code() || null, rate: cur.rate() || null, order_id: set.order ? set.order.id : null })
+    post(set.draftUrl, own({ branch_id: set.branch, id: draft, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, sold_on: day(), lines: lines.map(function (l) { return { s: l.s || '', i: l.i, n: l.name, q: l.q, p: l.p === null ? '' : plain(l.p), t: hasTax ? l.tax : null }; }), discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, currency: cur.code() || null, rate: cur.rate() || null, order_id: set.order ? set.order.id : null }))
       .then(function (j) { if (finished) return; draft = j.id; $('s-kept').textContent = draft ? 'Draft kept' : ''; history.replaceState(null, '', set.page + (draft ? '?draft=' + draft : '?branch=' + set.branch)); })
       .catch(function (e) { $('s-kept').textContent = 'Draft not kept: ' + e.message; }).finally(function () { saving = false; if (again) { again = false; store(); } });
   }
+  // Bank details and terms that were changed for this sale only.
+  function own(d) { d.own = []; ['bank', 'terms'].forEach(function (k) { var t = $('s-w-' + k); if (t && t.value.trim().replace(/\r/g, '') !== String(set.words[k] || '').trim().replace(/\r/g, '')) { d.own.push(k); d['own_' + k] = t.value; } }); return d; }
   function day() { return $('s-on') ? $('s-on').value || null : null; }
   function use() { return owed > 0 && !!$('d-use') && $('d-use').checked; }
   function foot() { note(); $('s-gt').textContent = cur.money(mine()); $('s-total').textContent = !cur.ok() ? 'Type the rate' : cur.money(mine()) + (cur.code() ? ' (' + money(goods()) + ')' : ''); tick(); var n = lines.reduce(function (t, l) { return t + l.q; }, 0); $('s-count').textContent = n + (n === 1 ? ' item' : ' items'); $('s-go').disabled = !lines.length; if (ready) keep(); }
@@ -97,16 +99,29 @@
       if (!j.pick && j.unknown) { unknown = unknown.concat(j.unknown.filter(function (u) { return unknown.indexOf(u) < 0; })); offer(); }
     }).catch(function (e) { bad($('s-bad'), q.length < 60 ? q + ': ' + e.message : e.message); }).finally(function () { busy = false; next(); });
   }
-  // An IMEI nobody added to stock yet can be added here and sold straight away.
+  // What nobody added to stock yet can be added here and sold straight away: phones that share their details, or an accessory.
   var fresh = false;
-  function offer() { if (!$('s-new')) return; if (unknown.length) fresh = false; $('s-new').hidden = !unknown.length && !fresh; $('n-iw').hidden = !fresh; $('n-i').textContent = fresh ? 'a product' : unknown[0] || ''; }
+  function offer() { if (!$('s-new')) return; if (unknown.length) { $('n-type').value = $('n-type').value === 'Accessory' ? 'Phone' : $('n-type').value; $('n-imei').value = unknown.join('\n'); } $('s-new').hidden = !unknown.length && !fresh; shape(); }
+  function shape() {
+    var acc = $('n-type').value === 'Accessory', margin = !acc && $('n-tax') && $('n-tax').value === 'margin';
+    document.querySelectorAll('[data-n]').forEach(function (f) { f.hidden = f.dataset.n === 'acc' ? !acc : f.dataset.n === 'margin' ? !margin : acc; });
+  }
   if ($('s-new')) {
     var key = uuid();
-    $('s-prod').addEventListener('click', function () { if (!unknown.length) fresh = true; offer(); (fresh ? $('n-imei') : $('n-model')).focus(); });
-    $('n-no').addEventListener('click', function () { if (fresh) fresh = false; else unknown.shift(); offer(); bad($('s-bad'), ''); $('s-q').focus(); });
+    $('n-type').addEventListener('change', shape); if ($('n-tax')) $('n-tax').addEventListener('change', shape);
+    $('s-prod').addEventListener('click', function () { fresh = true; offer(); (unknown.length ? $('n-model') : $('n-imei')).focus(); });
+    $('n-no').addEventListener('click', function () { fresh = false; unknown = []; $('n-imei').value = ''; offer(); bad($('s-bad'), ''); $('s-q').focus(); });
     $('n-go').addEventListener('click', function () {
-      var b = $('n-go'), d = { key: key, imei: fresh ? $('n-imei').value : unknown[0], branch_id: set.branch }; ['make', 'model', 'capacity', 'grade', 'colour', 'purchase', 'supplier_id'].forEach(function (k) { d[k] = $('n-' + k).value; }); b.disabled = true;
-      post(set.addUrl, d).then(function (j) { key = uuid(); if (fresh) { fresh = false; $('n-imei').value = ''; } else unknown.shift(); offer(); add(j.serial); if (j.unit && window.raPrintLabels) raPrintLabels('units', j.unit); }).catch(function (e) { bad($('s-bad'), e.message); }).finally(function () { b.disabled = false; });
+      var b = $('n-go'), acc = $('n-type').value === 'Accessory', d = { key: key, branch_id: set.branch, customer_id: customer() };
+      (acc ? ['item', 'quantity', 'purchase', 'sale', 'supplier_id'] : ['imei', 'type', 'make', 'model', 'capacity', 'grade', 'colour', 'purchase', 'sale', 'info', 'tax', 'reference', 'supplier_type', 'place', 'supplier_id']).forEach(function (k) { if ($('n-' + k)) d[k] = $('n-' + k).value; });
+      if (acc && !d.item.trim()) { bad($('s-bad'), 'Type the accessory.'); $('n-item').focus(); return; }
+      b.disabled = true;
+      post(set.addUrl, d).then(function (j) {
+        key = uuid(); fresh = false; bad($('s-bad'), '');
+        if (acc) { $('n-item').value = ''; $('n-quantity').value = 1; if (j.row) { var here = function () { return lines.find(function (x) { return !x.s && x.i === j.row.i; }); }, l = here(), w = '', n = l ? l.q : 0; if (l) l.max = j.row.max; else { w = put(j.row); l = here(); } if (l) l.q = Math.min(l.max, n + j.row.q); bad($('s-bad'), w); draw(); } }
+        else { var got = j.serial.split(' '); unknown = unknown.filter(function (u) { return got.indexOf(u) < 0; }); $('n-imei').value = ''; add(j.serial); if (j.unit && $('n-labels').checked && window.raPrintLabels) raPrintLabels('units', j.unit); }
+        $('n-sale').value = ''; offer();
+      }).catch(function (e) { bad($('s-bad'), e.message); }).finally(function () { b.disabled = false; });
     });
   }
   function add(q) { q = q.trim(); if (!q) return; queue.push(q); next(); }
@@ -143,12 +158,12 @@
   $('d-save').addEventListener('click', function () {
     var t = due(), b = $('d-save'); if (t !== t) { bad($('d-bad'), 'Type amounts like 12 or 12.50.'); return; }
     b.disabled = true; bad($('d-bad'), '');
-    post(set.save, { token: set.token, branch_id: set.branch, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, lines: lines.map(function (l) { return { s: l.s, i: l.i, q: l.q, p: plain(l.p), t: hasTax ? l.tax : null }; }),
-      discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, customer_vat: $('d-vat').value, pay: how(), cash: $('d-cash').value, card: $('d-card').value, bank: $('d-bank').value, expect: t, use_credit: use(), expect_credit: use() ? Math.min(owed, t) : 0, sold_on: day(), draft_id: draft, currency: cur.code() || null, rate: cur.rate() || null, order_id: set.order ? set.order.id : null, bank_account_id: $('d-ba') ? $('d-ba').value || null : null })
+    post(set.save, own({ token: set.token, branch_id: set.branch, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, lines: lines.map(function (l) { return { s: l.s, i: l.i, q: l.q, p: plain(l.p), t: hasTax ? l.tax : null }; }),
+      discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, customer_vat: $('d-vat').value, pay: how(), cash: $('d-cash').value, card: $('d-card').value, bank: $('d-bank').value, expect: t, use_credit: use(), expect_credit: use() ? Math.min(owed, t) : 0, sold_on: day(), draft_id: draft, currency: cur.code() || null, rate: cur.rate() || null, order_id: set.order ? set.order.id : null, bank_account_id: $('d-ba') ? $('d-ba').value || null : null }))
       .then(function (j) { finished = true; clearTimeout(timer); lines = []; location = j.url; }).catch(function (e) { bad($('d-bad'), e.message); b.disabled = false; });
   });
   $('s-c').addEventListener('change', function () { var c = customer(); if (c && !lines.length && set.uses[c]) cur.set(set.uses[c]); });
-  ['s-c', 's-t', 's-n', 's-on', 'd-disc', 'd-kind', 'd-ch', 'd-chn'].forEach(function (i) { if ($(i)) $(i).addEventListener('change', function () { if (lines.length) keep(); }); });
+  ['s-c', 's-t', 's-n', 's-on', 's-w-bank', 's-w-terms', 'd-disc', 'd-kind', 'd-ch', 'd-chn'].forEach(function (i) { if ($(i)) $(i).addEventListener('change', function () { if (lines.length) keep(); }); });
   if (set.draft) {
     lines = set.draft.lines.map(function (r) { return { s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, at: r.at, p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max || 1, wait: r.wait, typed: true, own: true }; });
     $('d-disc').value = set.draft.discount || ''; $('d-kind').value = set.draft.discount_type || 'pounds'; $('d-ch').value = set.draft.charge || ''; $('d-chn').value = set.draft.charge_name || '';
