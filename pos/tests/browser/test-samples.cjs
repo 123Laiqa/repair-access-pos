@@ -48,6 +48,13 @@ const labelled = async page => {
   for (const [sample, tags, text] of cards) assert.deepEqual([tags, text], sample ? [1, true] : [0, false]);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
 };
+/** All ten samples are on the section's landing page, once each. The standard Buy page keeps brand new phones behind its own button. */
+const landing = async (page, section) => {
+  await at(page, '#/'+section); await labelled(page);
+  const seen = await page.evaluate(() => { const cards = [...document.querySelectorAll('main .productgrid')].map(g => [...g.querySelectorAll('article')].map(a => a.querySelector('[data-action="product"]').dataset.value));
+    return {grids: cards.length, twice: cards.some(c => new Set(c).size !== c.length), all: new Set(cards.flat().filter(id => id.startsWith('sample-'))).size}; });
+  assert.equal(seen.twice, false); assert.equal(seen.all, seen.grids > 1 ? 9 : 10, section+' landing page');
+};
 const shot = async (page, name) => { if (shots) { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({animations: 'disabled', path: path.join(shots, name+'.png')}); } };
 
 async function details(page) {
@@ -105,13 +112,13 @@ async function sell(page) {
   try {
     for (let i = 0; i < 40; i++) { try { await ask(TEST, '/shop-catalogue.php'); break; } catch { await new Promise(r => setTimeout(r, 250)); } }
     const samples = JSON.parse((await ask(TEST, '/shop-catalogue.php')).body).items;
-    assert.equal(samples.length, 29);
+    assert.equal(samples.length, 53);
     const views = [{width: 1280, height: 900}, {width: 390, height: 844}];
     // A few pages at a time.
     const work = [], pool = async () => { for (let job; (job = work.shift());) await job(); };
     if (!captures) for (const view of views) work.push(async () => {
       const page = await open(browser, TEST, view), w = view.width;
-      for (const s of ['buy', 'sell', 'accessories']) { await at(page, '#/'+s); await labelled(page); await at(page, '#/'+s+'/catalogue'); await labelled(page); await shot(page, s+'-'+w); }
+      for (const s of ['buy', 'sell', 'accessories']) { await landing(page, s); await at(page, '#/'+s+'/catalogue'); await labelled(page); await shot(page, s+'-'+w); }
       await buy(page, '#/buy/product/sample-buy-1'); await shot(page, 'receipt-'+w);
       const ref = (await page.locator('main').innerText()).match(/TEST-[0-9A-F]{12}/)[0];
       assert.match(JSON.parse((await ask(TEST, '/shop-request.php', 'POST', {'content-type': 'application/json', origin: 'https://'+TEST}, JSON.stringify({action: 'status', ref, email: 'sam@example.test'}))).body).status ?? '', /Test order received/);
@@ -132,7 +139,7 @@ async function sell(page) {
       const replay = {json: {...json, items: [...json.items, ...add]}, html: html.slice(0, cut)+'<script nonce="'+nonce+'">'+js+'</script>'+html.slice(cut)};
       for (const view of views) work.push(async () => {
         const page = await open(browser, site, view, replay);
-        for (const s of ['buy', 'sell', 'accessories']) if (has(s)) { await at(page, '#/'+s+'/catalogue'); await labelled(page); await shot(page, site+'-'+s+'-'+view.width); }
+        for (const s of ['buy', 'sell', 'accessories']) if (has(s)) { await landing(page, s); await shot(page, site+'-'+s+'-landing-'+view.width); await at(page, '#/'+s+'/catalogue'); await labelled(page); await shot(page, site+'-'+s+'-'+view.width); }
         if (has('buy')) { await buy(page, '#/buy/product/sample-buy-1'); await shot(page, site+'-receipt-'+view.width); }
         if (has('accessories')) await buy(page, '#/accessories/product/sample-accessory-1');
         if (has('sell')) await sell(page);

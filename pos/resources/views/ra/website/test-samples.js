@@ -44,8 +44,19 @@
     + '.ra-sample-tag{display:block;background:#ffcf4d;color:#2b1d00;padding:4px 8px;text-align:center;font-size:12px;line-height:1.3;font-weight:700}'
     + '.ra-sample-tag.big{width:max-content;border-radius:6px;margin:0 0 8px}';
   document.head.append(style);
+  // A landing page stops after 5 or 8 items. Samples all show there (owner, 31 Dec 2026), in the page's own cards.
+  function fill(main) {
+    const grids = S.view === 'home' && S.section !== 'repair' ? main.querySelectorAll('.productgrid') : [];
+    const there = new Set([...main.querySelectorAll('[data-action="product"]')].map(el => el.dataset.value));
+    if (!grids.length || ![...there].some(sample)) return;
+    const all = S.section === 'sell' ? modelCards(sourceProducts()) : sourceProducts();
+    // The standard Buy page has a row for phones by condition and one for everything else: only the second is filled up.
+    const more = all.filter(p => sample(p.id) && !there.has(p.id) && (grids.length === 1 || nonPhone(p)));
+    grids[grids.length - 1].insertAdjacentHTML('beforeend', more.map(p => productCard(p, S.section)).join(''));
+  }
   function mark() {
     const main = root.querySelector('main') || root;
+    fill(main);
     const shown = ['home', 'catalogue', 'detail', 'accessory-devices'].includes(S.view) ? sourceProducts().some(p => sample(p.id))
       : S.view === 'wizard' ? selling() : ['basket', 'checkout'].includes(S.view) && inBasket();
     if (shown && !main.querySelector('.ra-sample-note')) {

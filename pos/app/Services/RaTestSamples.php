@@ -33,14 +33,23 @@ final class RaTestSamples
         3 => ['Sample Tablet Ten', 'Tablets'],
         4 => ['Sample Laptop Air', 'Laptops'],
         5 => ['Sample Watch Go', 'Smartwatches'],
+        6 => ['Sample Phone Mini', 'Mobile Phones'],
+        7 => ['Sample Phone Max', 'Mobile Phones'],
+        8 => ['Sample Tablet Mini', 'Tablets'],
+        9 => ['Sample Laptop Pro', 'Laptops'],
+        10 => ['Sample Games Console', 'Gaming'],
     ];
     /** model, storage, colour, condition, pence */
     private const BUY = [
-        [1, 128, 'Black', 'Very Good', 14900], [1, 256, 'Blue', 'Excellent', 17900], [2, 256, 'Silver', 'Brand New', 29900],
-        [2, 128, 'Black', 'Good', 21900], [3, 64, 'Grey', 'Very Good', 9900], [4, 256, 'Silver', 'Excellent', 24900], [5, null, 'Black', 'Good', 5900],
+        [1, 128, 'Black', 'Very Good', 14900], [2, 256, 'Silver', 'Brand New', 29900], [6, 64, 'Blue', 'Good', 9900], [7, 512, 'Black', 'Excellent', 39900],
+        [3, 64, 'Grey', 'Very Good', 9900], [8, 128, 'Blue', 'Excellent', 17900], [4, 256, 'Silver', 'Excellent', 24900], [9, 512, 'Grey', 'Very Good', 44900],
+        [10, 512, 'White', 'Good', 19900], [5, null, 'Black', 'Good', 5900],
     ];
     /** model, storage, pence for each condition below */
-    private const SELL = [[1, 128, [9000, 7000, 3000]], [1, 256, [11000, 8500, 3500]], [2, 256, [18000, 14000, 6000]], [3, 64, [6000, 4500, 1500]], [4, 256, [15000, 11000, 4000]]];
+    private const SELL = [
+        [1, 128, [9000, 7000, 3000]], [1, 256, [11000, 8500, 3500]], [2, 256, [18000, 14000, 6000]], [6, 64, [5000, 3500, 1000]], [7, 512, [25000, 20000, 9000]], [3, 64, [6000, 4500, 1500]],
+        [8, 128, [9500, 7500, 2500]], [4, 256, [15000, 11000, 4000]], [9, 512, [28000, 22000, 8000]], [10, 512, [12000, 9000, 4000]], [5, null, [3000, 2000, 500]],
+    ];
     private const CONDITIONS = [
         ['Excellent', ['Works fully.', 'No marks you can see at arm’s length.']],
         ['Good', ['Works fully.', 'Light marks on the screen or body.']],
@@ -48,9 +57,10 @@ final class RaTestSamples
     ];
     /** name, type, pence, the models it fits (none: fits every device) */
     private const ACCESSORIES = [
-        ['Sample Clear Case for Phone One', 'Cases', 999, [1]], ['Sample Grip Case for Phone Plus', 'Cases', 1299, [2]],
-        ['Sample Screen Protector for Phone One', 'Screen Protectors', 799, [1]], ['Sample 20W Charger', 'Chargers', 1499, []],
-        ['Sample Charging Cable 1m', 'Cables', 599, []], ['Sample Wireless Earbuds', 'Audio', 1999, []], ['Sample Power Bank', 'Power Banks', 1799, []],
+        ['Sample Clear Case for Phone One', 'Cases', 999, [1]], ['Sample Grip Case for Phone Plus', 'Cases', 1299, [2]], ['Sample Folio Case for Tablet Ten', 'Cases', 1599, [3]],
+        ['Sample Screen Protector for Phone One', 'Screen Protectors', 799, [1]], ['Sample Screen Protector for Phone Max', 'Screen Protectors', 899, [7]],
+        ['Sample 20W Charger', 'Chargers', 1499, []], ['Sample Charging Cable 1m', 'Cables', 599, []], ['Sample Wireless Earbuds', 'Audio', 1999, []],
+        ['Sample Headphones', 'Audio', 2499, []], ['Sample Power Bank', 'Power Banks', 1799, []],
     ];
 
     // ---- where ----
@@ -173,7 +183,7 @@ final class RaTestSamples
             $pence = (int) round($p['price'] * 100);
             if ($pence !== (int) $line['price']) self::reject('A price has changed. Please refresh the page.');
             if (!$buy && ((int) $d['condition_id'] !== $p['conditionId'] || !hash_equals($p['offerVersion'], $d['offer_version']))) self::reject('Choose the condition again.');
-            $lines[] = ['name' => $p['name'].($buy ? '' : ' · '.$p['storage'].' · '.$p['condition']), 'qty' => (int) $line['qty'], 'unit_pence' => $pence];
+            $lines[] = ['name' => implode(' · ', array_filter($buy ? [$p['name']] : [$p['name'], $p['storage'], $p['condition']])), 'qty' => (int) $line['qty'], 'unit_pence' => $pence];
         }
         $total = array_sum(array_map(fn ($l) => $l['qty'] * $l['unit_pence'], $lines));
         if ($total !== (int) $d['total']) self::reject('The total has changed. Please refresh the page.');

@@ -130,6 +130,10 @@ final class RaTestSamplesTest extends TestCase
             $this->assertGreaterThan(0, $i['price']);
             if ($i['channel'] !== 'sell') $this->assertSame(['290' => 5, '292' => 5], $i['branchStock']);
         }
+        // Ten different things in each section (owner, 31 Dec 2026).
+        $names = collect($this->items())->groupBy('channel')->map(fn ($c) => $c->pluck('name')->unique()->count())->sortKeys()->all();
+        $this->assertSame(['accessories' => 10, 'buy' => 10, 'sell' => 10], $names);
+        $this->assertCount(count($this->items()), collect($this->items())->pluck('id')->unique());
         $this->visit(self::TEST)->assertOk()->assertSee(self::LINE, false)->assertSee('Sample · for testing only', false);
     }
 
