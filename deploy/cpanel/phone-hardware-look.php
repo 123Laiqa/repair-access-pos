@@ -5,10 +5,14 @@ require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\{DB, Schema};
 if (($argv[2] ?? '') === 'crm') {
-    $u = App\Models\User::all(); $on = fn ($x) => $x->hasMfa(); $is = fn ($x) => !isset($x->is_active) || $x->is_active;
-    $t = $u->filter(fn ($x) => preg_match('/\btaswar\b/i', $x->name.' '.strtok((string) $x->email, '@')));
-    echo 'CRM logins '.$u->count().', active '.$u->filter($is)->count().' | two-step on: '.$u->filter($on)->count().', active ones '.$u->filter($is)->filter($on)->count()."\n";
-    echo 'logins named taswar: '.$t->count().' | two-step on: '.($t->isEmpty() ? '-' : $t->map(fn ($x) => $on($x) ? 'yes' : 'no')->implode(', '))."\n";
+    $u = App\Models\User::all(); $on = fn ($x) => $x->hasMfa(); $is = fn ($x) => $x->isActive();
+    foreach (['taswar', 'abbas'] as $n) { // anywhere in the name or address, however it is spelled together
+        $t = $u->filter(fn ($x) => stripos($x->name.' '.$x->email, $n) !== false);
+        echo "logins with '$n' in the name or email: ".$t->count().' | two-step on: '.($t->isEmpty() ? '-' : $t->map(fn ($x) => ($on($x) ? 'yes' : 'no').' ('.implode('+', $x->roles()).')')->implode(', '))."\n";
+    }
+    $by = []; foreach ($u->filter($is) as $x) foreach ($x->roles() ?: ['none'] as $r) { $by[$r][0] = ($by[$r][0] ?? 0) + (int) $on($x); $by[$r][1] = ($by[$r][1] ?? 0) + 1; }
+    echo 'by role, with two-step / all active: '.implode(', ', array_map(fn ($r, $n) => "$r $n[0]/$n[1]", array_keys($by), $by))."\n";
+    echo 'two-step is asked for: '.(config('crm.mfa.enforce') ? 'yes' : 'no').', paused: '.(config('crm.mfa.paused') ? 'yes' : 'no').' | logins used in the last 30 days: '.$u->filter(fn ($x) => $x->last_login_at && $x->last_login_at->gt(now()->subDays(30)))->count()."\n";
     exit;
 }
 $yes = fn ($v) => $v ? 'ON' : 'off';

@@ -2262,3 +2262,4 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Tests: `RaAppWebTest` (9), which opens every listed page for an ordinary shop, a manager like the store reviewer and a look-only shop, and reads it for her name.
   Live, read only: release action `phoneevacheck`. Card readers and phone printing confirmed off on live first (`phoneswitches`).
 - Undo: `RA_MOBILE_APP_EVA=true` brings her pages back, but calls need a build with the microphone. Revert the merge for the rest.
+- Privacy policy link added in the app (sign-in and account screens); the emulated phone check looks for both.

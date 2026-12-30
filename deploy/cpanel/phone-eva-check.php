@@ -8,7 +8,7 @@ $app = require $argv[1].'/bootstrap/app.php'; $kernel = $app->make(Illuminate\Co
 use Illuminate\Support\Facades\{DB, Http};
 config(['session.driver' => 'array', 'cache.default' => 'array', 'mail.default' => 'array', 'queue.default' => 'null']); Http::fake(fn () => Http::response('', 503));
 $host = preg_replace('/[^a-z0-9.-]/', '', (string) config('ra_portals.staff_host')) ?: (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-$bad = 0;
+$bad = 0; $word = getenv('WORD') ?: 'Eva'; // or AI: which pages speak of any AI
 foreach (array_slice($argv, 2) as $shop) {
     DB::beginTransaction();
     try {
@@ -34,9 +34,12 @@ foreach (array_slice($argv, 2) as $shop) {
             $r = $ask('GET', $p); $c = $r->getStatusCode(); if ($c !== 200) { $other[$c] = ($other[$c] ?? 0) + 1; if ($c >= 500) echo "  $p answered $c\n"; continue; }
             $open++; $h = preg_replace(['~<(style|script)\b.*?</\1>~is', '~<!--.*?-->~s'], ' ', (string) $r->getContent());
             preg_match_all('~\b(?:aria-label|title|placeholder|alt)="([^"]*)"~i', $h, $m);
-            if (preg_match('/.{0,50}\bEva\b.{0,50}/', html_entity_decode(strip_tags($h).' '.implode(' ', $m[1]), ENT_QUOTES), $x)) $named[$p] = in_array((int) $shop, [24, 25], true) ? trim($x[0]) : '';
+            if (preg_match("/.{0,50}\\b$word\\b.{0,50}/", html_entity_decode(strip_tags($h).' '.implode(' ', $m[1]), ENT_QUOTES), $x)) $named[$p] = in_array((int) $shop, [24, 25], true) ? trim($x[0]) : '';
         }
-        echo "  read $open pages, others ".json_encode($other).', naming her: '.count($named)."\n"; foreach ($named as $p => $x) echo "    $p $x\n"; $bad += count($named);
+        echo "  read $open pages, others ".json_encode($other).", naming $word: ".count($named)."\n"; foreach ($named as $p => $x) echo "    $p $x\n"; $bad += count($named);
+        $web = fn (string $c) => ($c)::{$c === App\Services\AgentPro\EvaVoice::class ? 'inChat' : ($c === App\Services\AgentChat\RaAgentChat::class ? 'for' : 'on')}($u) ? 'yes' : 'no';
+        app()->instance('request', Illuminate\Http\Request::create("https://$host/pos")); // the same person on the web
+        echo '  on the web: chat '.$web(App\Services\AgentChat\RaAgentChat::class).', calls '.$web(App\Services\AgentPro\EvaVoice::class).', reminders '.$web(App\Services\AgentPro\EvaReminders::class)."\n";
         $no = []; foreach (['/pos/agent', '/pos/eva', '/pos/eva/alerts', '/pos/ai-usage', '/pos/billing'] as $p) $no[] = $ask('GET', $p)->getStatusCode();
         echo '  her own addresses in the app: '.implode(' ', $no)." (403 = refused)\n"; if (array_unique($no) !== [403]) $bad++;
     } catch (Throwable $e) { $bad++; echo "shop $shop: ".class_basename($e).' at '.basename($e->getFile()).':'.$e->getLine()."\n"; }

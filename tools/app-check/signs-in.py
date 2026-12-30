@@ -26,6 +26,7 @@ trust(CA)
 # The start picture: a few quick looks while a cold app starts.
 adb('shell', 'am', 'force-stop', PKG); time.sleep(2); subprocess.Popen(['adb', 'shell', 'am', 'start', '-n', PKG + '/.MainActivity'], stdout=subprocess.DEVNULL)
 for i in range(4): picture(f'start-{i}')
+ok('the privacy policy link is on the sign-in screen', find('Privacy policy', 60) is not None)
 sign_in('owner@parts.example.test')
 ok('the parts dashboard opens', find('Hello, Sample') is not None); ok('it says practice copy', find('Practice copy', 5) is not None); time.sleep(2); picture('parts-home')
 for tab, seen in [('Orders', 'SAMPLE-'), ('Approvals', 'Sample Lantern'), ('Prices', 'iPhone'), ('Menu', 'Support tickets')]:
@@ -45,6 +46,7 @@ for role in ['cashier', 'technician']:
         ok(f'{role}: {tab} opens', tap(rf'^ ?{tab} *({tab})?$', wait=15, last=True) and not tap('Try again', wait=1) and bool(adb('shell', 'pidof', PKG).strip())); time.sleep(2); picture(f'{role}-{tab.lower()}')
         if tab == 'Stock': fill(0, 'Sample'); tap('^ ?Search *(Search)?$'); ok(f'{role}: stock shows the phone', find('Sample Phone X', 15) is not None)
     ok(role + ': can sign out', find('Sign out', 15) is not None)
+    ok(role + ': the privacy policy link is on the account screen', find('Privacy policy', 5) is not None or (adb('shell', 'input', 'swipe', '500', '1500', '500', '400') is not None and find('Privacy policy', 10) is not None))
 asks = adb('shell', 'dumpsys', 'package', PKG); asks = asks[asks.find('requested permissions:'):asks.find('install permissions:')]
 ok('the installed app does not ask for the microphone, Bluetooth, location, NFC or phone state', 'CAMERA' in asks and not re.search(r'RECORD_AUDIO|MODIFY_AUDIO|BLUETOOTH|_LOCATION|\.NFC|PHONE_STATE', asks)); print(asks)
 finish(PKG)
