@@ -177,7 +177,7 @@ final class StorefrontCatalogue {
     }
 
     /** The words for this condition: the brand's, else the device type's, else the usual ones. */
-    private static function bullets(object $offer, array $own): array
+    public static function bullets(object $offer, array $own): array
     {
         $c = $offer->trade_condition_id;
         $w = $own["$offer->model_type_id:$offer->model_brand_id:$c"] ?? $own["$offer->model_type_id:0:$c"] ?? null;

@@ -9,6 +9,33 @@ use Illuminate\Validation\Rule;
 
 final class RaTradeConditionController extends RaOperationsController
 {
+    public function reviewKeys(Request $request, \App\Services\RaSellKeyReview $review)
+    {
+        abort_unless($this->member($request,['owner']) === 3 && $review::enabled(),403);
+        $actor = (int)$request->user()->id;
+        $ids = null;
+        $ticket = '';
+        if ($request->isMethod('post')) {
+            $input = $request->validate([
+                'action'=>'required|in:select,apply,undo',
+                'ticket'=>'required|string|max:12000',
+                'ids'=>'required_unless:action,undo|array|min:1|max:100',
+                'ids.*'=>'integer|min:1|distinct',
+                'batch'=>'required_if:action,undo|integer|min:1',
+                'confirmed'=>'required_unless:action,select|accepted_if:action,apply',
+            ]);
+            $ticket = $input['ticket'];
+            $ids = array_map('intval',$input['ids'] ?? []);
+            if ($input['action'] !== 'select') {
+                abort_unless($request->boolean('confirmed'),422);
+                $review->commit($actor,$ticket,$ids,$input['action']==='undo'?(int)$input['batch']:0);
+                return redirect()->route('ra.sell.conditions.keys')->with('message','Reviewed identities updated. No prices or publication settings changed.');
+            }
+        }
+        return response()->view('ra.trade-conditions.keys',$review->preview($actor,$ids,$ticket))
+            ->header('Cache-Control','private, no-store');
+    }
+
     public function index(Request $request, RaTradeConditions $conditions)
     {
         $shop = $this->member($request, ['owner']);
