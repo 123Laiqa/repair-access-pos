@@ -226,7 +226,7 @@ class RaSellerIds
     }
 
     /** A real picture, turned the right way up, made smaller and saved again as a JPEG. */
-    private static function clean(UploadedFile $f): string
+    public static function clean(UploadedFile $f): string
     {
         $info = @getimagesize($f->getRealPath());
         if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) throw new \InvalidArgumentException('That file is not a picture we can use. Take it again.');

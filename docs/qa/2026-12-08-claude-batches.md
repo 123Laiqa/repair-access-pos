@@ -2745,3 +2745,41 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table.
 - Shares with sample stock work: only reads products, stock and sell prices. A shop needs at least one priced sell device and one in-stock device to buy, or the offer does not show.
 - Tests: `RaBuySellCheckoutTest` (10, one of them 12 journeys in real Chromium: from buy and from sell, customer owes, shop owes, even swap, back and forth, refresh, computer and phone width, no online payment). `RaPilotExchangeTest` (12) with its six browser journeys. Stripe was simulated: no real payment, payout or customer.
+## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
+
+- Full suite clean (1 skipped), 94 extra tests OK; migration ran live. `RA_BANK_TRANSFER_SHOPS=24`.
+- Live check (`banktransfercheck`, taken back): Super Admin pages open; practice top-up at shop 24 got a reference, added its minutes on Received, once only when pressed twice.
+- Hidden from shop 24 too until the owner saves bank details and while Keep it free is on.
+- Before other shops: `RA_EVA_TEST_LIMITS` still gives a paying plan 10 minutes a day instead of the plan's own (seen in the check).
+- Undo: `RA_BANK_TRANSFER_SHOPS=0`, or revert the merge; keep the tables.
+### Added the same day: the payment screenshot goes to Eva, and our team answers in the CRM (same branch)
+
+- Owner, on the same call: "they will mention that reference number in the payment. And they will send the screenshot to Eva maybe, and she will forward it to the CRM for us to verify."
+- **Shop owner:** in the chat with Eva, Add file, pick the picture, then press the payment it is for. Eva answers with the amount and reference. Up to 5 for each payment. It starts nothing. A payment marked Not received goes back to Waiting, so it is looked at again. No AI reads the picture. Not in the phone app; the owner only.
+- **CRM > Bank payments** (`crm/bank-payments`, people with `finance.manage` or `finance.authorise`): shop, amount, reference, date, screenshot, Received, Not received, who pressed what. Received starts the top-up or plan in the POS. The payment and the picture stay in the POS; the CRM asks for them with the signed connection Train Eva uses and stores only its audit log. No CRM database change.
+- Super Admin > Bank payments still works and shows the same screenshots and answers. A CRM person is shown there as "Amy (CRM)".
+- Switch: `RA_BANK_TRANSFER_CRM` (off) opens the POS's signed address to the CRM page. The chat part follows `RA_BANK_TRANSFER_SHOPS`.
+- Migration `2026_12_31_200000_create_ra_bank_transfer_pictures`: one new table, and a name column on our own `ra_bank_transfer_events`. Up, down and up on SQLite and MariaDB 10.11.
+- Pictures are made smaller, encrypted and kept in private storage. **They are not deleted by themselves:** nobody has said how long to keep them.
+- Nothing alerts the team when a screenshot arrives; they open the page.
+- Tests: full suite 3,787, no failures, 1 skipped. `RaBankTransferTest` (now 14) and `BankPaymentsTest` (4) in the stand-in CRM from `claude/kind-dirac-dcyuf8`, as the CRM's own source is not here. Also run together in a browser with real signed calls: screenshot sent in the chat, seen in the CRM, Received pressed there, plan started. **Not tried on the real CRM:** `install.php <crm> --check` says whether its files are as expected; `check.php <crm>` draws the page.
+- Undo: `RA_BANK_TRANSFER_CRM=false` closes it to the CRM; for the CRM page, put back its `routes/web.php` and `resources/views/layout.blade.php`. Leave the table.
+## 30 Dec 2026: Eva reads any Excel file in the typed chat, and one upload template (branch `claude/amazing-volta-nzeu66`)
+
+- Owner: "Yes, any Excel file", and "make one stock upload, repair upload, and everything upload option template".
+- **Off for every shop.** `RA_AGENT_FILES_SHOPS` (blank or `0`: nobody; `24`; `all`). Questions about a file, and working out unusual headings, also need the typed chat on in that shop (`RA_AGENT_TYPED_SHOPS` or the trial); without it only plain headings are understood. While off, Add file takes only the stock template, as before.
+- **Reading:** xlsx, xls and csv. Eva answers questions about the file; the POS does the searching and sums, not the AI. Nothing changes in the POS.
+- **Converting:** the file becomes our template, with a card that shows what would change (old and new), what was corrected, how each column was read, and the rows only the person can answer. A missing price or quantity, a false IMEI or an unknown model is asked, never filled in. A bare "Price" is asked: selling or cost.
+- **Loading** needs a tap on Load on that card. A typed "yes" does not load. If the POS changed since the card was shown, that row or card must be looked at again. Rows still waiting for an answer stay out.
+- **One template:** tabs for products and stock, repair prices, trade-in prices, customers, repair jobs and past invoices. A person gets only the tabs their role may load. It is built on the stock, price, trade-in and switch import code that exists; customers, jobs and invoices go in through `RaSwitchImport`.
+- **Words in a file are data.** The AI only names which column is which, from the headings and first 10 rows of each sheet with customer details hidden, and its answer is dropped if a column or field does not exist.
+- **Kept:** the file's rows are held encrypted for 2 hours, then gone. The chat keeps the name and the numbers. The audit log keeps old and new prices (`agent.file_prices`). Stock changes have the usual receipt.
+- **Limits:** 2 MB, 2,000 rows, 40 columns, 10 sheets. It saves about 250 rows at a time from the one tap. If the browser is closed part way, the saved part stays and the card shows the rest as still to load.
+- **Speed**, 2,000 rows on SQLite in the sandbox: read 0.4 s, convert 0.3 s, each part of the load under 1 s, at most about 210 MB of memory for the whole test process.
+- **AI use**, worked out from the text that is sent, not billed: Eva's model about 0.15p for a usual file it has to work out, under 3p for the widest file allowed, nothing when the headings are plain. The number of rows does not change it. A question about a file costs about 0.1p more than another message. It counts towards the shop's monthly AI limit, and in a trial shop working out a file uses one trial message.
+- **Claude for the converting is built but off.** It needs `RA_AGENT_FILES_READER=claude`, `RA_AGENT_FILES_CLAUDE=true` and a key under Anthropic in Super Admin, Accounts. If it fails, Eva's model does it. The owner decides.
+- **Shared with bank transfer payments:** main with PR 510 is merged here without conflicts. Payment screenshots to the CRM are not on main yet. Both touch `RaAgentChatController::file()` (one line here, only for shops named in the switch), `_chat.blade.php` and `attach()`/`send()` in `ra-agent.js`. Images still go the old way.
+- No migration. At release add `[RA_AGENT_FILES_SHOPS]='0|24'` to `SWITCH_ALLOW`.
+- Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
+- Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
+- Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.

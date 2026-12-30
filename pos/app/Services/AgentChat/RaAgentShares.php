@@ -22,7 +22,7 @@ final class RaAgentShares
     {
         $tier = AgentProSettings::ready() ? AgentProSettings::tier($shop) : null;
         $voice = EvaVoice::on($shop) && EvaVoice::hasKey();
-        $own = EvaVoice::testing() ? null : $tier; // while testing, the daily limit replaces the plan's minutes
+        $own = EvaVoice::testing($shop) ? null : $tier; // while testing, the daily limit replaces the plan's minutes
         $trial = $voice && RaAgentTrial::seconds($shop) !== null ? [(int) config('ra_agent_typed.trial_eva_minutes'), 'trial'] : null; // one pot for both ways of talking
         return [
             'messages' => [$tier ? $tier['messages'] : (int) config('ra_agent_chat.day_messages'), 'day'],
@@ -55,7 +55,7 @@ final class RaAgentShares
         if ($u->ra_role === 'owner') {
             [$all, $given] = [self::plan($shop)[$kind][0], (int) $staff->sum($kind)];
             // Minutes given out from a plan's month can add up to more than one test day: the owner is not shut out by that.
-            return $kind !== 'messages' && $given >= $all && EvaVoice::testing() ? $all : max(0, $all - $given);
+            return $kind !== 'messages' && $given >= $all && EvaVoice::testing($shop) ? $all : max(0, $all - $given);
         }
         return (int) ($staff->firstWhere('id', (int) $u->id)->$kind ?? 0);
     }
