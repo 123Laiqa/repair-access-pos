@@ -41,10 +41,10 @@ final class RaAppWeb
     private const EVA_PATHS = ['/pos/eva', '/pos/agent', '/pos/ai-usage', '/pos/my-emails', '/pos/this-computer', '/pos/marketing/week', '/pos/marketing/ideas', '/pos/marketing/shops', '/pos/marketing/buyers', '/pos/marketing/sell'];
 
     /** Left out of the phone app, kept on the web (owner, 30 Dec 2026): the POS AI chat, the video maker and the Business Growth Centre. */
-    private const WEB_ONLY = ['ra.ai-feature-chat.*', 'ra.videos', 'ra.videos.*', 'ra.film', 'ra.film.*', 'ra.growth', 'ra.growth.*'];
-    private const WEB_ONLY_PATHS = ['/pos/ai-feature-chat', '/pos/videos', '/pos/film', '/pos/growth'];
+    private const WEB_ONLY = ['ra.ai-feature-chat.*', 'ra.videos', 'ra.videos.*', 'ra.film', 'ra.film.*', 'ra.growth', 'ra.growth.*', 'ra.marketing.chat', 'ra.marketing.chat.*', 'ra.marketing.designs', 'ra.marketing.design.*'];
+    private const WEB_ONLY_PATHS = ['/pos/ai-feature-chat', '/pos/videos', '/pos/film', '/pos/growth', '/pos/marketing/studio', '/pos/marketing/designs'];
     /** Words that speak of them. Cards, tips and switches that use these are not shown in the app. */
-    private const WEB_ONLY_WORDS = '/POS AI chat|make a video|video maker|growth centre|AI banners?|AI plan|AI \+ human/i';
+    private const WEB_ONLY_WORDS = '/POS AI chat|make a video|video maker|growth centre|marketing designs|studio chat|AI banners?|AI plan|AI \+ human/i';
 
     /** True while the app's own list of pages is being made, which happens outside a page of the app. */
     private static bool $listing = false;

@@ -2289,3 +2289,15 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
   not `RA_PRIVACY_PHONE_APP` is on. Checked in code: the first recording goes when the finished video is saved, or by the hourly tidy after a day.
 - Tests: `RaAppWebTest` (10) opens every listed page and reads it for these names, and tries every address; `RaLegalPagesTest`, `RaPlayReviewerTest`.
   Live, read only: release action `phoneaicheck`. No migration. Rollback: revert the merge.
+
+## 30 Dec 2026: two more pages left out of the phone app, and the barcode reader on the privacy page
+
+- The Marketing Studio chat and Marketing designs are left out of the staff app for every shop: not in the app's list, links hidden, and their addresses answer 403 there. The website is unchanged (`RaAppWeb`).
+- `/privacy`, phone app list: a line on Google's barcode reader, after Camera.
+- Tests: `RaAppWebTest`, `RaLegalPagesTest`. Rollback: revert the pull request; no database change.
+
+## 30 Dec 2026: CRM sign-ins and existing customers (live CRM, owner's request)
+
+- `crm/logins`: staff mailboxes, the owner's sign-in address, a "Clients" role that opens every client record and nothing else, and a loader for existing customers. Addresses and customers come from private files on the hosting, never from here.
+- Loaded three first, checked, then the rest: 35 added, 12 linked to their POS, 2 already there and left alone. No messages, leads, services or tasks were made. A read-only check compared every row and opened every page as the employee.
+- Backups: `~/backups/crm-people-*`, `~/backups/crm-clients-*` (database), kept on the hosting.

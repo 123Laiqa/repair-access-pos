@@ -40,6 +40,7 @@
 <ul>
     <li><b>The phones you sign in on:</b> the phone’s name, Android or iPhone, and when it was last used, so that you can see each phone and sign it out.</li>
     <li><b>Camera:</b> used only when you scan a barcode, take a stock photo or, if your shop uses this, take a picture of a seller and their ID when you buy a device. The pictures are saved to your shop’s records.</li>
+    <li><b>Barcode reader:</b> on Android it is made by Google. It sends Google technical details about the phone and how the reader is working, but not what the camera sees.</li>
     <li><b>Microphone:</b> the app does not use it.</li>
     <li><b>Bluetooth and location:</b> the app does not use them. We do not track where you are.</li>
     <li><b>Alerts:</b> if your shop uses them and you allow them, an address that lets us send alerts to that phone.</li>
