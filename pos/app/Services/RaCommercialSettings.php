@@ -52,8 +52,8 @@ final class RaCommercialSettings
         'plan_notice_days' => ['Plans', 'Notice to leave any plan (days)', 'int', 30, 'No penalty fees.'],
         'marketing_annual_discount_bps' => ['Plans', 'Discount for paying marketing plans annually', 'bps', null, 'Not decided yet.'],
         'image_storage_addon_pence' => ['Plans', 'Image storage add-on (per month)', 'pence', 200, 'Optional for shops; free until the add-on is switched on. Charging needs Taswar\'s yes.'],
-        'agent_extra_video_shared_pence' => ['Plans', 'Repair Agent plans: extra video, shared in the video store', 'pence', 100, 'Up to 15 seconds. The plan prices are under Marketing plans.'],
-        'agent_extra_video_unique_pence' => ['Plans', 'Repair Agent plans: extra video, only for that shop', 'pence', 300, 'Up to 15 seconds.'],
+        'agent_extra_video_shared_pence' => ['Plans', 'Eva plans: extra video, shared in the video store', 'pence', 100, 'Up to 15 seconds. The plan prices are under Marketing plans.'],
+        'agent_extra_video_unique_pence' => ['Plans', 'Eva plans: extra video, only for that shop', 'pence', 300, 'Up to 15 seconds.'],
         // Trade
         'retail_to_trade_job_bps' => ['Trade', 'Charge on each retail-to-trade job', 'bps', 100, 'Added line by line to the trade supplier\'s monthly POS bill.'],
         'trader_share_bps' => ['Trade', 'Trader\'s share when charging invited shops', 'bps', 7500, 'Repair Access keeps the rest.'],
@@ -73,7 +73,7 @@ final class RaCommercialSettings
         'dd_extra_trial_days' => ['Direct Debit', 'Direct Debit perk: extra trial days', 'int', null, 'Not decided yet (discount or extra trial week).'],
         'white_label_free_after_shops' => ['Trade', 'White label free once a trader has this many invited shops', 'int', null, 'Not decided yet.'],
 
-        'gifts_launch_on' => ['First-year gifts', 'Launch date', 'date', null, 'Shops with a Repair Agent plan get their free gift weeks from this date. Until it is set, no gift starts.'],
+        'gifts_launch_on' => ['First-year gifts', 'Launch date', 'date', null, 'Shops with an Eva plan get their free gift weeks from this date. Until it is set, no gift starts.'],
         'gifts_early_months' => ['First-year gifts', 'Early shops: joined within this many months of launch', 'int', 6, 'Shops here before launch count as early.'],
         'gifts_early_upgrade_every' => ['First-year gifts', 'Early shops: a week on the next plan up every (months)', 'int', 2, 'In the first year. 0 means none.'],
         'gifts_early_double_weeks' => ['First-year gifts', 'Early shops: double usage weeks in the first year', 'int', 3, ''],

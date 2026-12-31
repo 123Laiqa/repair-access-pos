@@ -32,7 +32,7 @@ final class ShopJobs
         'late' => ['Late repair messages', 'Finds repairs past their promised date and writes a message. Staff read it and tap Send.'],
         'reviews' => ['Review requests', 'After a repair is collected, asks the customer for a Google review with your own link.'],
     ];
-    public const PLANS = ['agent-lite' => 'Lite', 'agent-standard' => 'Standard', 'agent-plus' => 'Plus', 'agent-pro' => 'Pro'];
+    public const PLANS = ['agent-lite' => 'Eva Lite', 'agent-standard' => 'Eva Standard', 'agent-plus' => 'Eva Plus', 'agent-pro' => 'Eva Pro'];
     /** Jobs that write to customers, and the email template each one uses. The shop can change the words. */
     public const TEMPLATES = ['collect' => 'collection_reminder', 'late' => 'repair_delay', 'reviews' => 'review_request'];
     public const DAYS = [1, 7, 30];

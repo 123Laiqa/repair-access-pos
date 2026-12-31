@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{DB, Schema};
 /**
  * A limited trial of the typed chat that does jobs (owner, 30 Dec 2026): a few messages a day for some days, then the shop picks a plan.
  * With it come a few minutes of Eva calls in total. The days start with the shop's first typed message or call, not when the switch is turned on. Shops named in RA_AGENT_TYPED_SHOPS and
- * shops with a Repair Agent plan are not on it. When it is used up the simple chat goes on, and support still reads every message.
+ * shops with an Eva plan are not on it. When it is used up the simple chat goes on, and support still reads every message.
  */
 final class RaAgentTrial
 {
@@ -80,7 +80,7 @@ final class RaAgentTrial
         return DB::transaction(function () use ($shop) {
             DB::table('ra_agent_shops')->insertOrIgnore(['ra_shop_id' => $shop, 'share' => true, 'created_at' => now(), 'updated_at' => now()]);
             $q = DB::table('ra_agent_shops')->where('ra_shop_id', $shop); $row = (clone $q)->lockForUpdate()->first(); $t = self::of($shop);
-            if ($t['over']) return 'Your trial of the full Repair Agent chat has ended. You can upgrade at any time';
+            if ($t['over']) return 'Your trial of the full chat with Eva has ended. You can upgrade at any time';
             if ($t['left'] < 1) return "Today's {$t['of']} trial messages are used up. More come tomorrow, or you can upgrade at any time";
             $new = substr((string) $row->typed_day, 0, 10) !== self::today();
             $q->update(['typed_from' => $row->typed_from ?: self::today(), 'typed_day' => self::today(), 'typed_used' => $new ? 1 : (int) $row->typed_used + 1, 'updated_at' => now()]);
@@ -105,7 +105,7 @@ final class RaAgentTrial
     /** "Upgrade": the support team gets it in this chat and answers there. Nothing is bought or changed here. */
     public static function upgrade(User $u, string $body): ?string
     {
-        if (!self::of((int) $u->ra_shop_id) || !preg_match('/^(please |can (i|we) |(i|we)( would|d)? (want|like) to |how (do|can) (i|we) )*upgrade( please| now| (my|our) (plan|shop)| repair agent)*$/', trim(preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower(str_replace(["'", '’'], '', $body))) ?? ''))) return null;
+        if (!self::of((int) $u->ra_shop_id) || !preg_match('/^(please |can (i|we) |(i|we)( would|d)? (want|like) to |how (do|can) (i|we) )*upgrade( please| now| (my|our) (plan|shop)| repair agent| to| eva| lite| standard| plus| pro)*$/', trim(preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower(str_replace(["'", '’'], '', $body))) ?? ''))) return null;
         if (RaBankTransfer::offer($u)) return self::OFFER.' If you need help, ask here and our team will answer.';
         return $u->ra_role === 'owner' ? 'Thank you. Our team can see this and will answer here with the plans and prices. Nothing changes until you choose one.' : 'Only the shop owner can upgrade. Please ask them to press Upgrade in their own chat.';
     }

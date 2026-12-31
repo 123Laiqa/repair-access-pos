@@ -74,7 +74,7 @@ class RaBankTransferTest extends TestCase
             config(['ra_bank_transfer.shops' => $off]);
             $this->actingAs($this->owner)->get('/pos/billing/bank')->assertNotFound();
             $this->post('/pos/billing/bank', ['kind' => 'topup', 'item' => $this->pack()])->assertNotFound();
-            $this->get('/pos/marketing/plans')->assertOk()->assertSee('Choose Lite')->assertDontSee('bank transfer');
+            $this->get('/pos/marketing/plans')->assertOk()->assertSee('Choose Eva Lite')->assertDontSee('bank transfer');
             $this->get('/pos/billing')->assertOk()->assertDontSee('bank transfer');
             $this->actingAs($this->admin)->get('/admin/billing/bank')->assertNotFound();
             $this->get('/admin')->assertOk()->assertDontSee('Bank payments');
@@ -108,7 +108,7 @@ class RaBankTransferTest extends TestCase
         $this->assertSame(1, DB::table('ra_audit_logs')->where('action', 'bank_transfer.details_saved')->where('actor_id', $this->admin->id)->count());
 
         // Plans can be paid for now. Top-ups wait for the owner's own prices.
-        $this->actingAs($this->owner)->get('/pos/billing/bank')->assertOk()->assertSee('Repair Agent plans')->assertDontSee('Top up Eva');
+        $this->actingAs($this->owner)->get('/pos/billing/bank')->assertOk()->assertSee('Eva plans')->assertDontSee('Top up Eva');
         $this->actingAs($this->admin)->post('/admin/billing/bank/setup/top-ups', ['price' => 'ten', 'minutes' => 0])->assertSessionHasErrors(['price', 'minutes']);
         $this->post('/admin/billing/bank/setup/top-ups', ['price' => '12.34', 'minutes' => 60, 'active' => 1])->assertSessionHasNoErrors();
         $this->actingAs($this->owner)->get('/pos/billing/bank')->assertSee('Top up Eva')->assertSee('£12.34')->assertSee('60 minutes with Eva');
@@ -196,14 +196,14 @@ class RaBankTransferTest extends TestCase
     public function test_a_plan_starts_when_its_payment_is_received(): void
     {
         $this->ready();
-        $this->assertSame([900, 1900, 3900, 9900], DB::table('ra_marketing_plans')->where('key', 'like', 'agent-%')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
-        $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Pay for Lite by bank transfer')->assertDontSee('Choose Lite');
+        $this->assertSame([999, 1999, 3999, 9999], DB::table('ra_marketing_plans')->where('key', 'like', 'agent-%')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
+        $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Pay for Eva Lite by bank transfer')->assertDontSee('Choose Eva Lite');
         $this->actingAs($this->manager)->get('/pos/marketing/plans')->assertOk()->assertDontSee('Pay by bank transfer');
         $seo = (int) DB::table('ra_marketing_plans')->where('key', 'local-seo-ai')->value('id');
         $this->actingAs($this->owner)->post('/pos/billing/bank', ['kind' => 'plan', 'item' => $seo])->assertNotFound(); // only the four plans
 
         $lite = $this->buy('plan', $this->plan('agent-lite'));
-        $this->assertSame([900, 'Repair Agent Lite, one month'], [(int) $lite->amount_pence, $lite->name]);
+        $this->assertSame([999, 'Eva Lite, one month'], [(int) $lite->amount_pence, $lite->name]);
         $this->assertSame($lite->id, $this->buy('plan', $this->plan('agent-lite'))->id); // still waiting: the same payment
         $this->get('/pos/marketing/plans')->assertSee('Waiting for your payment')->assertSee("/pos/billing/bank/{$lite->id}", false);
         $this->assertNull(AgentProSettings::tier($this->shop)); $this->assertFalse(RaMarketingPlans::subscribed($this->shop));
@@ -242,7 +242,7 @@ class RaBankTransferTest extends TestCase
         Carbon::setTestNow('2027-02-21 09:00:00');
         $this->artisan('ra:bank-renewals')->assertSuccessful(); $this->assertSame(0, Bank::renew()); // made once
         $feb = $row(); $this->assertSame(['2027-02-28', '2027-03-31'], $days($feb));
-        $this->assertSame([sprintf('EVA%04d0002', $this->shop), 1900, 'waiting', null], [$feb->reference, (int) $feb->amount_pence, $feb->status, $feb->created_by]);
+        $this->assertSame([sprintf('EVA%04d0002', $this->shop), 1999, 'waiting', null], [$feb->reference, (int) $feb->amount_pence, $feb->status, $feb->created_by]);
         $this->actingAs($this->owner)->get("/pos/billing/bank/{$feb->id}")->assertOk()->assertSee('28 Feb 2027 to 30 Mar 2027'); $this->post("/pos/billing/bank/{$feb->id}/cancel")->assertSessionHasErrors('payment');
         // Not paid in time: it shows as late, the plan is not cut off by itself, and no second one is made.
         Carbon::setTestNow('2027-03-28 09:00:00'); $this->assertSame(0, Bank::renew());
@@ -310,8 +310,8 @@ class RaBankTransferTest extends TestCase
         $this->ready();
         app(RaCompanyVat::class)->save($this->admin->id, true, 'GB123456789', now()->subDay()->toDateString());
         $p = $this->buy('plan', $this->plan('agent-lite'));
-        $this->assertSame([900, 180, 1080], [(int) $p->net_pence, (int) $p->vat_pence, (int) $p->amount_pence]);
-        $this->get("/pos/billing/bank/{$p->id}")->assertSee('£10.80')->assertSee('£1.80 VAT');
+        $this->assertSame([999, 200, 1199], [(int) $p->net_pence, (int) $p->vat_pence, (int) $p->amount_pence]);
+        $this->get("/pos/billing/bank/{$p->id}")->assertSee('£11.99')->assertSee('£2.00 VAT');
     }
 
     public function test_when_the_trial_is_over_eva_offers_the_plans_and_the_one_picked_is_paid_by_bank_transfer(): void
@@ -322,7 +322,7 @@ class RaBankTransferTest extends TestCase
         $r = $say('Upgrade'); $this->assertNull($r->json('trial.offer')); $this->assertCount(0, $cards($r)); $this->assertStringContainsString('answer here with the plans', json_encode($r->json('messages'))); // no bank details yet
         $this->ready();
         $card = $cards($r = $say('Upgrade'))->last()['data']; $this->assertNull($r->json('go'));
-        $this->assertSame(['Lite', 'Standard', 'Plus', 'Pro'], array_column($card['plans'], 'name')); $this->assertSame(['£9 a month', '£19 a month', '£39 a month', '£99 a month'], array_column($card['plans'], 'price'));
+        $this->assertSame(['Eva Lite', 'Eva Standard', 'Eva Plus', 'Eva Pro'], array_column($card['plans'], 'name')); $this->assertSame(['£9.99 a month', '£19.99 a month', '£39.99 a month', '£99.99 a month'], array_column($card['plans'], 'price'));
         DB::table('ra_agent_shops')->updateOrInsert(['ra_shop_id' => $this->shop], ['share' => true, 'typed_from' => now()->subDays(30)->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
         // Whatever is typed after the end, the plans are offered: once a day, and only to the owner.
         $r = $say('Is the shop doing well?')->assertJsonPath('trial.over', true); $this->assertCount(1, $cards($r)); $this->assertStringContainsString('pay by bank transfer', $cards($r)[0]['text']); $this->assertSame($card['plans'], $r->json('trial.offer.plans'));
@@ -332,10 +332,21 @@ class RaBankTransferTest extends TestCase
         $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertStatus(429);
         // Picked in the card: its own reference and our bank details, then the card leads back to that payment.
         $this->actingAs($this->owner)->post($card['pay'], ['kind' => 'plan', 'item' => $card['plans'][1]['id']])->assertRedirect(); $p = DB::table('ra_bank_transfer_payments')->first();
-        $this->get("/pos/billing/bank/{$p->id}")->assertOk()->assertSee('£19.00')->assertSee($p->reference)->assertSee('01234567');
+        $this->get("/pos/billing/bank/{$p->id}")->assertOk()->assertSee('£19.99')->assertSee($p->reference)->assertSee('01234567');
         $this->assertSame([null, "/pos/billing/bank/{$p->id}", null, null], array_column($say('Upgrade')->json('trial.offer.plans'), 'due'));
         $this->answer($p); $this->assertNull(\App\Services\AgentChat\RaAgentTrial::of($this->shop));
         $r = $this->actingAs($this->owner)->getJson('/pos/agent/state?chat='.$r->json('chat'))->assertOk()->assertJsonPath('trial', null); $this->assertCount(0, $cards($r)); // old cards offer nothing any more
+    }
+
+    public function test_a_shop_that_asked_at_the_old_price_pays_that_price_each_month(): void
+    {
+        $this->ready(); $plan = DB::table('ra_marketing_plans')->where('key', 'agent-lite')->value('id'); $now = ['created_at' => now(), 'updated_at' => now()];
+        DB::table('ra_marketing_plan_requests')->insert(['ra_shop_id' => $this->shop, 'plan_id' => $plan, 'requested_by' => $this->owner->id, 'status' => 'requested', 'price_pence' => 900] + $now);
+        $this->assertSame('£9 a month', Bank::offer($this->owner)['plans'][0]['price']); $this->assertSame('£19.99 a month', Bank::offer($this->owner)['plans'][1]['price']);
+        $p = Bank::plan($this->shop, (int) $plan, $this->owner->id); $this->assertSame([900, 'Eva Lite, one month'], [(int) $p->amount_pence, $p->name]);
+        $this->answer($p, 'not_received'); $p = Bank::plan($this->shop, (int) $plan, $this->owner->id); $this->assertSame(900, (int) $p->amount_pence);
+        $this->answer($p); $this->travel(30)->days(); $this->assertSame(1, Bank::renew()); $this->assertSame([900, 2], [(int) ($n = DB::table('ra_bank_transfer_payments')->orderByDesc('id')->first())->amount_pence, (int) $n->period_no]);
+        DB::table('ra_marketing_plans')->where('id', $plan)->update(['price_pence' => 700]); $this->assertSame(700, Bank::priceFor(DB::table('ra_marketing_plans')->find($plan), (object) ['price_pence' => 900])); // never more than today's price
     }
 
     public function test_the_chat_offers_no_plans_where_nothing_may_be_charged(): void

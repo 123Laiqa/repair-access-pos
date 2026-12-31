@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Crypt, DB, Schema, Storage};
 use Illuminate\Validation\ValidationException;
 
 /**
- * Shops pay us by bank transfer for Eva top-ups and Repair Agent plans (owner, 31 Dec 2026). Every payment has its own reference.
+ * Shops pay us by bank transfer for Eva top-ups and Eva plans (owner, 31 Dec 2026). Every payment has its own reference.
  * Nothing starts until one of our people sees the money in the bank and presses Received; start() is the one place that starts it,
  * so a card payment can call the same thing when Stripe is connected. No bank is connected and no money is moved here.
  */
@@ -20,7 +20,7 @@ final class RaBankTransfer
     /** What the shop reads, and what our own people read. */
     public const SHOP_SAYS = ['waiting' => 'Waiting for your payment', 'received' => 'Paid', 'not_received' => 'Payment not received', 'cancelled' => 'Cancelled'];
     public const STAFF_SAYS = ['made' => 'Made', 'waiting' => 'Waiting', 'received' => 'Received', 'not_received' => 'Not received', 'cancelled' => 'Cancelled', 'picture' => 'Screenshot sent'];
-    /** Repair Agent plan => the tier it switches on. */
+    /** Eva plan => the tier it switches on. */
     private const TIERS = ['agent-lite' => 'lite', 'agent-standard' => 'standard', 'agent-plus' => 'premium', 'agent-pro' => 'pro'];
     private const MOST_WAITING = 10;
     private const MOST_PICTURES = 5;
@@ -76,7 +76,7 @@ final class RaBankTransfer
             && ($u->ra_role === 'super_admin' || (!$u->ra_shop_id && in_array((int) $u->id, (array) config('ra_bank_transfer.staff_user_ids'), true)));
     }
 
-    /** The Repair Agent plans this owner can pick and pay for, for the chat to show. Names and prices are Super Admin's. Null where they can't be paid for here. */
+    /** The Eva plans this owner can pick and pay for, for the chat to show. Names and prices are Super Admin's. Null where they can't be paid for here. */
     public static function offer(User $u): ?array
     {
         $shop = (int) $u->ra_shop_id;
@@ -85,7 +85,7 @@ final class RaBankTransfer
         if ($plans->isEmpty()) return null;
         $open = RaMarketingPlans::openRequests($shop)->keyBy('plan_id'); $vat = RaCompanyVat::vatOn(10000, RaCompanyVat::rateOn(now('Europe/London'))) > 0;
         return ['type' => 'plans', 'pay' => route('ra.billing.bank.pay', [], false), 'more' => route('ra.marketing.plans', [], false), 'plans' => $plans->map(fn ($p) => ['id' => (int) $p->id, 'name' => $p->name,
-            'price' => RaSalesSite::price((int) $p->price_pence).' a month'.($vat ? ' plus VAT' : ''), 'due' => ($q = $open->get($p->id)) && ($w = self::waitingFor((int) $q->id)) ? route('ra.billing.bank.show', $w->id, false) : null])->values()->all()];
+            'price' => RaSalesSite::price(self::priceFor($p, $open->get($p->id))).' a month'.($vat ? ' plus VAT' : ''), 'due' => ($q = $open->get($p->id)) && ($w = self::waitingFor((int) $q->id)) ? route('ra.billing.bank.show', $w->id, false) : null])->values()->all()];
     }
 
     // ---- our bank details and the top-ups on sale ----
@@ -142,6 +142,12 @@ final class RaBankTransfer
         return self::locked($shop, fn () => self::sent($shop, $token) ?? self::create($shop, $actor, (int) $p->price_pence, ['kind' => 'topup', 'name' => 'Eva top-up: '.$p->minutes.' minutes', 'minutes' => $p->minutes, 'form_token' => $token]));
     }
 
+    /** A shop that already asked for the plan, or has it, keeps the price it asked at when the plan's price goes up. */
+    public static function priceFor(object $plan, ?object $request): int
+    {
+        return ($request->price_pence ?? 0) > 0 ? min((int) $request->price_pence, (int) $plan->price_pence) : (int) $plan->price_pence;
+    }
+
     /** Saves the shop's choice and makes its first payment. Choosing again while one waits shows that one. */
     public static function plan(int $shop, int $plan, int $actor, ?string $token = null): object
     {
@@ -154,6 +160,7 @@ final class RaBankTransfer
             $open = RaMarketingPlans::openRequests($shop)->where('plan_id', $p->id);
             if ($open->contains('status', 'subscribed')) throw ValidationException::withMessages(['plan' => $p->name.' is already your plan.']);
             foreach ($open as $q) if ($w = self::waitingFor((int) $q->id)) return $w;
+            $p->price_pence = self::priceFor($p, $open->first());
             RaMarketingPlans::choose($shop, $p, $actor);
             $q = RaMarketingPlans::openRequests($shop)->firstWhere('plan_id', $p->id);
             return self::create($shop, $actor, (int) $p->price_pence, ['kind' => 'plan', 'name' => self::planName($p), 'plan_request_id' => $q->id, 'period_no' => 1, 'form_token' => $token]);
@@ -397,7 +404,7 @@ final class RaBankTransfer
 
     private static function planName(object $p): string
     {
-        return 'Repair Agent '.$p->name.', one month';
+        return $p->name.', one month';
     }
 
     private static function mark(object $p, string $status, ?int $actor, ?string $by = null): void

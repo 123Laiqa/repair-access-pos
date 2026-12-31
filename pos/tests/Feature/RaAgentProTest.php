@@ -87,7 +87,7 @@ class RaAgentProTest extends TestCase
         $this->flushHeaders()->getJson('/api/v1/agent-pro/me')->assertStatus(401);
         $this->phone($this->person($this->shop, 'm@example.test', 'manager'))->getJson('/api/v1/agent-pro/me')->assertStatus(403)->assertJsonPath('error', 'owner_only');
         $this->phone(User::where('email', 'two-owner@example.test')->first())->getJson('/api/v1/agent-pro/me')->assertStatus(403)->assertJsonPath('error', 'not_in_plan');
-        $this->phone($this->owner)->getJson('/api/v1/agent-pro/me')->assertOk()->assertJsonPath('plan', 'Repair Agent Pro')->assertJsonPath('ai_companies', [])->assertJsonPath('allowance.voice_a_month', 1200)->assertJsonMissingPath('allowance.cost');
+        $this->phone($this->owner)->getJson('/api/v1/agent-pro/me')->assertOk()->assertJsonPath('plan', 'Eva Pro')->assertJsonPath('ai_companies', [])->assertJsonPath('allowance.voice_a_month', 1200)->assertJsonMissingPath('allowance.cost');
         $login = fn ($email, $pw = 'test-password-123456') => $this->flushHeaders()->postJson('/api/v1/agent-pro/auth/login', ['email' => $email, 'password' => $pw, 'device_name' => 'P', 'platform' => 'ios']);
         $login('m@example.test')->assertStatus(403)->assertJsonPath('error', 'owner_only');
         $login('m@example.test', 'wrong')->assertStatus(401);

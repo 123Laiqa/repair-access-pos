@@ -442,7 +442,7 @@ class RaAgentTypedTest extends TestCase
         // Fresh the next day, over after the fourteenth.
         $this->travel(1)->days(); $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 2);
         $this->travel(12)->days(); $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 2)->assertJsonPath('trial.over', false);
-        $this->travel(1)->days(); $r = $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.over', true); $this->assertSame([], $this->sent); $this->assertStringContainsString('trial of the full Repair Agent chat has ended', $end($r));
+        $this->travel(1)->days(); $r = $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.over', true); $this->assertSame([], $this->sent); $this->assertStringContainsString('trial of the full chat with Eva has ended', $end($r));
         // A plan, or full use, has no trial limit.
         DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $id, 'tier' => 'standard', 'created_at' => now(), 'updated_at' => now()]);
         $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);

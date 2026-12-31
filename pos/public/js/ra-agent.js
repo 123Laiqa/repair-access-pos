@@ -206,7 +206,7 @@ function web(list) {
 let offer = null;
 function trial(t) {
   offer = t && t.offer; const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
-  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' + (offer ? ' Pick a plan to carry on.' : '') : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
+  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat with Eva has ended.' + (offer ? ' Pick a plan to carry on.' : '') : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
 }
 trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
