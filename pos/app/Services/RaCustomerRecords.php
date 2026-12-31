@@ -18,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 /** Explicit customer review and append-only contact choices; never merges identities or sends messages. */
 final class RaCustomerRecords
 {
+    public const TILL_RESULTS = 20;
     private const FIELDS = ['name', 'phone', 'email', 'notes', 'address'];
     public const CHANNELS = [
         'marketing_email' => ['label' => 'Marketing email', 'field' => 'email'],
@@ -299,6 +300,72 @@ final class RaCustomerRecords
     {
         $branch = RaCounterBookingAccess::branch($request, $branchId);
         return $this->saveInShop($request, (int) $branch->ra_shop_id, null, $contact);
+    }
+
+    /** Find and New customer at the checkout are on for this shop. */
+    public static function tillOn(int $shop): bool
+    {
+        $shops = trim((string) config('ra_checkout_customers.shops', '0'));
+        return $shop > 0 && ($shops === 'all' || in_array((string) $shop, array_map('trim', explode(',', $shops)), true));
+    }
+
+    /** The buttons show: switched on, allowed for this person, and not an exchange tied to its original customer. */
+    public function tillButtons(Request $request, ?array $exchange): bool
+    {
+        return empty($exchange['customer_id']) && self::tillOn((int) $request->user()->ra_shop_id) && $this->canManage($request);
+    }
+
+    /** Customers a till may put on a sale: this shop's, without merged, erased or the shared anonymous walk-in record. */
+    public static function forTill(int $shop): Builder
+    {
+        $query = DB::table('ra_customers')->where('ra_shop_id', $shop);
+        foreach (['merged_into_id', 'erased_at'] as $column) {
+            if (Schema::hasColumn('ra_customers', $column)) $query->whereNull($column);
+        }
+        if (Schema::hasTable('ra_counter_walk_in_customers')) {
+            $query->whereNotIn('id', DB::table('ra_counter_walk_in_customers')->where('ra_shop_id', $shop)
+                ->whereNotNull('ra_customer_id')->select('ra_customer_id'));
+        }
+        return $query;
+    }
+
+    /** By name, email or phone, however the phone number was spaced. One extra row says there are more. */
+    public function searchForTill(Request $request, string $term): \Illuminate\Support\Collection
+    {
+        $query = self::forTill($this->scope($request));
+        $term = trim($term);
+        if ($term !== '') {
+            $like = fn (string $value) => '%' . strtr($value, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            // 07700 900111, 07700900111 and +44 7700 900111 find the same person. This is for finding only, never for matching identities.
+            $digits = preg_match('/^[\d\s().+\-]+$/D', $term)
+                ? preg_replace('/^(?:0044|44(?=\d{6})|0)/', '', preg_replace('/\D+/', '', $term)) : '';
+            $phones = array_merge(['phone'], self::numbersAvailable() ? ['mobile'] : []);
+            $query->where(function ($q) use ($like, $term, $digits, $phones) {
+                $q->whereRaw("name LIKE ? ESCAPE '!'", [$like($term)])->orWhereRaw("email LIKE ? ESCAPE '!'", [$like($term)]);
+                foreach ($phones as $column) {
+                    $q->orWhereRaw("$column LIKE ? ESCAPE '!'", [$like($term)]);
+                    if (strlen($digits) >= 3) $q->orWhereRaw(
+                        "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($column,' ',''),'-',''),'(',''),')',''),'.','') LIKE ?", ['%' . $digits . '%']);
+                }
+            });
+        }
+        return $query->orderBy('name')->orderBy('id')->limit(self::TILL_RESULTS + 1)->get(['id', 'name', 'phone', 'email']);
+    }
+
+    /** Same save as the Customers page. A contact already on file comes back as matches to choose from, and nothing is saved. */
+    public function createForTill(Request $request, array $input): array
+    {
+        $shop = $this->scope($request);
+        try {
+            $saved = $this->saveInShop($request, $shop, null, $input);
+        } catch (ValidationException $exception) {
+            if (!array_key_exists('duplicate_review', $exception->errors())) throw $exception;
+            $matches = $this->matches($this->customers($shop), $this->proposed(null, $this->validatedData($input)), null);
+            $usable = self::forTill($shop)->whereIn('id', array_map(fn ($m) => (int) $m['customer']->id, $matches))->pluck('id')->flip();
+            return ['matches' => array_slice(array_values(array_filter($matches, fn ($m) => $usable->has((int) $m['customer']->id))), 0, self::TILL_RESULTS)];
+        }
+        return ['matches' => null, 'replayed' => $saved['replayed'],
+            'customer' => DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $saved['customer_id'])->first(['id', 'name', 'phone', 'email'])];
     }
 
     /** Called by customer CRUD and inline repair intake. No existing identity is auto-selected. */
