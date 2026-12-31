@@ -1,9 +1,10 @@
 @extends('ra.layout')
-@section('title', 'Sales list')
-@section('topbar', 'Sales list')
+@php $raTitle = \App\Services\Phones\OldWords::title(auth()->user(), 'sales', 'Sales list'); @endphp
+@section('title', $raTitle)
+@section('topbar', $raTitle)
 @section('content')
 @php $m = fn ($p) => \App\Services\Phones\PhoneTrade::money($p); $list = $page->getCollection(); $money = ['amount', 'discount', 'total', 'due']; $shopName = \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', auth()->user()->ra_shop_id)->value('name'); @endphp
-<div class="pagehead"><div><h1>Sales list</h1><p class="sub">{{ number_format($page->total()) }} {{ $page->total() === 1 ? 'sale' : 'sales' }}</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.sale') }}">Bulk sale</a></div></div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">{{ number_format($page->total()) }} {{ $page->total() === 1 ? 'sale' : 'sales' }}</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.sale') }}">Bulk sale</a></div></div>
 @include('ra.phones._nav')
 @include('ra.phones._bar', ['n' => $rows, 'keep' => [], 'choices' => ['imei' => ['IMEI', 'text', $imei], 'from' => ['From', 'date', $from], 'to' => ['To', 'date', $to]]])
 <div class="card pl-card"><div class="table-wrap pl-w"><table class="ph-list pl-t"><thead><tr>@foreach($columns as $k => $c)<th @class(['ph-num' => in_array($k, $money) || $k === 'items'])>{{ $c[0] }}</th>@endforeach<th class="ph-hide pl-end">Actions</th></tr></thead><tbody>
@@ -13,7 +14,9 @@
 @endforeach
 @php $send = fn ($how) => ['data-s' => $s->id, 'data-e' => $s->email, 'data-p' => $s->phone, 'data-g' => ($s->grp ?? '') !== '' ? 1 : '', 'data-how' => $how, 'data-l' => $s->language ?? '']; $show = route('ra.sales.show', $s->id);
 $do = array_values(array_filter([['Print receipt', $show.'?print=1', 'receipt', ['new' => 1]], ['Invoice on A4', route('ra.accounts.pdf', $s->id), 'page', ['new' => 1]], ['Email the PDF', null, 'mail', $send('pdf')], ['View', $show, 'eye', []], $fix && $s->phones > 0 ? ['Correct this sale', route('ra.phones.correct', $s->id), 'pen', []] : null,
- $fix && $s->phones > 0 ? ['Take it back', route('ra.phones.return', ['kind' => 'customer', 'sale' => $s->id]), 'back', []] : null, ['Excel with IMEIs', route('ra.accounts.excel', $s->id), 'sheet', []], ['Email the Excel', null, 'send', $send('excel')], ['Send on WhatsApp', null, 'chat', $send('whatsapp')]])); @endphp
+ $fix && $s->phones > 0 ? ['Take it back', route('ra.phones.return', ['kind' => 'customer', 'sale' => $s->id]), 'back', []] : null, ['Excel with IMEIs', route('ra.accounts.excel', $s->id), 'sheet', []], ['Email the Excel', null, 'send', $send('excel')], ['Send on WhatsApp', null, 'chat', $send('whatsapp')]]));
+// The old POS has these in the same order, with "Edit" and "Delete" where our two safe ways to change a finished sale stand. Only the words change.
+$do = \App\Services\Phones\OldTradePages::buttons(auth()->user(), 'sales-row', $do, true); @endphp
 <td class="ph-hide pl-end">@include('ra.phones._do', ['do' => $do])</td></tr>
 @empty<tr><td colspan="{{ count($columns) + 1 }}">No sales match.</td></tr>@endforelse</tbody>
 <tfoot>@if($list->isNotEmpty())<tr>@foreach($columns as $k => $c)<td class="ph-num">@if($k === 'items'){{ $list->sum('items') }}@elseif(in_array($k, $money)){{ $m((int) $list->sum($k)) }}@endif</td>@endforeach<td class="ph-hide pl-end"></td></tr>@endif

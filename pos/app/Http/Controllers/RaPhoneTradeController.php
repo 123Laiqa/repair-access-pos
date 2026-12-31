@@ -235,9 +235,10 @@ class RaPhoneTradeController extends RaOperationsController
         $only = $r->boolean('list');
         $rows = DB::table('ra_unit_costs as c')->join('ra_serial_units as u', 'u.id', '=', 'c.ra_serial_unit_id')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('ra_phone_products as k', 'k.ra_product_id', '=', 'p.id')->leftJoin('users as w', 'w.id', '=', 'c.created_by')->where('c.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches->pluck('id'))->whereNull('c.removed_at')
             ->orderByDesc('c.id')->limit(PhoneList::MAX)->get(['c.id', 'c.created_at', 'c.what', 'c.pence', 'c.past', 'u.serial', 'u.status', 'p.name', 'k.grade', 'w.name as person']);
+        $row = \App\Services\Phones\OldStockPages::costRow($r->user()); // the old POS's names and order for a row's buttons, where it is matched
         $list = PhoneList::show($r, 'extra-costs', ['at' => ['Added', 'time'], 'serial' => ['IMEI'], 'name' => ['Item'], 'grade' => ['Grade'], 'place' => ['Place'], 'what' => ['What for'], 'pence' => ['Cost', 'money'], 'person' => ['Added by']],
             $rows->map(fn ($c) => ['at' => $c->created_at, 'serial' => $c->serial, 'name' => $c->name, 'grade' => $c->grade, 'place' => PhoneMoves::PLACES[$c->status] ?? ucfirst(str_replace('_', ' ', $c->status)), 'what' => $c->what, 'pence' => (int) $c->pence, 'person' => $c->person, '_to' => ['serial' => $u = route('ra.phones.find', ['q' => $c->serial])],
-                '_do' => array_values(array_filter([['Open this phone', $u, 'eye', []], $c->status === 'in_stock' && !$c->past ? ['Take this cost off', route('ra.phones.costs.delete', $c->id), 'bin', ['post' => ['_method' => 'DELETE'], 'sure' => 'Take this cost off the phone?']] : null]))]),
+                '_do' => $row($c->serial, array_values(array_filter([['Open this phone', $u, 'eye', []], $c->status === 'in_stock' && !$c->past ? ['Take this cost off', route('ra.phones.costs.delete', $c->id), 'bin', ['post' => ['_method' => 'DELETE'], 'sure' => 'Take this cost off the phone?']] : null])))]),
             ['keep' => ['list' => $only ? 1 : ''], 'sum' => ['pence'], 'empty' => 'No extra costs yet.']);
         return is_array($list) ? view('ra.phones.costs', $list + ['only' => $only, 'imeis' => implode("\n", array_slice(PhoneStock::serials((string) $r->query('imeis')), 0, 200))]) : $list;
     }

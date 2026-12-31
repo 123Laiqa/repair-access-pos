@@ -1,5 +1,5 @@
 @extends('ra.layout')
-@php $raTitle = \App\Services\Phones\OldWords::title(auth()->user(), 'phone-prices', 'Phone prices'); @endphp
+@php $raTitle = \App\Services\Phones\OldWords::title(auth()->user(), 'phone-prices', 'Phone prices'); $S = \App\Services\Phones\OldStockPages::class; $old = $S::on(auth()->user()); @endphp
 @section('title', $raTitle)
 @section('topbar', $raTitle)
 @section('content')
@@ -12,7 +12,9 @@
 @foreach($cols as $k => $c)@if($k === 'trade')<td class="ph-num"><input class="rt-t" data-key="{{ $x['_key'] }}" inputmode="decimal" style="width:104px;min-height:40px;text-align:right" placeholder="£" value="{{ $x['trade'] === null ? '' : number_format($x['trade'] / 100, 2, '.', '') }}" aria-label="Trade price for {{ $x['make'] }}, {{ $x['model'] }} {{ $x['capacity'] }} grade {{ $x['grade'] }}"></td>@elseif($k !== 'price')<td @class(['ph-num' => in_array($c[1] ?? '', ['num', 'money'], true)])>{{ \App\Services\Phones\PhoneList::words($x[$k] ?? '', $c[1] ?? 'text') }}</td>@endif @endforeach</tr>
 @empty<tr><td colspan="9">{{ $f || $q !== '' ? 'Nothing matches. Clear the boxes below to see everything.' : $empty }}</td></tr>@endforelse</tbody>
 <tfoot>@if($list->isNotEmpty())<tr><td>All</td>@foreach($cols as $k => $c)@if($k !== 'price')<td class="ph-num">{{ $k === 'total' ? $sum['total'] : '' }}</td>@endif @endforeach</tr>@endif
-<tr class="pl-s ph-hide">@foreach($cols as $k => $c)<td><input form="pl-f" name="f[{{ $k }}]" value="{{ $f[$k] ?? '' }}" maxlength="80" placeholder="Search" aria-label="Search {{ $c[0] }}"></td>@endforeach</tr></tfoot></table></div>
+<tr class="pl-s ph-hide">@foreach($cols as $k => $c)<td><input form="pl-f" name="f[{{ $k }}]" value="{{ $f[$k] ?? '' }}" maxlength="80" @if($old && $k === 'type') list="rt-types" placeholder="{{ $S::MORE['select'] }}" @else placeholder="Search" @endif aria-label="Search {{ $c[0] }}"></td>@endforeach</tr></tfoot></table></div>
+{{-- Under "Type" the old POS has a list of its types. Ours stays a box to type in, because a shop can have types of its own, and offers that list. --}}
+@if($old)<datalist id="rt-types">@foreach(array_diff($S::TYPES, ['Computer']) as $t)<option value="{{ $t }}">@endforeach</datalist>@endif
 @include('ra.phones._foot')</div>
 <script>
 document.querySelectorAll('.rt-t').forEach(function (i) {

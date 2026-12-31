@@ -28,7 +28,7 @@ final class OldWords
             'Non IMEI', ['Non-IMEI Stock', 'ra.inventory'], ['Non-IMEI Stock (list)', 'ra.phones.other'], ['Non-IMEI Broken Stock', 'ra.damaged-stock.index']]],
         'costs' => ['Rate & Costs', [['IMEI', 'ra.phones.rates'], ['Non-IMEI Items', 'ra.price-grid'], ['Add Bulk Extra Cost/Info', 'ra.phones.costs'], ['Items with Extra Costs', 'ra.phones.costs', ['list' => 1]]]],
         'trade' => ['Rate List B2B', [['B2B IMEI', 'ra.phones.tree', ['price' => 'own']], ['B2B Non-IMEI Items', 'ra.price-lists.trade']]],
-        'alert' => ['Stock Alert', ['Set Min Quantity', ['IMEI', 'ra.phones.levels', ['show' => 'low']], ['Non-IMEI Items', 'ra.buying.low'], ['Sold vs Stock', 'ra.phones.reorder']]],
+        'alert' => ['Stock Alert', ['Set Min Quantity', ['IMEI', 'ra.phones.levels'], ['Non-IMEI Items', 'ra.buying.low'], ['Sold vs Stock', 'ra.phones.reorder']]],
         'accounts' => ['Accounts', [['Create', 'ra.accounts.new'], ['View', 'ra.accounts'], ['Import', 'ra.accounts.import'],
             'Accounting', ['Receive Payment', 'ra.accounts.pay', ['way' => 'in']], ['Make Payment', 'ra.accounts.pay', ['way' => 'out']], ['Create JV', 'ra.accounts.pay', ['way' => 'journal']],
             'REPORTING', ['Dashboard', 'ra.accounts.dashboard'], ['Activity Report', 'ra.phones.activity'], ['Monthly Expenses', 'ra.accounts.monthly'], ['Customers to chase', 'ra.accounts.visits'], ['End of day', 'ra.phones.day'], ['Ledger', 'ra.accounts.ledger'],
@@ -37,7 +37,7 @@ final class OldWords
         // The old "Locations" are the places a phone can be in, not branches.
         'places' => ['Locations', [['View', 'ra.phones.names', ['of' => 'place']]]],
         'items' => ['Items', [['IMEI Items', 'ra.phones.items'], ['Non-IMEI Items', 'ra.products'], 'Manage', ['Manufacturers', 'ra.phones.names', ['of' => 'make']], ['Item Models', 'ra.phones.names', ['of' => 'model']], ['Item Gradings', 'ra.phones.names', ['of' => 'grade']]]],
-        'buying' => ['Purchases', ['Purchase Order', ['Add New', 'ra.po.index'], ['List', 'ra.phones.purchases'], ['Reorder', 'ra.phones.reorder'], 'Parcel', ['Add New Parcel', 'ra.phones.add'],
+        'buying' => ['Purchases', ['Purchase Order', ['Add New', 'ra.po.index'], ['List', 'ra.phones.purchases'], ['Reorder', 'ra.phones.reorder'], 'Parcel', ['Add New Parcel', 'ra.phones.add'], ['Import Parcel', 'ra.phones.add', ['import' => 1]],
             'Existing', ['View Inprocess', 'ra.phones.deliveries', ['state' => 'open']], ['View Processed', 'ra.phones.deliveries', ['state' => 'finished']],
             'Returns', ['Create Bulk Return', 'ra.phones.return', ['kind' => 'supplier']], ['View Returns', 'ra.phones.returns', ['kind' => 'supplier']]]],
         // "Create Sale" in this group is the one-by-one sale there, and our till here.
@@ -47,9 +47,9 @@ final class OldWords
             'Trade-ins', ['Create Trade-in', 'ra.phones.tradein'], ['View Trade-ins', 'ra.phones.tradeins']]],
         'repairs' => ['Shop Repairs', [['New Shop Repair', 'ra.phones.repairs.new'], 'Items View', ['View Repairs Pending', 'ra.phones.repairs', ['show' => 'pending']], ['All Shop Repairs', 'ra.phones.repairs', ['show' => 'all']],
             'Customer View', ['Customer View', 'ra.phones.repairs.customers'],
-            // Which of our reports is the old "Repairs Summary Report", and whether our scan page is "Scan to Add Repair", is not known yet: those keep our names.
-            'Reports', ['Handover Report', 'ra.phones.repairs.report', ['kind' => 'handed']], [null, 'ra.phones.repairs.report', ['kind' => 'days']], ['Repairs by Client', 'ra.phones.repairs.report', ['kind' => 'customers']], [null, 'ra.phones.repairs.report', ['kind' => 'people']],
-            'Scan', [null, 'ra.phones.repairs.scan'], ['Scan to Hand Over', 'ra.phones.repairs.handover']]],
+            // Our report by technician is ours alone and goes under "More".
+            'Reports', ['Handover Report', 'ra.phones.repairs.report', ['kind' => 'handed']], ['Repairs Summary Report', 'ra.phones.repairs.report', ['kind' => 'days']], ['Repairs by Client', 'ra.phones.repairs.report', ['kind' => 'customers']],
+            'Scan', ['Scan to Add Repair', 'ra.phones.repairs.scan'], ['Scan to Hand Over', 'ra.phones.repairs.handover']]],
         'moves' => ['Item Movement', ['REPAIRS', ['Repair Summary', 'ra.phones.moves', ['view' => 'tech']], 'MOVEMENT', ['Move Items / Extra Cost & Info', 'ra.phones.move'], ['Item Move Logs', 'ra.phones.moves'], ['Movement Summary Table', 'ra.phones.moves', ['view' => 'model']]]],
         'people' => ['Users', [['View', 'ra.staff'], ['View Activity', 'ra.phones.people'], ['View Whatsapp Activity', 'ra.accounts.sent']]],
         'ask' => ['AI Reporting', [['AI Reporting', 'ra.phones.ask']]],
@@ -61,7 +61,10 @@ final class OldWords
     private const ICONS = ['ask' => 'M4 5h16v11H9l-5 4z', 'settings' => 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', 'guide' => 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3'];
 
     /** Page => the title the old POS has over it. */
-    private const TITLES = ['imei-items' => 'All IMEI Items', 'phone-prices' => 'Items Set Rate (IMEI)', 'phone-levels-low' => 'IMEI Set Minimum Stock Quantity Stock'];
+    private const TITLES = ['imei-items' => 'All IMEI Items', 'phone-prices' => 'Items Set Rate (IMEI)', 'phone-levels' => 'IMEI Set Minimum Stock Quantity Stock',
+        'purchase-orders' => 'Purchase Orders', 'deliveries-open' => 'Parcels View (In-Process)', 'deliveries-finished' => 'Parcels View (Processed)',
+        'phone-returns-supplier' => 'Purchase Returns', 'phone-returns-customer' => 'Sale Returns', 'sales' => 'Sales',
+        'orders-open' => 'Sale Order Unprocessed', 'orders-done' => 'Sale Order Processed', 'trade-ins' => 'Trade-ins'];
 
     /** The five quick links above the menu: ours => the old words. The heading over them is "Quick Links". */
     private const QUICK = ['New sale' => 'Create Sale', 'Take returns' => 'Create Sales Return', 'Trade-in' => 'Trade-in', 'New repair' => 'New Shop Repair', 'Receive a payment' => 'Receive Payment'];
@@ -94,11 +97,11 @@ final class OldWords
         // Purchases > List, View Inprocess and View Processed, View Returns
         'purchase-orders' => ['reference' => 'PO #', 'on' => 'Created At', 'supplier' => 'Company', 'contact' => 'Contact', 'quantity' => 'Qty', 'goods' => 'Total', 'discount' => 'Discount', 'total' => 'Grand Total', 'type' => 'Type', 'note' => 'Note'],
         'deliveries' => ['id' => 'Id', 'on' => 'Created At', 'supplier' => 'Company', 'contact' => 'Contact', 'expected' => 'Expected Qty', 'entered' => 'Entered Qty', 'note' => 'Note', 'person' => 'User.name'],
-        'phone-returns:supplier' => ['id' => 'id', 'on' => 'Created At', 'who' => 'Company', 'units' => 'Qty', 'pence' => 'Grand Total', 'person' => 'User.name'],
+        'phone-returns:supplier' => ['id' => 'id', 'on' => 'Created At', 'who' => 'Company', 'units' => 'Qty', 'pence' => 'Grand Total', 'reason' => 'Note', 'person' => 'User.name'],
         // Sales > View Unprocessed and View Processed, View Returns, View Trade-ins, and the list of sales
         'orders' => ['id' => 'SO #', 'on' => 'Created At', 'customer' => 'Company', 'phone' => 'Contact', 'quantity' => 'Qty', 'goods' => 'Total', 'off' => 'Discount', 'total' => 'Grand Total', 'balance' => 'Balance', 'type' => 'Type', 'note' => 'Note', 'person' => 'User'],
-        'phone-returns:customer' => ['id' => 'id', 'on' => 'Created At', 'who' => 'Account', 'units' => 'Qty', 'pence' => 'Grand Total', 'place' => 'Returned To', 'person' => 'User.name'],
-        'trade-ins' => ['id' => 'Id', 'on' => 'Date', 'seller' => 'Seller', 'phone' => 'Mobile', 'person' => 'Staff'],
+        'phone-returns:customer' => ['id' => 'id', 'on' => 'Created At', 'who' => 'Account', 'units' => 'Qty', 'pence' => 'Grand Total', 'place' => 'Returned To', 'reason' => 'Note', 'person' => 'User.name'],
+        'trade-ins' => ['id' => 'Id', 'on' => 'Date', 'seller' => 'Seller', 'phone' => 'Mobile', 'cost' => 'Bought', 'person' => 'Staff'],
         'sales' => ['id' => 'id', 'created_at' => 'Created At', 'company' => 'Company', 'phone' => 'Contact', 'items' => 'Qty', 'amount' => 'Amount Total', 'discount' => 'Discount', 'total' => 'Grand Total', 'note' => 'Note', 'type' => 'Type', 'person' => 'User.name', 'pay' => 'Payment Type'],
         // Shop Repairs > View Repairs Pending, All Shop Repairs, Customer View
         'repairs-pending' => ['id' => 'id', 'at' => 'Created At', 'customer' => 'Customer Name', 'phone' => 'Contact', 'item' => 'Item Details', 'fault' => 'Fault', 'due' => 'ETA', 'status' => 'Status'],
@@ -108,7 +111,8 @@ final class OldWords
         'phone-moves' => ['at' => 'Created At', 'now' => 'To Location', 'person' => 'By'],
         'moves-by-model' => ['on' => 'Date', 'now' => 'Moved In Location', 'name' => 'Item Name', 'n' => 'Total'],
         'moves-by-technician' => ['name' => 'User/Repairer'],
-        // Users > View Activity
+        // Users > View Activity, View Whatsapp Activity
+        'invoices-sent' => ['at' => 'Created At'],
         'user-activity' => ['at' => 'Created At', 'person' => 'user', 'what' => 'Description'],
     ];
 
@@ -157,7 +161,8 @@ final class OldWords
         $sig = fn (array $i) => $i[1].(empty($i[2]) ? '' : '?'.http_build_query($i[2]));
         $ours = [];
         foreach ($menu as $key => $g) foreach ($g[2] as $i) if (is_array($i)) $ours[$sig($i)] ??= [$key, $i];
-        $used = [];
+        // The old stock alert page opens on "Show All", and has the choice of low ones on the page itself.
+        $used = ['ra.phones.levels?show=low' => true];
         foreach (self::OLD_MENU as $g) foreach ($g[1] as $i) if (is_array($i)) $used[$sig($i)] = true;
         $out = [];
         foreach (self::OLD_MENU as $key => [$title, $lines]) {

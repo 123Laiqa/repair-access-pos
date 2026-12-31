@@ -33,7 +33,9 @@
       p.addEventListener('change', function () { var v = pence(p.value); if (v === null || v !== v) { l.p = null; p.style.borderColor = '#d64545'; } else { l.p = v; l.own = true; p.style.borderColor = ''; } dirty = true; mark(); sum.textContent = cur.money((l.p || 0) * l.q); totals(); });
       var t = null; if (tax.length) { t = el('select', { style: 'width:130px' }, tax.map(function (k) { return el('option', { value: k, textContent: set.taxes[k], selected: k === l.t }); })); t.setAttribute('aria-label', 'VAT for ' + l.name); t.addEventListener('change', function () { l.t = t.value; }); }
       var off = el('button', { type: 'button', className: 'btn soft', textContent: 'Remove' }); off.setAttribute('aria-label', 'Remove ' + l.name); off.addEventListener('click', function () { lines.splice(n, 1); dirty = true; draw(); });
-      b.append(el('tr', {}, [el('td', { textContent: n + 1 }), el('td', {}, [l.name, l.stock === null || l.stock === undefined ? null : el('div', { className: 'tiny', textContent: l.stock + ' in stock' })]), t ? el('td', {}, [t]) : null, el('td', { className: 'ph-num' }, [q]), el('td', { className: 'ph-num' }, [p]), sum, el('td', {}, [off])]));
+      // The page says which column comes where; without that, the order is ours.
+      var cell = { number: el('td', { textContent: n + 1 }), item: el('td', {}, [l.name, l.stock === null || l.stock === undefined ? null : el('div', { className: 'tiny', textContent: l.stock + ' in stock' })]), tax: t ? el('td', {}, [t]) : null, quantity: el('td', { className: 'ph-num' }, [q]), price: el('td', { className: 'ph-num' }, [p]), total: sum, off: el('td', {}, [off]) };
+      b.append(el('tr', {}, (set.order || ['number', 'item', 'tax', 'quantity', 'price', 'total', 'off']).map(function (k) { return cell[k]; })));
     });
     if (!lines.length) b.append(el('tr', {}, [el('td', { colSpan: 7, textContent: 'Nothing on this order yet.' })])); mark(); totals();
   }

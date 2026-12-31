@@ -1,8 +1,13 @@
 @extends('ra.layout')
-@section('title', 'Move log')
-@section('topbar', 'Move log')
+@php
+// A shop that is matched to its old POS sees the old title over the views its old POS has too (OldRepairPages, or OldWords where it holds one). Everybody else sees ours, as before.
+$raView = is_string(request('view')) ? request('view') : ''; $raList = ['' => 'phone-moves', 'model' => 'moves-by-model', 'tech' => 'moves-by-technician'][$raView] ?? null;
+$raTitle = $raList ? \App\Services\Phones\OldWords::title(auth()->user(), $raList, \App\Services\Phones\OldRepairPages::title(auth()->user(), 'moves', $raView, 'Move log')) : 'Move log';
+@endphp
+@section('title', $raTitle)
+@section('topbar', $raTitle)
 @section('content')
-<div class="pagehead"><div><h1>Move log</h1><p class="sub">Every time a phone changed place, and who moved it.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.move') }}">Move phones</a></div></div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">Every time a phone changed place, and who moved it.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.move') }}">Move phones</a></div></div>
 @include('ra.phones._nav')
 @if($totals->isNotEmpty())<p>@foreach($totals as $s)<span class="pill">{{ $s->was }} to {{ $s->now }}: {{ $s->n }}</span> @endforeach</p>@endif
 @include('ra.phones._list')

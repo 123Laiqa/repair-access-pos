@@ -82,10 +82,11 @@ class RaPhoneMatchTest extends TestCase
             // the quick links, then the groups, in the old order
             ->assertSeeInOrder(['Quick Links', 'Create Sale', 'Create Sales Return', 'Trade-in', 'New Shop Repair', 'Receive Payment', 'Dashboard', 'Stock', 'Rate &amp; Costs', 'Rate List B2B', 'Stock Alert', 'Accounts', 'Locations', 'Items', 'Purchases', 'Sales', 'Shop Repairs', 'Item Movement', 'Users', 'AI Reporting', 'Settings', 'All other pages'], false)
             ->assertSeeInOrder(['IMEI Stock', 'IMEI QC Stock', 'IMEI Repair Stock', 'IMEI Unprocessed Stock', 'Non IMEI', 'Non-IMEI Stock', 'Rate &amp; Costs', 'IMEI', 'Add Bulk Extra Cost/Info', 'Items with Extra Costs', 'Set Min Quantity', 'IMEI', 'Sold vs Stock'], false)
+            ->assertSee('href="'.route('ra.phones.levels').'"', false)->assertDontSee('Stock against orders')
             ->assertSeeInOrder(['Accounts', 'Create', 'View', 'Import', 'Accounting', 'Receive Payment', 'Make Payment', 'Create JV', 'REPORTING', 'Dashboard', 'Activity Report', 'Monthly Expenses', 'Customers to chase', 'End of day', 'Ledger', 'Financial reporting', 'They owe you', 'You owe', 'Profitable Customers', 'Profit &amp; Loss', 'Trial Balance'], false)
-            ->assertSeeInOrder(['IMEI Items', 'Manage', 'Manufacturers', 'Item Models', 'Item Gradings', 'Purchases', 'Purchase Order', 'Reorder', 'Parcel', 'Add New Parcel', 'Existing', 'View Inprocess', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns'], false)
+            ->assertSeeInOrder(['IMEI Items', 'Manage', 'Manufacturers', 'Item Models', 'Item Gradings', 'Purchases', 'Purchase Order', 'Reorder', 'Parcel', 'Add New Parcel', 'Import Parcel', 'Existing', 'View Inprocess', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns'], false)
             ->assertSeeInOrder(['Create Bulk Sale', 'View Sales', 'Sale Orders', 'Create', 'View Unprocessed', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns', 'Trade-ins', 'Create Trade-in', 'View Trade-ins', 'More', 'Draft sales'], false)
-            ->assertSeeInOrder(['Shop Repairs', 'New Shop Repair', 'Items View', 'View Repairs Pending', 'All Shop Repairs', 'Customer View', 'Reports', 'Handover Report', 'Repairs by Client', 'Scan', 'Scan to Hand Over', 'Item Movement', 'REPAIRS', 'Repair Summary', 'MOVEMENT', 'Move Items / Extra Cost &amp; Info', 'Item Move Logs', 'Movement Summary Table', 'Users', 'View Activity', 'View Whatsapp Activity'], false)
+            ->assertSeeInOrder(['Shop Repairs', 'New Shop Repair', 'Items View', 'View Repairs Pending', 'All Shop Repairs', 'Customer View', 'Reports', 'Handover Report', 'Repairs Summary Report', 'Repairs by Client', 'Scan', 'Scan to Add Repair', 'Scan to Hand Over', 'More', 'Technicians', 'Item Movement', 'REPAIRS', 'Repair Summary', 'MOVEMENT', 'Move Items / Extra Cost &amp; Info', 'Item Move Logs', 'Movement Summary Table', 'Users', 'View Activity', 'View Whatsapp Activity'], false)
             ->assertSee('placeholder="Enter IMEI or barcode..."', false) // the search box in the top bar
             ->assertDontSee('Prices and costs')->assertDontSee('Move phones')->assertDontSee('Ask, help and settings');
         // No page of ours left the menu: every link the usual phone menu has is still there.
@@ -93,7 +94,7 @@ class RaPhoneMatchTest extends TestCase
         preg_match_all('/<a class="nav-link[^"]*" href="([^"]+)"/', explode('All other pages', $this->get('/pos/phones')->getContent())[0], $before);
         config(['ra_phone_layout.match' => (string) $this->shop]);
         preg_match_all('/<a class="nav-link[^"]*" href="([^"]+)"/', explode('All other pages', $page->getContent())[0], $after);
-        $this->assertSame([], array_values(array_diff(array_diff($before[1], [route('ra.branches')]), $after[1])), 'only Branches moved out, to All other pages');
+        $this->assertSame([], array_values(array_diff(array_diff($before[1], [route('ra.phones.levels', ['show' => 'low'])]), $after[1])), 'only the low-stock choice left the menu: it is a choice on the stock alert page, as in the old POS');
         // Locations opens the places a phone can be in, as the old POS has it. Branches stay under All other pages.
         $this->get('/pos/phones')->assertSee(route('ra.phones.names', ['of' => 'place']), false);
 
@@ -116,7 +117,7 @@ class RaPhoneMatchTest extends TestCase
         $this->actingAs($this->owner);
 
         // Stock > IMEI STOCK: the old headings first, in the old order. Ours that the old POS doesn't have come after.
-        $this->assertSame(['Date', 'At Location Days', 'IMEI', 'Category', 'Manufacturer', 'Model', 'Grade', 'Capacity', 'Colour', 'Extra Info', 'Purchase', 'sale price', 'Supplier', 'Place', 'Extra costs', 'Branch'], $this->heads($this->get('/pos/phones')->assertOk()->getContent()));
+        $this->assertSame(['Date', 'At Location Days', 'IMEI', 'Category', 'Manufacturer', 'Model', 'Grade', 'Capacity', 'Colour', 'Extra Info', 'Purchase', 'sale price', 'Supplier', 'Place', 'Extra costs', 'Branch', 'Actions'], $this->heads($this->get('/pos/phones')->assertOk()->getContent()));
         // Items > IMEI Items
         $this->assertSame(['Created At', 'Imei', 'Manufacturer', 'Model', 'Capacity', 'Grade', 'Supplier', 'Current Location', 'Purchase Price', 'Extra Cost / Info'], array_slice($this->heads($this->get('/pos/phones/items')->assertOk()->getContent()), 0, 10));
         // Rate & Costs > IMEI
@@ -125,7 +126,7 @@ class RaPhoneMatchTest extends TestCase
         $this->get('/pos/phones/items')->assertSee('<h1>All IMEI Items</h1>', false);
         $this->get('/pos/phones/prices')->assertSee('<h1>Items Set Rate (IMEI)</h1>', false);
         $this->get('/pos/phones/levels?show=low')->assertOk()->assertSee('<h1>IMEI Set Minimum Stock Quantity Stock</h1>', false);
-        $this->get('/pos/phones/levels')->assertOk()->assertSee('<h1>Stock against orders</h1>', false);
+        $this->get('/pos/phones/levels')->assertOk()->assertSee('<h1>IMEI Set Minimum Stock Quantity Stock</h1>', false); // the old page has this title for every choice, and opens on Show All
         // Rate & Costs > Items with Extra Costs: all eight, and the file has the same headings and the same line.
         $this->assertSame(['Added', 'IMEI', 'Item', 'Grade', 'Location', 'Description', 'Amount', 'Added By'], array_slice($this->heads($this->get('/pos/phones/costs?list=1')->assertOk()->getContent()), 0, 8));
         $csv = $this->get('/pos/phones/costs?list=1&format=csv')->assertOk()->streamedContent();
@@ -141,12 +142,12 @@ class RaPhoneMatchTest extends TestCase
         // Purchases > View Inprocess and View Processed
         $this->assertSame(['Id', 'Created At', 'Company', 'Contact', 'Expected Qty', 'Entered Qty', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/deliveries?state=finished')->assertOk()->getContent()), 0, 8));
         // Purchases > View Returns and Sales > View Returns are one list with two sets of words.
-        $this->assertSame(['id', 'Created At', 'Company', 'Qty', 'Grand Total', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=supplier')->assertOk()->getContent()), 0, 6));
-        $this->assertSame(['id', 'Created At', 'Account', 'Qty', 'Grand Total', 'Returned To', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=customer')->assertOk()->getContent()), 0, 7));
+        $this->assertSame(['id', 'Created At', 'Company', 'Qty', 'Grand Total', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=supplier')->assertOk()->getContent()), 0, 7));
+        $this->assertSame(['id', 'Created At', 'Account', 'Qty', 'Grand Total', 'Returned To', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=customer')->assertOk()->getContent()), 0, 8));
         // Sales: the old words, each in the place it had, because the capture doesn't give this list's order.
         $this->assertSame(['id', 'Created At', 'Company', 'Contact', 'Qty', 'Amount Total', 'Discount', 'Grand Total', 'Left to pay', 'Note', 'Type', 'User.name', 'Payment Type'], array_slice($this->heads($this->get('/pos/accounts/sales')->assertOk()->getContent()), 0, 13));
-        // Accounts > Customers to chase: the four headings it shares, in our page's own order
-        $this->assertSame(['Company', 'Last Activity', 'Days ago', 'Visit Again Days', 'Sales', 'Spent', 'Account-Balance'], array_slice($this->heads($this->get('/pos/accounts/visits')->assertOk()->getContent()), 0, 7));
+        // Accounts > Customers to chase: the old columns in the old order, then ours
+        $this->assertSame(['Company', 'Contact Name', 'Company Number', 'Visit Again Days', 'Last Activity', 'Mobile', 'Phone', 'City', 'Account-Balance', 'Days ago', 'Sales', 'Spent', 'Actions'], array_slice($this->heads($this->get('/pos/accounts/visits')->assertOk()->getContent()), 0, 13));
         // Shop Repairs
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'ETA', 'Status'], array_slice($this->heads($this->get('/pos/phones/repairs?show=pending')->assertOk()->getContent()), 0, 8));
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'Cost', 'Repaired', 'Status', 'Repairer', 'Handed Over'], array_slice($this->heads($this->get('/pos/phones/repairs?show=all')->assertOk()->getContent()), 0, 11));

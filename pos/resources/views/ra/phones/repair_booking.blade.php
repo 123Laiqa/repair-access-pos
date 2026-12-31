@@ -1,7 +1,7 @@
 @extends('ra.layout')
 @php $PR = \App\Services\Phones\PhoneRepairs::class; $m = fn ($p) => \App\Services\Phones\PhoneTrade::money((int) $p); $size = \App\Services\Phones\PhoneRules::shop((int) auth()->user()->ra_shop_id)['label_size']; $open = $rows->whereNotIn('status', ['collected', 'cancelled']); @endphp
 @section('title', 'Booking '.$b->id)
-@section('topbar', 'Shop repairs')
+@section('topbar', \App\Services\Phones\OldRepairPages::say(auth()->user(), 'Shop repairs', 'group'))
 @section('content')
 <div class="pagehead"><div><h1>Booking {{ $b->id }}</h1><p class="sub">{{ $who->name ?? 'Customer' }}{{ ($who->phone ?? '') ? ' · '.$who->phone : '' }} · {{ \Carbon\Carbon::parse($b->created_at, 'UTC')->setTimezone('Europe/London')->format('d M Y, H:i') }}{{ $b->note ? ' · '.$b->note : '' }}</p></div><div class="actions"><a class="btn soft" href="{{ route('ra.phones.repairs.paper', $b->id) }}" target="_blank" rel="noopener">Print for the customer</a>@if($open->isNotEmpty())<a class="btn" href="{{ route('ra.phones.repairs.handover', ['add' => $open->first()->id]) }}">Hand over</a>@endif</div></div>
 @include('ra.phones._nav')
