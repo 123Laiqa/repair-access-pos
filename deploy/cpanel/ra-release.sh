@@ -1437,6 +1437,11 @@ crmaccesscheck|crmaccess)
   echo "CRMACCESS=ok"
   ;;
 
+crmaccesslook)
+  # Read-only: several emails and "Who is contacting us?" with the switches as they are. Everything is undone.
+  "$PHP" "$ROOT/crm/contacts/look.php" "$H/soft-access-crm" 2>&1 | tail -30
+  ;;
+
 crmaccessset)
   # Switches of the above, one NAME=value a line in the control file crm-access-set. The CRM's settings file is kept and put back if a page fails.
   C=$H/soft-access-crm; F=$CTL/crm-access-set; B=$H/backups/crm-env-$TS; [ -s "$F" ] || { echo "FAIL: no control file"; exit 1; }
