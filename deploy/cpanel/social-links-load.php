@@ -1,6 +1,6 @@
 <?php
 // Loads shops' own social pages from a private, checked list. Usage: php social-links-load.php <app> <file> <backup file> look|apply|undo. Prints kinds only, no link.
-// An empty cell leaves what is saved. The old rows are kept in the backup file first. A shop with a main website address in the POS is left out.
+// An empty cell leaves what is saved. The old rows are kept in the backup file first. A shop with a main website address in the POS is left out (our own old shop addresses are not a main website).
 [$_, $dir, $json, $keep] = $argv; $mode = $argv[4] ?? 'look'; require $dir.'/vendor/autoload.php'; $app = require $dir.'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\RaWebsiteSettings as W; use Illuminate\Support\Facades\DB;
 $audit = fn (int $shop, string $what, array $d) => DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $shop, 'action' => $what, 'details' => json_encode($d), 'created_at' => now(), 'updated_at' => now()]);
@@ -16,7 +16,7 @@ if ($mode === 'undo') {
 $list = json_decode((string) @file_get_contents($json), true) ?: exit("FAIL: no list\n"); $all = []; $n = ['new' => 0, 'same' => 0, 'changed' => 0]; $bad = 0;
 foreach ($list as $x) {
     if (!$x['shop']) continue; $shop = (int) $x['shop']; $links = array_diff_key($x['links'], ['google' => 1]); $name = DB::table('ra_shops')->where('id', $shop)->value('name');
-    $main = DB::table('ra_frontend_sites')->where('ra_shop_id', $shop)->pluck('host')->merge(DB::table('ra_storefront_domains')->where('ra_shop_id', $shop)->pluck('domain'))->filter(fn ($h) => !preg_match('/^(pos\d*|testweb\d*)\./', $h))->values();
+    $main = DB::table('ra_frontend_sites')->where('ra_shop_id', $shop)->pluck('host')->merge(DB::table('ra_storefront_domains')->where('ra_shop_id', $shop)->pluck('domain'))->filter(fn ($h) => !preg_match('/^(pos\d*|testweb\d*)\.|\.phonelabsburnley\.co\.uk$/', $h))->values();
     if (!$name || $main->isNotEmpty()) { echo "$shop $name <- {$x['name']}: LEFT OUT".($main->isNotEmpty() ? ', it has a main address here: '.$main->implode(' ') : ', no such shop')."\n"; $bad += $name ? 0 : 1; continue; }
     $line = [];
     foreach ($links as $ch => $url) {

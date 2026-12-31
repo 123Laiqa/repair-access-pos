@@ -1118,6 +1118,10 @@ socialcheck)
 socialload)
   "$PHP" "$ROOT/deploy/cpanel/social-links-load.php" "$L" "$CTL/social-links.json" "$H/backups/social-links-before.json" apply 2>&1 | tail -40
   ;;
+socialloadmore|socialundomore)
+  # A second, smaller list with its own backup.
+  "$PHP" "$ROOT/deploy/cpanel/social-links-load.php" "$L" "$CTL/social-links-more.json" "$H/backups/social-links-before-more.json" "$([ "$ACTION" = socialloadmore ] && echo apply || echo undo)" 2>&1 | tail -10
+  ;;
 socialundo)
   "$PHP" "$ROOT/deploy/cpanel/social-links-load.php" "$L" - "$H/backups/social-links-before.json" undo 2>&1 | tail -5
   ;;
