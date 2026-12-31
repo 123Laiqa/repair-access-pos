@@ -20,7 +20,7 @@ if (($argv[2] ?? '') === 'key') {
 $before = DB::table('ra_agent_shops')->whereNotNull('typed_from')->count(); $was = (string) config('ra_agent_typed.trial_shops'); config(['ra_agent_typed.trial_shops' => 'all']);
 foreach (DB::table('ra_shops')->orderBy('id')->get(['id', 'name', 'status']) as $s) {
     $id = (int) $s->id; $o = User::where('ra_shop_id', $id)->where('ra_role', 'owner')->where('ra_status', 'active')->orderBy('id')->first(); $t = Trial::of($id); $on = $o && Typed::on($o);
-    $why = $s->status !== 'approved' ? 'shop is '.$s->status : (EvaVoice::named((string) config('ra_agent_typed.shops'), $id) ? 'full use already' : (AgentProSettings::tier($id) ? 'has a plan ('.AgentProSettings::tier($id).')' : (!$o ? 'no active owner login' : (!Chat::on($id) ? 'chat is off' : (!$on ? 'chat not open to the owner' : '')))));
+    $why = $s->status !== 'approved' ? 'shop is '.$s->status : (EvaVoice::named((string) config('ra_agent_typed.shops'), $id) ? 'full use already' : (AgentProSettings::tier($id) ? 'has a plan' : (!$o ? 'no active owner login' : (!Chat::on($id) ? 'chat is off' : (!$on ? 'chat not open to the owner' : '')))));
     echo "$id | $s->name | ".($why === '' && $t ? 'TRIAL' : 'no: '.($why ?: 'no trial')).' | chat '.(Chat::on($id) ? 1 : 0).' eva '.(EvaVoice::on($id) ? 1 : 0).' typed '.($on ? 1 : 0).' own minutes '.(EvaVoice::ownMinutes($id) ? 1 : 0).' '.json_encode($t ? [$t['left'], $t['ends'], $t['eva']] : null).' live '.json_encode(Shares::plan($id)['live'])."\n";
 }
 echo "trials started: $before, after looking ".DB::table('ra_agent_shops')->whereNotNull('typed_from')->count()."; live trial switch [$was]\nROLLOUT=looked\n";
