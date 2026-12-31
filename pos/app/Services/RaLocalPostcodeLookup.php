@@ -19,6 +19,16 @@ final class RaLocalPostcodeLookup
 
     /** Exact approved testweb batch; shop/branch IDs cannot be provided by a browser. */
     public const TESTWEB_BATCH = '3,19,20,21,22,26,27,31,39,42,43';
+    public const TESTWEB_EXPANDED_BATCH = self::TESTWEB_BATCH.',44,45';
+    public const TESTWEB_RIPON_BATCH = self::TESTWEB_EXPANDED_BATCH.',50';
+    // Additional audited aliases: each host must resolve to its own exact shop and public branch.
+    private const EXPANDED_TESTWEB_HOSTS = [
+        'testweb.houseofrepairs.co.uk' => [44,49],
+        'testweb.houseofrepairs.uk' => [44,49],
+        'testweb.westendrepairs.co.uk' => [45,50],
+        // The independently provisioned Ripon site must never resolve to Halifax shop18/branch58.
+        'testweb.phonefixripon.co.uk' => [50,56],
+    ];
     private const TESTWEB_PAIRS = [
         3 => ['testweb.phonelabs.co.uk',4],
         19 => ['testweb.5gconnect.co.uk',23],
@@ -38,6 +48,7 @@ final class RaLocalPostcodeLookup
     /** Ordered, verified prefixes only. Selecting a wider profile does not change any shop's service settings. */
     public static function testwebProfile(string $raw): ?array
     {
+        if (in_array($raw,[self::TESTWEB_EXPANDED_BATCH,self::TESTWEB_RIPON_BATCH],true)) return array_map('intval',explode(',',$raw));
         $expected=array_map('strval',array_keys(self::TESTWEB_PAIRS));
         $requested=explode(',',$raw);
         if (count($requested)<2 || count($requested)>count($expected)
@@ -47,9 +58,12 @@ final class RaLocalPostcodeLookup
 
     private static function approvedTestweb(int $shop): bool
     {
+        if (!StorefrontTenant::bound() || StorefrontTenant::shop()!==$shop) return false;
+        $host=(string)StorefrontTenant::domain();
         $pair=self::TESTWEB_PAIRS[$shop]??null;
-        if (!$pair || !StorefrontTenant::bound() || StorefrontTenant::shop()!==$shop
-            || StorefrontTenant::domain()!==$pair[0]) return false;
+        $expanded=self::EXPANDED_TESTWEB_HOSTS[$host]??null;
+        if ($pair===null && $expanded!==null && $expanded[0]===$shop) $pair=[$host,$expanded[1]];
+        if (!$pair || $host!==$pair[0]) return false;
         [$host,$branch]=$pair;
         $site=RaStaffPortalOrigin::site();
         $default=in_array($host,self::NULL_DEFAULTS,true)?null:$branch;
@@ -78,8 +92,9 @@ final class RaLocalPostcodeLookup
         // must pass the signed scope; malformed, reordered or unapproved lists are off.
         if ($raw==='3') return $shopId===3;
         $profile=self::testwebProfile($raw);
-        // Additional explicitly enrolled signed previews may use the same validated dataset
-        // once the complete original batch is enabled. This never enrolls their main sites.
+        // Preserve legacy extra-site behaviour on the original batch only. The new explicit
+        // expanded batch uses approvedTestweb() for every named host without checkout enrollment.
+        // Unlisted extra previews and main domains are outside the expanded profile.
         if ($raw===self::TESTWEB_BATCH && (in_array($shopId,[44,45],true) || in_array($shopId,array_column(RaQuickModels::extraSites(),0),true))) return RaQuickModels::eligible($shopId);
         return $profile!==null && in_array($shopId,$profile,true) && self::approvedTestweb($shopId);
     }

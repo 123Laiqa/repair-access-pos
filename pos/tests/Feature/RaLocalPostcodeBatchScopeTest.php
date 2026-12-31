@@ -96,6 +96,140 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
         $this->bind(20,self::PAIRS[20][0]);config(['ra_postcode.local_enabled'=>false]);$this->assertFalse(RaLocalPostcodeLookup::enabledFor(20));
     }
 
+    private function addExpandedSites(): array
+    {
+        $pairs=[
+            'testweb.houseofrepairs.co.uk'=>[44,49],
+            'testweb.houseofrepairs.uk'=>[44,49],
+            'testweb.westendrepairs.co.uk'=>[45,50],
+            'testweb.phonefixripon.co.uk'=>[50,56],
+            'testweb.synthetic-extra.example.test'=>[99,99],
+        ];
+        foreach (array_unique(array_column($pairs,0)) as $shop) {
+            $branch=match($shop){44=>49,45=>50,50=>56,default=>99};
+            RaShop::query()->forceCreate(['id'=>$shop,'name'=>'Synthetic '.$shop,'slug'=>'synthetic-'.$shop,'contact_email'=>'shop-'.$shop.'@example.test','status'=>'approved']);
+            RaBranch::query()->forceCreate(['id'=>$branch,'ra_shop_id'=>$shop,'name'=>'Main','is_active'=>true]);
+        }
+        foreach ($pairs as $host=>[$shop,$branch]) {
+            $this->site($host,$shop,$branch);
+            $this->site(substr($host,8),$shop,$branch);
+        }
+        return $pairs;
+    }
+
+    public function test_explicit_expanded_profile_only_enrols_the_named_signed_hosts(): void
+    {
+        $pairs=$this->addExpandedSites();
+        config(['ra_quick_models.targets'=>'','ra_quick_models.checkout_sites'=>[],
+            'ra_quick_models.extra_sites'=>'testweb.synthetic-extra.example.test=99:99']);
+        $old=RaLocalPostcodeLookup::TESTWEB_BATCH;
+        $expanded=RaLocalPostcodeLookup::TESTWEB_EXPANDED_BATCH;
+        $full=RaLocalPostcodeLookup::TESTWEB_RIPON_BATCH;
+        $this->assertSame([3,19,20,21,22,26,27,31,39,42,43,44,45],RaLocalPostcodeLookup::testwebProfile($expanded));
+        $this->assertSame([3,19,20,21,22,26,27,31,39,42,43,44,45,50],RaLocalPostcodeLookup::testwebProfile($full));
+        config(['ra_postcode.local_shops'=>$expanded]);
+        $this->bind(50,'testweb.phonefixripon.co.uk',56);
+        $this->assertFalse(RaLocalPostcodeLookup::enabledFor(50),'Earlier explicit cohort does not implicitly enroll Ripon.');
+        config(['ra_postcode.local_shops'=>$old]);
+        $extra='testweb.synthetic-extra.example.test';
+        $this->bind(99,$extra,99);
+        $this->assertTrue(RaLocalPostcodeLookup::enabledFor(99),'Legacy enrolled extra site remains eligible on original profile.');
+        config(['ra_postcode.local_shops'=>$full]);
+        $this->assertFalse(RaLocalPostcodeLookup::enabledFor(99),'Explicit profile cannot enrol an unlisted extra site.');
+        foreach (self::PAIRS as $shop=>[$host,$branch]) {
+            $this->bind($shop,$host,$branch);
+            $this->assertTrue(RaLocalPostcodeLookup::enabledFor($shop),$host);
+            $this->bind($shop,substr($host,8),$branch);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),$host.' main');
+        }
+        foreach (array_diff_key($pairs,[$extra=>true]) as $host=>[$shop,$branch]) {
+            $this->bind($shop,$host,$branch);
+            $this->assertTrue(RaLocalPostcodeLookup::enabledFor($shop),$host);
+            $this->assertFalse(\App\Services\RaQuickModels::eligible($shop),'Postcode enrollment is independent of checkout.');
+            $this->assertFalse(RaCollectionRollout::eligible($shop),'No collection/payment enrollment.');
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop===44?45:44),'Wrong tenant.');
+            $this->bind($shop,substr($host,8),$branch);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),$host.' main');
+            $this->bind($shop,$host,$branch===49?50:49);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),$host.' wrong branch');
+            $this->bind($shop,$host,$branch);
+            request()->attributes->remove(\App\Support\RaDedicatedStorefront::ORIGIN);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),$host.' unsigned');
+            $this->bind($shop,$host,$branch);
+            request()->attributes->remove(\App\Support\RaDedicatedStorefront::CUSTOMER);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),$host.' staff');
+            foreach ([
+                ['preview_only'=>true],['storefront_enabled'=>false],
+                ['status'=>'disabled'],['default_branch_id'=>$branch===49?50:49],
+            ] as $mutated) {
+                DB::table('ra_frontend_sites')->where('host',$host)->update($mutated);
+                $this->bind($shop,$host,$branch);
+                $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),$host.' wrong registry row');
+                DB::table('ra_frontend_sites')->where('host',$host)->update([
+                    'preview_only'=>false,'storefront_enabled'=>true,'status'=>'active','default_branch_id'=>$branch,
+                ]);
+            }
+            $this->bind($shop,$host,$branch);
+            DB::table('ra_branches')->where('id',$branch)->update(['is_active'=>false]);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor($shop),'Inactive branch.');
+            DB::table('ra_branches')->where('id',$branch)->update(['is_active'=>true]);
+            $this->assertTrue(RaLocalPostcodeLookup::enabledFor($shop),'Restored valid scope.');
+            $this->assertSame(0,DB::table('ra_workflow_service_methods')->where('ra_shop_id',$shop)->count());
+            $this->assertSame(0,DB::table('ra_workflow_payment_methods')->where('ra_shop_id',$shop)->count());
+        }
+        foreach ([$old.',44',$old.',45',$old.',45,44',$old.',50',$old.',44,50,45',$full.',99',$full.' ',$full."\r"] as $bad) {
+            $this->assertNull(RaLocalPostcodeLookup::testwebProfile($bad));
+            config(['ra_postcode.local_shops'=>$bad]);
+            $this->bind(44,'testweb.houseofrepairs.uk',49);
+            $this->assertFalse(RaLocalPostcodeLookup::enabledFor(44));
+        }
+        config(['ra_postcode.local_shops'=>$full,'ra_postcode.local_enabled'=>false]);
+        $this->assertFalse(RaLocalPostcodeLookup::enabledFor(44),'Master switch still required.');
+        Http::assertNothingSent();
+    }
+
+    public function test_expanded_profile_signed_postcode_routes_use_local_lookup_without_checkout_enrollment(): void
+    {
+        $pairs=$this->addExpandedSites();
+        config(['ra_postcode.local_shops'=>RaLocalPostcodeLookup::TESTWEB_RIPON_BATCH,
+            'ra_quick_models.targets'=>'','ra_quick_models.checkout_sites'=>[],
+            'ra_quick_models.extra_sites'=>'testweb.synthetic-extra.example.test=99:99']);
+        StorefrontTenant::reset();RaFrontendSites::forgetInstalled();
+        foreach (array_diff_key($pairs,['testweb.synthetic-extra.example.test'=>true]) as $host=>[$shop,$branch]) {
+            $this->signedGet($host,'/shop-postcode.php?postcode=BB11%201AA')->assertOk()
+                ->assertJsonPath('manual_entry',true)->assertJsonPath('addresses.0.line1','1 Sample Street');
+            $this->signedGet($host,'/shop-postcode.php?prefix=BB11')->assertOk()->assertJsonPath('postcodes.0','BB11 1AA');
+            $this->signedGet($host,'/shop-postcode.php?postcode=BT99%209ZZ')->assertOk()->assertJsonPath('data.postcode_verified',false)->assertJsonCount(0,'addresses');
+            $this->signedGet($host,'/shop-postcode.php?postcode=M1%201AA')->assertStatus(503)->assertJsonPath('manual_entry',true);
+        }
+        Http::assertNotSent(fn($r)=>str_contains($r->url(),'api.postcodes.io'));
+        foreach ($pairs as $host=>[$shop,$branch]) {
+            $this->signedGet(substr($host,8),'/shop-postcode.php?postcode=BB11%201AA')->assertOk()
+                ->assertJsonPath('data.district','Legacy')->assertJsonMissingPath('addresses');
+        }
+        $this->signedGet('testweb.synthetic-extra.example.test','/shop-postcode.php?postcode=BB11%201AA')->assertOk()
+            ->assertJsonPath('data.district','Legacy')->assertJsonMissingPath('addresses');
+        $this->assertSame(0,DB::table('ra_public_repair_requests')->count());
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
+    }
+
+    public function test_ripon_rejects_the_historical_halifax_binding_even_on_the_explicit_profile(): void
+    {
+        $this->addExpandedSites();
+        RaShop::query()->forceCreate(['id'=>18,'name'=>'Synthetic Halifax','slug'=>'synthetic-halifax','contact_email'=>'halifax@example.test','status'=>'approved']);
+        RaBranch::query()->forceCreate(['id'=>58,'ra_shop_id'=>18,'name'=>'Historical Ripon branch','is_active'=>true]);
+        $host='testweb.phonefixripon.co.uk';
+        config(['ra_postcode.local_shops'=>RaLocalPostcodeLookup::TESTWEB_RIPON_BATCH,'ra_quick_models.extra_sites'=>'testweb.phonefixripon.co.uk=50:56']);
+        DB::table('ra_frontend_sites')->where('host',$host)->update(['ra_shop_id'=>18,'default_branch_id'=>58]);
+        $this->bind(18,$host,58);
+        $this->assertFalse(RaLocalPostcodeLookup::enabledFor(18));
+        $this->assertFalse(RaLocalPostcodeLookup::enabledFor(50));
+        DB::table('ra_frontend_sites')->where('host',$host)->update(['ra_shop_id'=>50,'default_branch_id'=>56]);
+        $this->bind(50,$host,56);
+        $this->assertTrue(RaLocalPostcodeLookup::enabledFor(50));
+        Http::assertNothingSent();
+    }
+
     public function test_signed_real_postcode_entry_points_and_manual_fallback(): void
     {
         StorefrontTenant::reset();RaFrontendSites::forgetInstalled();

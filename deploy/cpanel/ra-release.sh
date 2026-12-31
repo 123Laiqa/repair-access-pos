@@ -493,6 +493,8 @@ switches)
       rm -f "$CTL/switches"
       echo "FAIL: expected one byte-exact postcode shop switch; nothing changed"; exit 1
     fi
+    # The explicit 14-host profile is only available to this standalone postcode request.
+    SWITCH_ALLOW[RA_POSTCODE_LOCAL_SHOPS]+='|3,19,20,21,22,26,27,31,39,42,43,44,45|3,19,20,21,22,26,27,31,39,42,43,44,45,50'
   fi
   rm -f "$CTL/switches"
   [ -n "$REQ" ] || { echo "FAIL: no switches requested; nothing changed"; exit 1; }

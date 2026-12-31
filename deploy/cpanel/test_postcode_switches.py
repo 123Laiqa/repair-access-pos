@@ -3,6 +3,8 @@ import pathlib, subprocess, tempfile, unittest
 
 SCRIPT=pathlib.Path(__file__).with_name("ra-release.sh").read_text()
 COHORT="3,19,20,21,22,26,27,31,39,42,43"
+EXPANDED=COHORT+",44,45"
+RIPON=EXPANDED+",50"
 KEY="RA_POSTCODE_LOCAL_SHOPS"
 # Extract precisely the real allowlist declaration and pre-write switch validation.
 DECL=SCRIPT[SCRIPT.index("declare -A SWITCH_ALLOW="):SCRIPT.index(")\n",SCRIPT.index("  [RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT]="))+2]
@@ -18,14 +20,17 @@ class TestPostcodeSwitches(unittest.TestCase):
             self.assertEqual("VALID" in r.stdout,allowed,r.stdout+r.stderr)
 
     def test_exact_values(self):
-        for value in ["3","0"]+[",".join(COHORT.split(",")[:i]) for i in range(2,len(COHORT.split(","))+1)]:
+        for value in ["3","0",EXPANDED,RIPON]+[",".join(COHORT.split(",")[:i]) for i in range(2,len(COHORT.split(","))+1)]:
             self.check(f"{KEY}={value}\n".encode(),True)
             self.check(f"{KEY}={value}".encode(),True)
         self.check(f"RA_POSTCODE_LOCAL_ENABLED=true\n{KEY}={COHORT}\n".encode(),False)
         self.check(f"{KEY}={COHORT}\nRA_COLLECTION_PAYMENT_ENABLED=true\n".encode(),False)
+        self.check(f"RA_POSTCODE_LOCAL_ENABLED=true\n{KEY}={EXPANDED}\n".encode(),False)
+        self.check(f"{KEY}={EXPANDED}\nRA_COLLECTION_PAYMENT_ENABLED=true\n".encode(),False)
+        self.check(f"{KEY}={RIPON}\nRA_COLLECTION_PAYMENT_ENABLED=true\n".encode(),False)
 
     def test_mutated_or_unapproved_values_rejected(self):
-        for value in (COHORT+" ",COHORT+"\r",COHORT+"!",COHORT+"\n\n",COHORT+",44","19","all","3,20","3,19,19","3,19,44"):
+        for value in (COHORT+" ",COHORT+"\r",COHORT+"!",COHORT+"\n\n",COHORT+",44",COHORT+",45",COHORT+",45,44",EXPANDED+",99",COHORT+",50",COHORT+",44,50,45",RIPON+",99",RIPON+"!",EXPANDED+" ",EXPANDED+"\r",EXPANDED+"!","19","all","3,20","3,19,19","3,19,44"):
             self.check(f"{KEY}={value}\n".encode(),False)
         self.check(f"{KEY}={COHORT}\n{KEY}=3\n".encode(),False)
         self.check(f"RA_POSTCODE_LOCAL_SHOP!S={COHORT}\n".encode(),False)
