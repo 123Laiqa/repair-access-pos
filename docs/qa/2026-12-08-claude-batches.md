@@ -3009,3 +3009,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `addresstry` first (taken back), then `addressapply`. After: shop 18's owner gets 403 on that POS address, shop 50's owner 200; the website shows only shop 50; browser walk at 1280 and 390, no errors.
 - Signing keys were not changed: they belong to the address, not the shop, and are only on the server and that hosting account.
 - Undo: `addressundo` (copy in `backups/address-to-shop/`).
+
+### Shop 50: 31 repair prices (31 Dec, 10:35 UTC, owner "Add Ripon's prices")
+
+- Each of the 31 checked the same minute on the shop's own website: model page and the repair's booking summary, same model, repair and total. 31 of 31 match.
+- `oldsitepreview` then `oldsiteload`: 16 models (all linked to our catalogue), 31 repairs, all on the test website. Other shops unchanged. Test website walked in a browser: 31 of 31 prices the same.
+- Booking stops at the time step because the shop has no opening hours. Nothing was sent.
+- Undo: `oldsiteundo`.
