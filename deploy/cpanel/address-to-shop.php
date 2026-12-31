@@ -9,15 +9,16 @@ config(['session.driver' => 'array', 'cache.default' => 'array', 'mail.default' 
 $name = fn (int $s) => (string) DB::table('ra_shops')->where('id', $s)->value('name');
 $call = function (string $host, string $uri, ?User $u = null) use ($app) {
     $x = DB::table(F::TABLE)->where('host', $host)->first(); $t = (string) time(); $ip = '203.0.113.9'; $sig = hash_hmac('sha256', F::signatureBase($t, $host, 'GET', $uri, $ip), Crypt::decryptString($x->secret));
-    $app['auth']->forgetGuards(); if ($u) Auth::login($u); $r = Request::create('https://'.config('ra_portals.staff_host').$uri, 'GET', [], [], [], ['HTTP_X_RA_SITE' => $host, 'HTTP_X_RA_TS' => $t, 'HTTP_X_RA_SIG' => $sig, 'HTTP_X_RA_CLIENT_IP' => $ip, 'REMOTE_ADDR' => '127.0.0.1', 'HTTPS' => 'on']);
+    $app['auth']->forgetGuards(); $app['session']->driver()->flush(); if ($u) Auth::login($u); $r = Request::create('https://'.App\Support\RaStaffPortalOrigin::UPSTREAM_HOST.$uri, 'GET', [], [], [], ['HTTP_X_RA_SITE' => $host, 'HTTP_X_RA_TS' => $t, 'HTTP_X_RA_SIG' => $sig, 'HTTP_X_RA_CLIENT_IP' => $ip, 'REMOTE_ADDR' => '127.0.0.1', 'HTTPS' => 'on']);
     try { return $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($r); } catch (Throwable $e) { return new Illuminate\Http\Response(class_basename($e).' '.$e->getMessage(), 599); }
 };
 $pages = function (string $when) use ($call, $hosts, $j, $name, $fs, $ts) {
-    echo "-- $when\n"; $app = app(); $app['config']->set('app.debug', false);
+    echo "-- $when\n"; $app = app(); DB::beginTransaction(); // a look leaves no "last seen" behind $app['config']->set('app.debug', false);
     foreach ([...$hosts, ...($j['others'] ?? [])] as $h) { $x = DB::table(F::TABLE)->where('host', $h)->first(); if (!$x) { echo "  $h: no record\n"; continue; }
         $r = $call($h, str_starts_with($h, 'pos.') ? '/login' : '/'); $b = (string) $r->getContent(); preg_match('/<title>([^<]*)/', $b, $t);
         echo "  $h: shop $x->ra_shop_id, branch ".($x->default_branch_id ?? '-').", $x->status, answer {$r->getStatusCode()}, title \"".trim(html_entity_decode($t[1] ?? '')).'"'; foreach ([$fs, $ts] as $s) echo ', says "'.$name($s).'" '.substr_count($b, e($name($s))).'x'; echo "\n"; }
     foreach ([$fs, $ts] as $s) { $u = User::where('ra_shop_id', $s)->where('ra_role', 'owner')->where('ra_status', 'active')->first(); if (!$u) continue; $r = $call($hosts[0], '/pos', $u); echo "  owner of shop $s on {$hosts[0]}: {$r->getStatusCode()} ".preg_replace('~\?.*~', '', (string) $r->headers->get('Location'))."\n"; }
+    DB::rollBack();
 };
 $safe = function () use ($hosts, $d, $fs, $fb, $ts, $tb, $name) {
     $rows = DB::table(F::TABLE)->whereIn('host', $hosts)->get(); if ($rows->count() !== 2 || !$rows->every(fn ($r) => (int) $r->ra_shop_id === $fs && (int) $r->default_branch_id === $fb)) return 'the two addresses are not with the expected shop and branch';
