@@ -3002,3 +3002,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - 17 of those contacts have no role yet, so they count as staff (limited help) until someone chooses one.
 - The POS half (`RaCrmLogins`, the draft legal words) is merged on the branch, off, and not released.
 - Undo CRM: both switches false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`; the tables can stay.
+
+## Shop 50 has its own two addresses (31 Dec, 10:29 UTC, owner's card)
+
+- The pos. and testweb. addresses of setup 16 were on shop 18, branch 58, since 30 Dec. They now belong to shop 50, branch 56, its own shop with one owner login. Changed: two rows of `ra_frontend_sites` and the setup row. Nothing deleted; shop 18, its two addresses and branch 58 are as they were. No records were tied to branch 58.
+- `addresstry` first (taken back), then `addressapply`. After: shop 18's owner gets 403 on that POS address, shop 50's owner 200; the website shows only shop 50; browser walk at 1280 and 390, no errors.
+- Signing keys were not changed: they belong to the address, not the shop, and are only on the server and that hosting account.
+- Undo: `addressundo` (copy in `backups/address-to-shop/`).
