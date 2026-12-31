@@ -1228,6 +1228,11 @@ onlinepaylook)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
   ;;
 
+shophourslook|shophoursset|shophoursundo)
+  # Owner asked 31 Dec 2026: weekly hours and closed days for one branch without any.
+  "$PHP" "$ROOT/deploy/cpanel/shop-hours.php" "$L" "$CTL/shop-hours.json" "${ACTION#shophours}" "$H/backups/shop-hours" 2>&1 | tail -30
+  ;;
+
 shoplogolook|shoplogoset|shoplogoundo)
   # Owner asked 31 Dec 2026: one shop's own logo into its Website settings. The private list holds the shop and the picture.
   "$PHP" "$ROOT/deploy/cpanel/shop-logo.php" "$L" "$CTL/shop-logo.json" "${ACTION#shoplogo}" "$H/backups/shop-logo" 2>&1 | tail -20
