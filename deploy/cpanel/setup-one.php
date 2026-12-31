@@ -4,6 +4,31 @@
 require $argv[1].'/vendor/autoload.php'; $app = require $argv[1].'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\{RaExistingDomainSetup, RaHostingAutoSetup};
 use Illuminate\Support\Facades\DB;
+
+/** Asks one name server straight, past the hosting's own memory of old answers. @return string[] */
+function ask(string $name, int $type, string $server): array
+{
+    $c = @stream_socket_client("udp://$server:53", $e, $m, 3); if (!$c) return [];
+    stream_set_timeout($c, 3); $id = random_bytes(2);
+    fwrite($c, $id."\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00".implode('', array_map(fn ($l) => chr(strlen($l)).$l, explode('.', $name)))."\x00".pack('nn', $type, 1));
+    $r = (string) fread($c, 4096); fclose($c); if (strlen($r) < 12 || !str_starts_with($r, $id)) return [];
+    $read = function (int $o) use ($r): array {
+        $l = []; $end = null;
+        for ($i = 0; $i < 60; $i++) {
+            $n = ord($r[$o] ?? "\0"); if ($n === 0) { $end ??= $o + 1; break; }
+            if ($n >= 192) { $end ??= $o + 2; $o = (($n & 63) << 8) | ord($r[$o + 1] ?? "\0"); continue; }
+            $l[] = substr($r, $o + 1, $n); $o += $n + 1;
+        }
+        return [strtolower(implode('.', $l)), $end ?? $o];
+    };
+    [, $o] = $read(12); $o += 4; $out = []; $h = unpack('n4', substr($r, 4, 8));
+    for ($i = 0, $n = $h[2] + $h[3]; $i < $n && $o < strlen($r); $i++) { // answers, then the "ask these servers" part
+        [, $o] = $read($o); $t = unpack('n', substr($r, $o, 2))[1]; $len = unpack('n', substr($r, $o + 8, 2))[1]; $o += 10;
+        if ($t === $type) $out[] = $type === 1 ? implode('.', unpack('C4', substr($r, $o, 4))) : $read($o)[0];
+        $o += $len;
+    }
+    sort($out); return $out;
+}
 $d = trim((string) @file_get_contents($argv[2])); if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) exit("FAIL: no domain\n");
 $rows = DB::table('ra_hosting_setups')->where('domain', $d)->get(); if ($rows->count() !== 1) exit("FAIL: {$rows->count()} setups for this domain\n");
 $s = $rows[0]; $hosting = app(RaHostingAutoSetup::class); $cp = $hosting->driver(); $p = new App\Services\Hosting\PublicNetProbe();
@@ -14,6 +39,8 @@ if (($argv[3] ?? '') === 'run') {
 }
 foreach (RaExistingDomainSetup::steps($s) as $k => $v) echo "  $k: ".($v['status'] ?? '').' '.($v['message'] ?? '')."\n";
 $snap = json_decode((string) $s->main_snapshot, true) ?: [];
+echo 'name servers: the hosting remembers '.implode(',', array_column(@dns_get_record($d, DNS_NS) ?: [], 'target')).'; the .uk registry says '.implode(',', ask($d, 2, gethostbyname('dns1.nic.uk'))).'; public '.implode(',', ask($d, 2, '1.1.1.1'))."\n";
+foreach (ask($d, 2, gethostbyname('dns1.nic.uk')) as $n) echo "  $n: pos ".implode(',', ask($s->pos_host, 1, gethostbyname($n))).' testweb '.implode(',', ask($s->testweb_host, 1, gethostbyname($n)))."\n";
 echo 'main site before: '.implode(',', $snap['a'] ?? []).' mail '.implode(',', $snap['mx'] ?? []).' answer '.($snap['web_status'] ?? '-')."\n";
 echo 'main site now:    '.implode(',', $p->a($d)).' mail '.implode(',', $p->mx($d)).' answer '.$p->https("https://$d/")['status']."\n";
 foreach ([$s->pos_host, $s->testweb_host] as $h) {
