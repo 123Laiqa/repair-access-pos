@@ -81,6 +81,15 @@ async function collect(p){
 const shot=async(p,name)=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png'),fullPage:true})};
 const amount=(p,v)=>p.locator('[data-action="ra-collection-payment"][data-value="'+v+'"]');
 const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await t.isChecked())await t.check();await p.locator('[data-action="submit'+type+'"]').click()};
+// The card fields sit straight under the picked option, on screen without scrolling, and the old button is really gone.
+const under=async(p,type,name,width)=>{
+ await p.waitForTimeout(900);
+ const v=await p.evaluate(type=>{const o=document.querySelector('[data-action="ra-online"][aria-pressed="true"]'),x=document.querySelector('#ra-inline-payment'),f=document.querySelector('#ra-stripe-payment-element').getBoundingClientRect(),head=document.querySelector('header').getBoundingClientRect(),shown=t=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent===t);return !!b&&b.offsetParent!==null};
+  return {next:o?.nextElementSibling===x,gap:x.getBoundingClientRect().top-o.getBoundingClientRect().bottom,option:o.getBoundingClientRect().top>=head.bottom-1,seen:f.top>=0&&f.bottom<=innerHeight,retry:shown('Retry secure payment'),submit:document.querySelector('[data-action="submit'+type+'"]').offsetParent!==null,wide:document.documentElement.scrollWidth<=innerWidth}},type);
+ assert.ok(v.gap>=0&&v.gap<30,'gap '+v.gap);delete v.gap;
+ assert.deepEqual(v,{next:true,option:true,seen:true,retry:false,submit:false,wide:true},name+' '+width);
+ if(shots)await p.screenshot({path:path.join(shots,name+'-screen-'+width+'.png')});await shot(p,name+'-'+width);
+};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium',args:['--no-sandbox','--host-resolver-rules=MAP * ~NOTFOUND']});
  let n=0;const done=async(x,name)=>{assert.deepEqual(x.state.errors,[]);await x.context.close();n++;console.log('PASS '+name)};
@@ -122,7 +131,7 @@ const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await
   x=await setup(browser,width,true,(r,b,s,p)=>b.hosted_klarna?json(r,{ref:'REP-ABCDEF999999',type:b.type,method:b.method,total:b.total,payUrl:'https://checkout.stripe.com/c/pay/fixture'}):card(r,b,s,p));p=x.page;
   await collect(p);assert.equal(await p.locator('[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"]').count(),0,'no Pay at Store for collection');
   await amount(p,'deposit').click();await shot(p,'collect-payment-'+width);await submit(p,'repair');
-  const pay=p.getByRole('button',{name:'Pay securely',exact:true});await pay.waitFor();assert.match(await p.locator('#ra-inline-payment').innerText(),/£9\.00[\s\S]*en-GB/);await shot(p,'collect-card-form-'+width);
+  const pay=p.getByRole('button',{name:'Pay securely',exact:true});await pay.waitFor();assert.match(await p.locator('#ra-inline-payment').innerText(),/£9\.00[\s\S]*en-GB/);await under(p,'repair','collect-card-form',width);
   assert.equal(await amount(p,'full').isEnabled(),false);
   await p.getByRole('button',{name:'Change payment option'}).click();await amount(p,'full').click();await submit(p,'repair');await pay.waitFor();
   assert.match(await p.locator('#ra-inline-payment').innerText(),/£90\.00/);
@@ -130,6 +139,14 @@ const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await
   await p.getByRole('button',{name:'Change payment option'}).click();await p.locator('[data-action="ra-klarna"]').click();await submit(p,'repair');
   await p.waitForURL('https://checkout.stripe.com/**');const k=x.state.posts[2];assert.equal(k.hosted_klarna,true);assert.equal(k.collection_payment,'full');
   await done(x,'collection: deposit, full, then Klarna '+width);
+  // 2b. Shop order: the card fields under Card or wallet, then Change payment option brings everything back.
+  x=await setup(browser,width,true,card);p=x.page;
+  await p.goto('https://'+host+'/#/accessories');await p.waitForFunction(()=>typeof find==='function'&&!!find('stock-3'));
+  await p.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});await p.waitForURL('**/checkout/4');await contact(p,await p.locator('[data-field="last"]').count()===0);await p.waitForURL('**/checkout/5');
+  await p.locator('[data-action="ra-online"]').click();await submit(p,'buy');await p.locator('#ra-inline-payment').waitFor();await under(p,'buy','buy-card-form',width);
+  await p.getByRole('button',{name:'Change payment option'}).click();assert.equal(await p.locator('#ra-inline-payment').count(),0);
+  assert.equal(await p.locator('[data-action="submitbuy"]').isVisible(),true);assert.equal(await p.locator('[data-action="ra-klarna"]').isEnabled(),true);
+  await done(x,'shop order: card fields under the option '+width);
   // 3. The server says the old hold is gone: one automatic new start.
   x=await setup(browser,width,true,(r,b,s,p)=>s.posts.length===1?json(r,{restart:true}):card(r,b,s,p));p=x.page;
   await collect(p);await amount(p,'deposit').click();await submit(p,'repair');await p.getByRole('button',{name:'Pay securely',exact:true}).waitFor();

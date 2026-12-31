@@ -121,6 +121,19 @@ async function raSubmitPayment(payload,slot,online){
  if(!online)note(null);
  return r;
 }
+// Buttons here set their own display, which beats the hidden attribute.
+function raHide(el,off){el.hidden=off;el.style.display=off?'none':''}
+// The card fields open directly under the option the customer picked, not at the end of the page.
+function raPaymentSpot(submit){
+ const root=submit.parentNode,option=root.querySelector?.('[data-action="ra-online"][aria-pressed="true"]');
+ if(option)return option;
+ return root.querySelector?.('[data-action="ra-collection-payment"][aria-pressed="true"]')?.closest('.card')||null;
+}
+function raShowPayment(el){
+ const top=document.querySelector('header'),fixed=top&&['sticky','fixed'].includes(getComputedStyle(top).position)?top.offsetHeight:0;
+ el.style.scrollMarginTop=(fixed+12)+'px';
+ el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
 async function raInlineElementsMount(p,type,total){
  const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
  const mode=SHOP.repairWays?.paymentMode;
@@ -135,16 +148,18 @@ async function raInlineElementsMount(p,type,total){
  if(document.querySelector('#ra-inline-payment'))return;
  const panel=document.createElement('section');panel.id='ra-inline-payment';panel.className='card stack';
  panel.setAttribute('aria-label','Secure Stripe payment');
- const title=document.createElement('h2');title.textContent='Choose your payment method';
- const note=document.createElement('p');note.textContent='Enter card details securely below or use an available payment method. Your payment is not confirmed yet.';
+ const title=document.createElement('h3');title.textContent='Enter your payment details';
+ const note=document.createElement('p');note.textContent='Your payment is not confirmed yet.';
  const amount=document.createElement('b');amount.textContent='Checking payment amount…';
  const payment=document.createElement('div');payment.id='ra-stripe-payment-element';
  const status=document.createElement('p');status.setAttribute('role','alert');status.textContent='';
  const button=document.createElement('button');button.type='button';button.className='btn full';button.disabled=true;button.textContent='Pay securely';
- const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';retry.hidden=true;retry.textContent='Retry secure payment';
+ const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';raHide(retry,true);retry.textContent='Retry secure payment';
  const change=document.createElement('button');change.type='button';change.className='btn outline full';change.textContent='Change payment option';
  panel.append(title,note,amount,payment,button,status,retry,change);
- submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
+ const spot=raPaymentSpot(submit);
+ if(spot)spot.after(panel);else submit.parentNode.insertBefore(panel,submit);
+ raHide(submit,true);
  let paymentElement=null,confirming=false,observer=null;
  // Once the server has reserved stock or a time, keep the amount and tender fixed.
  const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
@@ -153,7 +168,7 @@ async function raInlineElementsMount(p,type,total){
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
  function retrySame(){
   observer?.disconnect();try{paymentElement?.destroy();}catch{}
-  panel.remove();submit.hidden=false;submit.disabled=false; // same idempotency key on next click
+  panel.remove();raHide(submit,false);submit.disabled=false; // same idempotency key on next click
  }
  retry.addEventListener('click',retrySame);
  // The next submit closes this unpaid session at Stripe before another one is opened.
@@ -181,7 +196,7 @@ async function raInlineElementsMount(p,type,total){
    paymentMethodOrder:mode==='live'&&p.host!=='testweb.phonelabs.co.uk'?['card','apple_pay','google_pay']:['card','apple_pay','google_pay','klarna'],
    wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
   });
-  paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});
+  paymentElement.on('loaderror',()=>{button.disabled=true;raHide(retry,false);status.textContent='Payment form unavailable. Retry the same payment.'});
   paymentElement.mount(payment);
   async function confirm(){
    if(confirming||!retry.hidden||!panel.isConnected||!valid(actions.getSession()))return;
@@ -199,10 +214,10 @@ async function raInlineElementsMount(p,type,total){
   // Re-render/edit/back must tear down the old iframe, never make a new provider session for the same request.
   observer=new MutationObserver(()=>{if(!panel.isConnected){observer.disconnect();try{paymentElement?.destroy();}catch{}}});
   observer.observe(document.body,{childList:true,subtree:true});
-  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+  raShowPayment(spot||panel);
  }catch{
   try{paymentElement?.destroy();}catch{}
-  button.disabled=true;retry.hidden=false;
+  button.disabled=true;raHide(retry,false);
   status.textContent='The secure payment form could not load. No payment is confirmed. Retry the same payment; do not make a new booking.';
  }
 }
