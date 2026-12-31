@@ -1228,6 +1228,11 @@ onlinepaylook)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
   ;;
 
+addresslook|addresstry|addressapply|addressundo)
+  # Owner asked 31 Dec 2026: one domain's two addresses go to the shop that owns them. look and try change nothing.
+  "$PHP" "$ROOT/deploy/cpanel/address-to-shop.php" "$L" "$CTL/address-to-shop.json" "${ACTION#address}" "$H/backups/address-to-shop" 2>&1 | tail -40
+  ;;
+
 setuponelook|setuponerun)
   # Owner asked 31 Dec 2026: one domain's pos. and testweb. addresses. look changes nothing; run is one turn of the normal setup.
   "$PHP" "$ROOT/deploy/cpanel/setup-one.php" "$L" "$CTL/setup-one" "${ACTION#setupone}" 2>&1 | tail -40
