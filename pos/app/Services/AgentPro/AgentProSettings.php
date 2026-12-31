@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /** Everything Super Admin can change about Repair Agent Pro. The figures are the owner's draft plan of 22 Dec 2026. */
 final class AgentProSettings
 {
-    public const TIERS = ['lite' => 'Repair Agent Lite', 'standard' => 'Repair Agent Standard', 'premium' => 'Repair Agent Premium', 'pro' => 'Repair Agent Pro', 'pro_plus' => 'Repair Agent Pro Plus'];
+    public const TIERS = ['lite' => 'Eva Lite', 'standard' => 'Eva Standard', 'premium' => 'Eva Plus', 'pro' => 'Eva Pro', 'pro_plus' => 'Eva Pro Plus'];
     public const PROVIDERS = ['anthropic' => 'Anthropic (Claude)', 'openai' => 'OpenAI'];
 
     /** Never offered to the agent: they charge money, message customers, or touch tax, payments or outside access. */

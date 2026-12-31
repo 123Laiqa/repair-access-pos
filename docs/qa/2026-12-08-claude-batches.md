@@ -2920,3 +2920,15 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `RA_PHONE_MATCH_SHOPS=24,46,47,48`: the test shop has the old menu words too, with Eva's guide to them.
 - Undo: `RA_BOOKING_RETRY_SHOPS=0`, `RA_PHONE_MATCH_SHOPS=46,47,48`, or revert the merge.
 - `chatfind`: read-only look whether a website chat arrived.
+### The plans are now Eva Lite £9.99, Eva Standard £19.99, Eva Plus £39.99 and Eva Pro £99.99 a month (same branch)
+
+- Asked on the call, 31 Dec 2026: "should the Eva plans become £9.99, £19.99, £39.99 and £99.99, or stay at £9, £19, £39 and £99?" Owner: "No, no, 9.99, 19.99, 39.99, and 99.99."
+- Migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`: data only, on the four rows in `ra_marketing_plans`. It sets the name, the price, the service ("Eva plans") and "Repair Agent" in the first line and in Pro's summary. The keys and what each plan includes stay the same.
+- **Changed by hand in Super Admin:** left alone, field by field. The audit log lists what was changed and what was left (`marketing.eva_plans`).
+- **Shops that already asked for a plan, or have one:** they keep their price, also when they pay by bank transfer and each month after. Before this, a shop that had asked at £9 would have been charged today's price. If the plan's price goes down, they pay the lower one. A plan already being paid keeps the old name on its payments.
+- `deploy/cpanel/plan-price-check.php` (read-only) now also prints how many shops are on another price (counts, no names) and what the migration left. **Run it before and after the release.** Live has not been looked at from here.
+- The new names are also in the plans page, bank transfer pages, Super Admin labels, jobs in each plan, the usage page and the app's plan name. Tier `premium` was "Repair Agent Premium" and is now Eva Plus, the plan that switches it on. The chat's own heading, the Repair Agent Pro app and its Super Admin page keep their names.
+- Single services on the plans page now show pence too; £29.99 was shown as £30.
+- **Not behind a switch:** the names and prices change for every shop that can see the plans page as soon as this is released.
+- Tests: full suite with main at beb892c1 merged: 3,811, no failures, 1 skipped. The migration was run up, down and up on MariaDB 10.11, with a price changed by hand. Looked at on phone and computer width.
+- Undo: roll back that one migration (it puts back only what it changed) and revert the commit. Older code also works with the new names, but would call a payment "Repair Agent Eva Lite, one month".
