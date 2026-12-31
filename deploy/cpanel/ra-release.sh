@@ -793,6 +793,11 @@ phoneviewcheck)
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 19 25 46 47 48 2>&1 | tail -40
   ;;
 
+appcheckoutlook)
+  # Read-only: shop 44, checkout inside the Android app and its camera scan boxes. Rolled back.
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/app-checkout-look.php" "$L" 44 2>&1 | tail -40 | cut -c1-400
+  ;;
+
 phoneevacheck)
   # Read-only: opens every page of the phone app for the sample shop, the test shop and SPT, and lists any that still name Eva.
   timeout 400 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 23 2>&1 | tail -60
