@@ -3077,3 +3077,4 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Test websites opened at 390 and 1280: numbers, address, terms, privacy and social links show; both policy pages of shop 50 open. Shop 50's booking walks to the last step at both sizes, nothing sent.
 - Seen: the map link saved for shop 39 is not shown by the website design.
 - Undo: `shopdetailsundo`.
+- 21:57 UTC: the hours line for shop 50 added on the owner's request, shown at both sizes; bookings unchanged. `shopdetailsundo` now takes out only this line; the 12 above are in the older `before-*.json` beside it.
