@@ -308,11 +308,12 @@ class RaPhoneAccountsController extends RaPhoneTradeController
             $s->pay = $s->acct ? ($s->due ? ($s->paid ? 'Part paid' : 'On account') : 'Paid') : ['cash' => 'Cash', 'card_recorded' => 'Card', 'bank_transfer_recorded' => 'Bank transfer'][$s->payment_method] ?? ucfirst(str_replace('_', ' ', $s->payment_method));
             return $s;
         };
-        if (!empty($d['format'])) return PhoneSheet::download('sales', array_column(self::SALES, 0), (clone $q)->limit(20000)->get()->map($dress)->map(fn ($s) => [(string) $s->id, substr($s->created_at, 0, 16), $s->company ?? 'Walk-in', $s->phone, (string) $s->items, $s->amount, (int) $s->discount ?: null, (int) $s->total, $s->due ?: null, $s->note, $s->type, $s->person, $s->pay]), $d['format']);
+        $columns = \App\Services\Phones\OldWords::columns($r->user(), 'sales', self::SALES); // the old words only, so each stays in its place
+        if (!empty($d['format'])) return PhoneSheet::download('sales', array_column($columns, 0), (clone $q)->limit(20000)->get()->map($dress)->map(fn ($s) => [(string) $s->id, substr($s->created_at, 0, 16), $s->company ?? 'Walk-in', $s->phone, (string) $s->items, $s->amount, (int) $s->discount ?: null, (int) $s->total, $s->due ?: null, $s->note, $s->type, $s->person, $s->pay]), $d['format']);
         $page = $q->paginate((int) ($d['rows'] ?? 50))->withQueryString();
         $page->getCollection()->transform($dress);
         $sent = DB::table('ra_sale_sends')->where('ra_shop_id', $shop)->whereIn('ra_sale_id', $page->pluck('id'))->whereIn('status', ['sent', 'opened'])->orderBy('id')->get()->groupBy('ra_sale_id');
-        return view('ra.accounts.sales', ['page' => $page, 'columns' => self::SALES, 'f' => $d['f'] ?? [], 'imei' => $d['imei'] ?? '', 'from' => $d['from'] ?? '', 'to' => $d['to'] ?? '', 'rows' => (int) ($d['rows'] ?? 50), 'sent' => $sent, 'fix' => PhoneRules::on() && PhoneRules::may($r->user(), 'correct')]);
+        return view('ra.accounts.sales', ['page' => $page, 'columns' => $columns, 'f' => $d['f'] ?? [], 'imei' => $d['imei'] ?? '', 'from' => $d['from'] ?? '', 'to' => $d['to'] ?? '', 'rows' => (int) ($d['rows'] ?? 50), 'sent' => $sent, 'fix' => PhoneRules::on() && PhoneRules::may($r->user(), 'correct')]);
     }
 
     /** A sale this person may see. */

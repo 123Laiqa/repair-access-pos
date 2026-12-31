@@ -22,6 +22,7 @@ final class PhoneList
      */
     public static function show(Request $r, string $name, array $cols, iterable $rows, array $more = [])
     {
+        $cols = OldWords::columns($r->user(), $name, $cols, is_string($k = $r->route('kind') ?? $r->query('kind')) ? $k : null);
         $d = $r->validate(['f' => 'nullable|array', 'f.*' => 'nullable|string|max:80', 'q' => 'nullable|string|max:80', 's' => 'nullable|string|max:40', 'rows' => 'nullable|integer|in:'.implode(',', self::ROWS), 'format' => 'nullable|in:xlsx,csv', 'page' => 'nullable|integer|min:1']);
         $f = array_filter(array_intersect_key(array_map(fn ($v) => trim((string) $v), $d['f'] ?? []), $cols), 'strlen');
         $q = trim((string) ($d['q'] ?? ''));

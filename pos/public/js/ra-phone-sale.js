@@ -5,6 +5,11 @@
   var draft = set.draft ? set.draft.id : null, owed = 0, timer = null, saving = false, again = false, finished = false, ready = false, unknown = [];
   function uuid() { return crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, function (c) { return (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16); }); }
   var lines = [], hasTax = Object.keys(set.taxes).length > 0, busy = false, queue = [];
+  // The columns of the list of every item. A shop matched to its old POS has them in that order (set.old, from the page).
+  var cols = set.old ? set.old.cols : ['imei', 'item', 'info', 'at', 'cost', 'tax', 'qty', 'price', 'off'];
+  // How many IMEIs are typed in a box, counted the way the server splits them.
+  function tally(box, out) { if (!$(box) || !$(out)) return; var show = function () { var seen = {}; $(box).value.toUpperCase().split(/[\s,;]+/).forEach(function (t) { t = t.replace(/-/g, ''); if (t) seen[t] = 1; }); $(out).textContent = Object.keys(seen).length; }; $(box).addEventListener('input', show); show(); return show; }
+  var manyN = tally('s-many', 's-manyn'), newN = tally('n-imei', 'n-imein');
   function el(t, props, kids) { var e = document.createElement(t); Object.keys(props || {}).forEach(function (k) { if (k in e && k !== 'list') e[k] = props[k]; else e.setAttribute(k, props[k]); }); (kids || []).forEach(function (c) { if (c !== null) e.append(c); }); return e; }
   // Whole pennies only. Empty = nothing typed, NaN = not a price.
   function pence(s) { s = String(s).replace(/[£,\s]/g, ''); if (s === '') return null; var m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(s); return m ? Number(m[1]) * 100 + Number(((m[2] || '') + '00').slice(0, 2)) : NaN; }
@@ -43,7 +48,7 @@
   function own(d) { d.own = []; ['bank', 'terms'].forEach(function (k) { var t = $('s-w-' + k); if (t && t.value.trim().replace(/\r/g, '') !== String(set.words[k] || '').trim().replace(/\r/g, '')) { d.own.push(k); d['own_' + k] = t.value; } }); return d; }
   function day() { return $('s-on') ? $('s-on').value || null : null; }
   function use() { return owed > 0 && !!$('d-use') && $('d-use').checked; }
-  function foot() { note(); $('s-gt').textContent = cur.money(mine()); $('s-total').textContent = !cur.ok() ? 'Type the rate' : cur.money(mine()) + (cur.code() ? ' (' + money(goods()) + ')' : ''); tick(); var n = lines.reduce(function (t, l) { return t + l.q; }, 0); $('s-count').textContent = n + (n === 1 ? ' item' : ' items'); $('s-go').disabled = !lines.length; if (ready) keep(); }
+  function foot() { note(); $('s-gt').textContent = cur.money(mine()); $('s-total').textContent = !cur.ok() ? 'Type the rate' : cur.money(mine()) + (cur.code() ? ' (' + money(goods()) + ')' : ''); tick(); var n = lines.reduce(function (t, l) { return t + l.q; }, 0); $('s-count').textContent = set.old ? n : n + (n === 1 ? ' item' : ' items'); if ($('s-gq')) $('s-gq').textContent = n; $('s-go').disabled = !lines.length; if (ready) keep(); }
   function price(value, label, save) {
     var i = el('input', { className: 'bs-in', inputMode: 'decimal', value: value === null ? '' : plain(value) }); i.setAttribute('aria-label', label);
     i.addEventListener('change', function () { var p = pence(i.value); if (p !== p || p === null) { i.style.borderColor = '#d64545'; save(null); } else save(p); });
@@ -65,7 +70,8 @@
       if (hasTax) { tax = el('select', { style: 'width:130px' }, Object.keys(set.taxes).map(function (k) { return el('option', { value: k, textContent: set.taxes[k], selected: k === l.tax }); })); tax.setAttribute('aria-label', 'VAT for ' + (l.s || l.name)); tax.addEventListener('change', function () { l.tax = tax.value; }); }
       var off = el('button', { type: 'button', className: 'btn soft', textContent: 'Remove' }); off.setAttribute('aria-label', 'Remove ' + (l.s || l.name)); off.addEventListener('click', function () { lines.splice(lines.indexOf(l), 1); draw(); });
       var detail = l.s ? l.name + (l.detail ? ' · ' + l.detail : '') : l.name;
-      list.append(el('tr', {}, [el('td', { textContent: l.s || '' }), el('td', {}, [detail, l.wait ? el('div', { className: 'tiny', textContent: 'Margin VAT not confirmed yet' }) : null]), el('td', { textContent: l.info }), el('td', { textContent: l.at || '' }), el('td', { className: 'ph-num bs-cost', textContent: l.cost === null ? 'Not known' : money(l.cost) }), hasTax ? el('td', {}, [tax]) : null, el('td', { className: 'ph-num' }, [qty]), el('td', { className: 'ph-num' }, [price(l.p, 'Price of ' + (l.s || l.name), function (p) { l.p = p; l.own = true; draw(); })]), el('td', {}, [off])]));
+      var cells = { imei: el('td', { textContent: l.s || '' }), item: el('td', {}, [detail, l.wait ? el('div', { className: 'tiny', textContent: 'Margin VAT not confirmed yet' }) : null]), info: el('td', { textContent: l.info }), at: el('td', { textContent: l.at || '' }), cost: el('td', { className: 'ph-num bs-cost', textContent: l.cost === null ? 'Not known' : money(l.cost) }), tax: hasTax ? el('td', {}, [tax]) : null, qty: el('td', { className: 'ph-num' }, [qty]), price: el('td', { className: 'ph-num' }, [price(l.p, 'Price of ' + (l.s || l.name), function (p) { l.p = p; l.own = true; draw(); })]), off: el('td', {}, [off]) };
+      list.append(el('tr', {}, cols.map(function (k) { return cells[k]; })));
     });
     if (!lines.length) { body.append(el('tr', {}, [el('td', { colSpan: 5, textContent: 'Nothing scanned yet.' })])); list.append(el('tr', {}, [el('td', { colSpan: hasTax ? 9 : 8, textContent: 'Your list shows here.' })])); }
     foot();
@@ -105,10 +111,12 @@
   function shape() {
     var acc = $('n-type').value === 'Accessory', margin = !acc && $('n-tax') && $('n-tax').value === 'margin';
     document.querySelectorAll('[data-n]').forEach(function (f) { f.hidden = f.dataset.n === 'acc' ? !acc : f.dataset.n === 'margin' ? !margin : acc; });
+    var kind = document.querySelector('[name=n-kind][value=' + (acc ? 'acc' : 'one') + ']'); if (kind) kind.checked = true; if (newN) newN();
   }
   if ($('s-new')) {
     var key = uuid();
     $('n-type').addEventListener('change', shape); if ($('n-tax')) $('n-tax').addEventListener('change', shape);
+    document.querySelectorAll('[name=n-kind]').forEach(function (k) { k.addEventListener('change', function () { var acc = k.value === 'acc'; if (acc !== ($('n-type').value === 'Accessory')) $('n-type').value = acc ? 'Accessory' : 'Phone'; shape(); }); });
     $('s-prod').addEventListener('click', function () { fresh = true; offer(); (unknown.length ? $('n-model') : $('n-imei')).focus(); });
     $('n-no').addEventListener('click', function () { fresh = false; unknown = []; $('n-imei').value = ''; offer(); bad($('s-bad'), ''); $('s-q').focus(); });
     $('n-go').addEventListener('click', function () {
@@ -132,9 +140,11 @@
   $('s-acc').addEventListener('click', function () { bad($('a-bad'), ''); $('s-new-acc').showModal(); }); $('a-no').addEventListener('click', function () { $('s-new-acc').close(); });
   $('a-f').addEventListener('submit', function (e) {
     e.preventDefault(); var d = { kind: 'customer' }, b = $('a-go'); Array.prototype.forEach.call($('a-f').elements, function (i) { if (i.name) d[i.name] = i.value; }); b.disabled = true;
-    post(set.accUrl, d).then(function (j) { var t = j.name + (j.phone ? ' · ' + j.phone : '') + ' · #' + j.customer; $('s-cl').append(el('option', { value: t })); $('s-c').value = t; if (d.vat_number) set.vat[j.customer] = d.vat_number; $('a-f').reset(); $('s-new-acc').close(); if (lines.length) keep(); $('s-q').focus(); }).catch(function (x) { bad($('a-bad'), x.message); }).finally(function () { b.disabled = false; });
+    post(set.accUrl, d).then(function (j) { var t = j.name + (j.phone ? ' · ' + j.phone : '') + ' · #' + j.customer; $('s-cl').append(el('option', { value: t })); $('s-c').value = t; if (d.vat_number) set.vat[j.customer] = d.vat_number; if (d.currency) { set.uses[j.customer] = d.currency; if (!lines.length) cur.set(d.currency); } $('a-f').reset(); $('s-new-acc').close(); if (lines.length) keep(); $('s-q').focus(); }).catch(function (x) { bad($('a-bad'), x.message); }).finally(function () { b.disabled = false; });
   });
-  $('s-manyb').addEventListener('click', function () { add($('s-many').value); $('s-many').value = ''; $('s-manyw').hidden = true; $('s-paste').setAttribute('aria-expanded', false); $('s-q').focus(); });
+  function shut() { $('s-many').value = ''; if (manyN) manyN(); $('s-manyw').hidden = true; $('s-paste').setAttribute('aria-expanded', false); $('s-q').focus(); }
+  $('s-manyb').addEventListener('click', function () { add($('s-many').value); shut(); });
+  if ($('s-manyx')) $('s-manyx').addEventListener('click', shut);
   if ($('s-b')) $('s-b').addEventListener('change', function () { if (lines.length && !confirm('Change branch and clear this list?')) { $('s-b').value = set.branch; return; } finished = true; lines = []; location = set.page + '?branch=' + $('s-b').value; });
   window.addEventListener('beforeunload', function (e) { if (lines.length && !finished && $('s-kept').textContent !== 'Draft kept') e.preventDefault(); });
   function how() { return document.querySelector('[name=pay]:checked').value; }
@@ -143,7 +153,8 @@
     document.querySelectorAll('[data-pay]').forEach(function (f) { f.hidden = !(h === 'split' || (h === 'cash' && f.dataset.pay === 'cash')); });
     if ($('d-bw')) $('d-bw').hidden = h !== 'bank' && h !== 'split';
     var got = 0; if (h === 'split') ['cash', 'card', 'bank'].forEach(function (k) { got += pence($('d-' + k).value) || 0; }); else if (h === 'cash') got = pence($('d-cash').value) || t; else got = h === 'account' ? 0 : t;
-    var left = t - got; $('d-leftn').textContent = left > 0 ? 'Left on their account' : 'Change'; $('d-left').textContent = left === left ? money(Math.abs(left)) : '';
+    var left = t - got; if ($('d-credit')) { $('d-crw').hidden = !(left > 0); $('d-credit').value = left > 0 ? money(left) : ''; $('d-leftn').parentNode.hidden = left > 0; }
+    $('d-leftn').textContent = left > 0 ? 'Left on their account' : 'Change'; $('d-left').textContent = left === left ? money(Math.abs(left)) : '';
   }
   $('s-go').addEventListener('click', function () {
     if (lines.some(function (l) { return l.p === null; })) { bad($('s-bad'), 'Type a price for every item.'); return; }

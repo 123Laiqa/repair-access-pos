@@ -334,7 +334,6 @@ class RaGoogleDriveTest extends TestCase
         $this->connect($s['owner']);
         $c = DB::table('ra_google_drive_connections')->where('ra_shop_id', $s['shop'])->first();
         $seen = json_decode($c->seen, true);
-        // From the 1st: on the 31st, a month back from today is still this month.
         $seen['report_month'] = now()->startOfMonth()->subMonth()->format('Y-m');
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['seen' => json_encode($seen)]);
         $this->actingAs($s['owner'])->post('/pos/google-drive/sync');

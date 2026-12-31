@@ -159,6 +159,18 @@ class RaEvaPhoneTraderTest extends TestCase
         foreach (['Stock in by IMEI', 'Trade-in', 'Receive a payment', 'Make a payment', 'Draft sales', 'Phone deliveries', 'Bulk sale', 'Repair prices'] as $p) $this->assertArrayHasKey($p, $pages);
     }
 
+    public function test_she_knows_the_words_of_the_old_pos_where_the_screens_use_them(): void
+    {
+        $names = array_keys(EvaVoice::pages($this->owner)); $this->assertStringNotContainsString('words of the shop\'s old POS', $this->said($this->owner));
+        config(['ra_phone_layout.match' => (string) $this->shop]); $said = $this->said($this->owner); $this->assertStringContainsString('words of the shop\'s old POS', $said);
+        $this->assertSame($names, array_keys(EvaVoice::pages($this->owner))); // her page names stay, so the guide and the test still fit
+        preg_match_all('/- [^"\\\\]+, \\\\"([^"\\\\]+)\\\\": ([^"\\\\]+)/', $said, $m); $old = array_combine($m[1], $m[2]); $this->assertGreaterThan(20, count($m[1]));
+        foreach ($m[2] as $n) $this->assertContains($n, $names);
+        $this->assertSame(['Phones by IMEI', 'Inventory', 'Stock in by IMEI', 'Bulk sale', 'Trade-in', 'Receive a payment'], [$old['IMEI Stock'], $old['Non-IMEI Stock'], $old['Add New Parcel'], $old['Create Bulk Sale'], $old['Create Trade-in'], $old['Receive Payment']]);
+        $this->assertStringContainsString('- Accounts, \\"View\\": Accounts', $said); // two groups have a "View", so each line says its group
+        $this->assertStringNotContainsString('words of the shop\'s old POS', $this->said($this->other));
+    }
+
     public function test_the_typed_chat_keeps_to_the_same_switch(): void
     {
         $call = new \ReflectionMethod(\App\Services\AgentChat\RaAgentTyped::class, 'call'); $t = (object) ['id' => 1];
