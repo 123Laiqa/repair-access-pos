@@ -3038,7 +3038,21 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Search asks the server by name, phone or email, so it reaches past the 400 customers the list holds. Merged, erased and the shared walk-in record are left out of the list and the search. After an error the chosen customer stays chosen even outside the first 400.
 - An exchange with an original customer stays locked to them and has no buttons.
 - Switch `RA_CHECKOUT_CUSTOMERS_SHOPS`, `0` by default (`44` is House of Repairs, `all` for every shop). A shop not listed keeps exactly the checkout it had. Allowed values are in `ra-release.sh`. No database change. Two routes, 404 when off: `ra.checkout.customers`, `ra.checkout.customers.create`.
-- Tests: full suite in four parts, 3,892 tests, no failures, 2 skipped (RaSalesSiteTest needed `website/posweb/build.py` run first), then `RaCheckoutCustomerTest` 7 of 7 with its exchange test added. Browser: `tests/browser/checkout-customer.cjs`, five parts, all pass: 52 chosen layouts at 1366 and 390, whole sales on the standard, earlier and four chosen layouts, some at 820 too.
+- Tests: full suite in four parts, 3,894 tests, no failures, 2 skipped (RaSalesSiteTest needed `website/posweb/build.py` run first), including `RaCheckoutCustomerTest` 8 of 8. Browser: `tests/browser/checkout-customer.cjs`, five parts, all pass: 52 chosen layouts at 1366 and 390, whole sales on the standard, earlier and four chosen layouts, some at 820 too.
 - Not proven: MariaDB (SQLite only), a real card terminal (answers faked), a real shop.
 - Known: a number saved as 07… and typed as +44… is found by search, but the existing duplicate check does not treat them as the same.
 - Undo: revert the commit. Customers added meanwhile are ordinary records and stay.
+
+## New customer at checkout: live for shop 44 only (31 Dec, 13:08 UTC, owner's yes)
+
+- PR 527, live 7d2e356d, `RA_CHECKOUT_CUSTOMERS_SHOPS=44`. Full suite no failures, 2 skipped; browser parts 1-3 passed.
+- `tillcustomercheck` on the live database, rolled back: shop 44 button, search, add 201, same person again 409, found by phone; shops 3, 19, 24 as before.
+- Undo: `RA_CHECKOUT_CUSTOMERS_SHOPS=0`, or revert the merge. The shop details correction list was tried only; nothing saved, on hold.
+## Find a page in AI view (31 Dec, owner's request, not released)
+
+- A search box under the shop name in AI view. It finds menus, pages and features with the same list and word matching as "Find a page" in Classic view, so a person only sees what their role may open. It does not search customers, repairs or stock.
+- Results replace the side menu while something is typed; Escape or opening one brings it back. A result opens beside the chat, and what was typed to the assistant stays. Arrow keys and Enter work. A lost connection says so and typing again retries.
+- Switch `RA_AI_VIEW_FIND_SHOPS`, `0` by default (`44` is House of Repairs, `all` for every shop). Allowed values are in `ra-release.sh`. No database change, no new route. Separate from `RA_CHECKOUT_CUSTOMERS_SHOPS`.
+- Tests: full suite in four parts, 3,895 tests, no failures, 2 skipped, with the sales pages built first; includes `RaAiViewFindTest`. Browser: `tests/browser/ai-view-find.cjs` passes at computer, tablet and phone sizes in Chromium.
+- Not proven: a real shop, Safari or Firefox, the release script beyond a syntax check.
+- Undo: set the switch to `0`, or revert the commit.

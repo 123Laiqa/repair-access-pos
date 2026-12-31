@@ -10,6 +10,7 @@
 <body class="ap">
 <button type="button" class="ap-shade" aria-label="Close menu" onclick="document.body.classList.remove('ap-open')"></button>
 <aside class="ap-side" id="ap-side"><div class="ap-shop"><a class="ap-mark" href="{{ route('ra.agent') }}" aria-label="Repair Agent">RA</a><b>{{ \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', $me->ra_shop_id)->value('name') }}</b><button type="button" class="ap-x" aria-label="Close menu" onclick="document.body.classList.remove('ap-open')">@include('ra.agent._icon', ['n' => 'x'])</button></div>
+@if(\App\Services\AgentChat\RaAgentChat::finds((int) $me->ra_shop_id))@include('ra.agent._find')@endif
 @if($chat)<button type="button" class="rc-new">@include('ra.agent._icon', ['n' => 'slip'])New chat</button>@else<a class="rc-new" href="{{ route('ra.agent') }}">@include('ra.agent._icon', ['n' => 'slip'])New chat</a>@endif
 <nav class="ap-tiles" aria-label="POS menu">@foreach($first as $i)<a href="{{ $in($i['url']) }}">@include('ra.agent._icon', ['n' => $i['icon']])<span>{{ $i['label'] }}</span></a>@endforeach
 @if($chat)<button type="button" class="ap-pages">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></button>@else<a href="{{ route('ra.agent', ['all' => 1]) }}">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></a>@endif</nav>
