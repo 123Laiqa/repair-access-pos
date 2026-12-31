@@ -34,6 +34,26 @@ final class GridPhones
     }
 
     /**
+     * The price pages are filled from the shop's list of models, so a trader whose phones only ever came in by IMEI saw an empty grid there
+     * (customer's report, 31 Dec 2026). This is what the page shows below its own grid: every kind of phone in stock, a row for each model and
+     * size, a column for each grade, with the phones' own price and how many there are. Reads only, and only this person's branches.
+     * @return array{grades: list<string>, rows: list<array{name: string, n: int, cells: array<string, array{n: int, low: ?int, high: ?int}>}>, n: int, prices: string}|null
+     */
+    public static function shown(?object $u, ?string $route, ?string $tab = null): ?array
+    {
+        if (!in_array($route, ['ra.price-grid', 'ra.grid.devices', 'ra.prices'], true) || ($route === 'ra.prices' && $tab !== 'buy') || !PhoneTrade::for($u)) return null;
+        $shop = (int) $u->ra_shop_id;
+        $kinds = PhoneReports::kinds($shop, \App\Models\RaBranch::availableTo($u)->pluck('id')->all(), 'own');
+        if ($kinds->isEmpty()) return null;
+        $grades = $kinds->pluck('grade')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+        $rows = $kinds->groupBy(fn ($k) => mb_strtolower($k['make'].'|'.$k['model'].'|'.$k['capacity']))->map(function ($g) {
+            $cells = $g->groupBy('grade')->map(fn ($c) => ['n' => (int) $c->sum('have'), 'low' => $c->whereNotNull('low')->min('low'), 'high' => $c->whereNotNull('high')->max('high')])->all();
+            return ['name' => trim($g[0]['make'].' '.$g[0]['model'].' '.$g[0]['capacity']), 'n' => (int) $g->sum('have'), 'cells' => $cells];
+        })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+        return ['grades' => array_map('strval', $grades), 'rows' => $rows, 'n' => (int) $kinds->sum('have'), 'prices' => PhoneRules::may($u, 'prices') && \Illuminate\Support\Facades\Route::has('ra.phones.rates') ? route('ra.phones.rates') : ''];
+    }
+
+    /**
      * Phones in stock with a price that is not the grid's.
      * $only: ['cells' => [['d' => model id, 'g' => GB, 'key' => grade, 'c' => colour], ...]] or ['products' => [ids]], or empty for every phone.
      * @return array{rows: list<array>, phones: int, elsewhere: int, colours: list<array>, off: list<array>}

@@ -2857,3 +2857,16 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Switch `RA_BOOKING_RETRY_SHOPS` (`0`, `3` or `all`), off. No migration.
 - Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 146 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
 - Undo: the switch to `0`, or revert the commit.
+## 31 Dec 2026: phone trader screens matched to the old POS, words and order (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
+
+Owner: "screen by screen matching, word by word matching, and the sequence should also match". Every page, with what is matched, different on purpose, not possible or waiting: `docs/qa/2026-12-31-old-pos-match.md`.
+
+- **Source**: the owner's list "exact words and order" (31 Dec: the left menu and part 1) and the owner's capture of the old lists (24 Nov). Both private. No word was made up. Part 2 of the list, all other pages, was not written yet.
+- **Switch** `RA_PHONE_MATCH_SHOPS` (`ra_phone_layout.match`), default `0`, only for a shop with the phone trader screens. A test copy is not on by itself; `ra-release.sh` has to learn the name and the shop numbers.
+- **With it on**: the whole left menu and quick links in the old order; the headings of 26 lists, old columns first; three page titles; the sale page "Create New Bulk Sales" with its pop-ups; the Activity Report with Simple, Detailed, Sale, Sale & Purchase, Purchase and IMEIs Sold. A report figure is shown only when our records give it for certain.
+- **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
+- **Changed for every phone trader shop, switch or not**: `PhoneReports::lines` and `backLines` read three more columns each (no change to any figure or page).
+- **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block; and six meanings to confirm (in the table file).
+- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
+- Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite on the final code with `main` at PR 516 merged in, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`, in `RaPilotExchangeTest` and `RaBuySellCheckoutTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first. MariaDB was not available here.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.

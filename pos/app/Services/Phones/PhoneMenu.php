@@ -61,7 +61,7 @@ final class PhoneMenu
         $best = null;
         $features = RaShopFeatures::states((int) $u->ra_shop_id);
         $out = [];
-        foreach (self::MENU as $key => [$title, $icon, $items]) {
+        foreach (OldWords::menu($u, self::MENU) as $key => [$title, $icon, $items]) {
             $in = [];
             foreach ($items as $i) {
                 if (is_string($i)) { $in[] = ['head' => $i]; continue; }

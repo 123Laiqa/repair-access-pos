@@ -13,6 +13,8 @@ return [
     'eva' => (string) env('RA_EVA_PHONE_LAYOUT_SHOPS', '0'),
     // Eva may save stock and prices on this menu. While this is off she opens the page and the person saves.
     'eva_changes' => (string) env('RA_EVA_PHONE_CHANGES_SHOPS', '0'),
+    // The menu, list names and column headings use the words and order of the shop's old POS (owner, 31 Dec 2026). See App\Services\Phones\OldWords.
+    'match' => (string) env('RA_PHONE_MATCH_SHOPS', '0'),
 
     // Saves of stock and prices that Eva leaves to the person while eva_changes is off. Only shops on the phone trader menu.
     'eva_waits' => [

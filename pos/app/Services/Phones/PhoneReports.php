@@ -126,12 +126,17 @@ final class PhoneReports
         return ['heads' => $heads, 'rows' => $rows->values(), 'sum' => $sum, 'note' => $note];
     }
 
-    private static function lines(int $shop, array $branches, string $a, string $b): Collection
+    /** How many sale lines one report reads. A report that reaches it would be short, so OldActivity shows nothing then. */
+    public const MOST = 50000;
+
+    /** Every line of the completed sales between two moments, with its cost and profit. $a and $b are PhoneMoves::day() times. */
+    public static function lines(int $shop, array $branches, string $a, string $b): Collection
     {
         RaSaleCosts::stamp($shop);
         return DB::table('ra_sale_lines as l')->join('ra_sales as s', 's.id', '=', 'l.ra_sale_id')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->leftJoin('ra_sale_extras as e', 'e.ra_sale_id', '=', 's.id')->leftJoin('ra_serial_units as u', 'u.id', '=', 'l.ra_serial_unit_id')->leftJoin('ra_sale_line_costs as k', 'k.ra_sale_line_id', '=', 'l.id')
-            ->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed')->where('s.created_at', '>=', $a)->where('s.created_at', '<', $b)->orderBy('s.id')->orderBy('l.id')->limit(50000)
-            ->get(['s.id as sale', 's.created_at as at', 'c.name as customer', 'e.sale_type as type', 'u.serial', 'l.product_name as name', 'l.quantity as qty', 'l.line_pence', 'l.vat_pence', 'k.unit_cost_pence'])
+            ->leftJoin('users as w', 'w.id', '=', 's.user_id')
+            ->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed')->where('s.created_at', '>=', $a)->where('s.created_at', '<', $b)->orderBy('s.id')->orderBy('l.id')->limit(self::MOST)
+            ->get(['s.id as sale', 's.created_at as at', 'c.name as customer', 'e.sale_type as type', 'u.serial', 'l.product_name as name', 'l.quantity as qty', 'l.line_pence', 'l.vat_pence', 'k.unit_cost_pence', 'l.sku', 'l.ra_serial_unit_id as unit', 'w.name as staff'])
             ->map(function ($l) { $l->qty = (int) $l->qty; $l->gross = (int) $l->line_pence; $l->vat = (int) $l->vat_pence; $l->cost = (int) $l->unit_cost_pence * $l->qty; $l->profit = $l->gross - $l->vat - $l->cost; return $l; });
     }
 
@@ -157,11 +162,12 @@ final class PhoneReports
         });
     }
 
-    private static function backLines(int $shop, array $branches, string $a, string $b): Collection
+    /** Every line that customers brought back between two moments, by the time the return was approved. */
+    public static function backLines(int $shop, array $branches, string $a, string $b): Collection
     {
-        return DB::table('ra_sale_return_lines as r')->join('ra_sale_returns as t', 't.id', '=', 'r.ra_sale_return_id')->leftJoin('ra_sale_line_costs as k', 'k.ra_sale_line_id', '=', 'r.ra_sale_line_id')->leftJoin('ra_phone_return_units as x', fn ($j) => $j->on('x.ra_sale_return_id', '=', 't.id')->whereRaw('x.ra_serial_unit_id = (SELECT l.ra_serial_unit_id FROM ra_sale_lines l WHERE l.id = r.ra_sale_line_id)'))
+        return DB::table('ra_sale_return_lines as r')->join('ra_sale_returns as t', 't.id', '=', 'r.ra_sale_return_id')->leftJoin('ra_sale_line_costs as k', 'k.ra_sale_line_id', '=', 'r.ra_sale_line_id')->leftJoin('ra_sale_lines as sl', 'sl.id', '=', 'r.ra_sale_line_id')->leftJoin('ra_phone_return_units as x', fn ($j) => $j->on('x.ra_sale_return_id', '=', 't.id')->whereRaw('x.ra_serial_unit_id = (SELECT l.ra_serial_unit_id FROM ra_sale_lines l WHERE l.id = r.ra_sale_line_id)'))
             ->where('t.ra_shop_id', $shop)->whereIn('t.ra_branch_id', $branches)->whereIn('t.status', ['approved', 'completed'])->where('t.approved_at', '>=', $a)->where('t.approved_at', '<', $b)
-            ->get(['t.approved_at as at', 'r.quantity as qty', 'r.amount_pence as gross', 'r.vat_pence as vat', 'r.restock', 'k.unit_cost_pence as cost', 'x.id as owned']);
+            ->get(['t.approved_at as at', 'r.quantity as qty', 'r.amount_pence as gross', 'r.vat_pence as vat', 'r.restock', 'k.unit_cost_pence as cost', 'x.id as owned', 'sl.sku', 'sl.ra_sale_id as sale']);
     }
 
     private static function returned(int $shop, array $branches, string $from, string $to): Collection

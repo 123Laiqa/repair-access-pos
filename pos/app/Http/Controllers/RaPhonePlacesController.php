@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Currency, PhoneList, PhoneMoves, PhoneNames, PhoneReports, PhoneRules, PhoneReturns, PhoneSheet, PhoneStock, PhoneTrade as T, ReturnPaper};
+use App\Services\Phones\{Currency, OldActivity, OldWords, PhoneList, PhoneMoves, PhoneNames, PhoneReports, PhoneRules, PhoneReturns, PhoneSheet, PhoneStock, PhoneTrade as T, ReturnPaper};
 use App\Services\RaPriceLists;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -351,14 +351,40 @@ class RaPhonePlacesController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $show = $r->hasAny(['form', 'from', 'to', 'format']); // opened from the menu it asks what to show first
-        $form = $r->validate(['form' => 'nullable|in:'.implode(',', array_keys(PhoneReports::FORMS)), 'format' => 'nullable|in:xlsx,csv,slip'])['form'] ?? 'imeis';
+        // A phone trader matched to its old POS gets that POS's report types first, then ours that it doesn't have.
+        $old = OldWords::for($r->user());
+        $form = $r->validate(['form' => 'nullable|in:'.implode(',', $old ? [...array_keys(OldActivity::FORMS), ...OldActivity::OURS] : array_keys(PhoneReports::FORMS)), 'format' => 'nullable|in:xlsx,csv,slip'])['form'] ?? ($old ? array_key_first(OldActivity::FORMS) : 'imeis');
         [$from, $to] = $form === 'days' && !$r->filled('from') && !$r->filled('to') ? [now('Europe/London')->startOfMonth()->format('Y-m-d'), now('Europe/London')->format('Y-m-d')] : $this->dates($r, 0);
+        if ($old && isset(OldActivity::FORMS[$form])) return $this->oldActivity($r, $shop, $this->ids($branches), $form, $from, $to, $show);
         $x = $show ? PhoneReports::activity($shop, $this->ids($branches), $form, $from, $to) : ['heads' => [], 'rows' => collect(), 'sum' => [], 'note' => ''];
         if ($r->query('format') === 'slip') return response()->view('ra.phones.activity_slip', $x + ['form' => $form, 'from' => $from, 'to' => $to, 'shop' => (string) DB::table('ra_shops')->where('id', $shop)->value('name')]);
         if ($f = $r->query('format')) return PhoneSheet::download('activity-'.$form, $x['heads'], $x['rows'], $f);
         // The totals as a message, for a WhatsApp chat or group the person picks.
         $say = [(string) DB::table('ra_shops')->where('id', $shop)->value('name'), PhoneReports::FORMS[$form].', '.\Carbon\Carbon::parse($from)->format('d M Y').($to !== $from ? ' to '.\Carbon\Carbon::parse($to)->format('d M Y') : ''), '', count($x['rows']).(count($x['rows']) === 1 ? ' line' : ' lines')];
         foreach ($x['sum'] as $i) $say[] = $x['heads'][$i].': '.(collect($x['rows'])->contains(fn ($l) => is_int($l[$i])) ? T::money((int) collect($x['rows'])->sum(fn ($l) => (int) $l[$i])) : collect($x['rows'])->sum(fn ($l) => (int) $l[$i]));
-        return view('ra.phones.activity', $x + ['whatsapp' => 'https://wa.me/?text='.rawurlencode(implode("\n", $say)), 'charts' => PhoneRules::shop($shop), 'chosen' => $show, 'form' => $form, 'from' => $from, 'to' => $to]);
+        return view('ra.phones.activity', $x + ['whatsapp' => 'https://wa.me/?text='.rawurlencode(implode("\n", $say)), 'charts' => PhoneRules::shop($shop), 'chosen' => $show, 'form' => $form, 'from' => $from, 'to' => $to, 'old' => $old, 'given' => $r->filled('from') || $r->filled('to')]);
+    }
+
+    /** One of the old POS's report types, in its words and order. The sums are in OldActivity. */
+    private function oldActivity(Request $r, int $shop, array $ids, string $form, string $from, string $to, bool $show)
+    {
+        $day = fn (string $d) => \Carbon\Carbon::parse($d)->format('d/m/Y');
+        $name = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
+        $page = ['old' => true, 'chosen' => $show, 'form' => $form, 'from' => $from, 'to' => $to, 'given' => $r->filled('from') || $r->filled('to'), 'title' => OldActivity::TITLES[$form], 'dates' => $day($from).' to '.$day($to), 'charts' => PhoneRules::shop($shop), 'shop' => $name];
+        $none = ['heads' => [], 'rows' => collect(), 'sum' => [], 'note' => ''];
+        if ($form !== 'imeis') {
+            $cards = $show ? OldActivity::cards($shop, $ids, $form, $from, $to) : null;
+            // "Print Receipt" is our 80mm print. Only the Simple report has it in the old POS.
+            if ($cards && $form === 'simple' && $r->query('format') === 'slip') return response()->view('ra.phones.activity_old_slip', $page + ['cards' => $cards]);
+            return view('ra.phones.activity', $none + $page + ['cards' => $cards, 'whatsapp' => '']);
+        }
+        $x = $show ? OldActivity::imeis($shop, $ids, $from, $to) : $none;
+        $page += ['title' => OldActivity::TITLES[$form], 'totalWord' => 'Page Total'];
+        if ($r->query('format') === 'slip') return response()->view('ra.phones.activity_slip', $x + $page);
+        if ($f = $r->query('format')) return PhoneSheet::download('sold-imeis', $x['heads'], $x['rows'], $f);
+        // The money columns of every line, as a message. A column with a gap in it has no total.
+        $say = [$name, $page['title'].' '.$page['dates'], '', count($x['rows']).(count($x['rows']) === 1 ? ' line' : ' lines')];
+        foreach ($x['sum'] as $i) if (!collect($x['rows'])->contains(fn ($l) => $l[$i] === null)) $say[] = $x['heads'][$i].': '.T::money((int) collect($x['rows'])->sum(fn ($l) => (int) $l[$i]));
+        return view('ra.phones.activity', $x + $page + ['cards' => null, 'whatsapp' => 'https://wa.me/?text='.rawurlencode(implode("\n", $say))]);
     }
 }
