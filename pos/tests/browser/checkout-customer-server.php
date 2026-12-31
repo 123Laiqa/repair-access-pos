@@ -34,7 +34,7 @@ switch ($argv[1] ?? '') {
     case 'return': echo Tests\Support\ReturnedSale::make((int) $last()->id, 1); break;
     case 'last':
         $s = $last(); $c = $s->ra_customer_id ? $db::table('ra_customers')->find($s->ra_customer_id) : null;
-        echo json_encode(['id' => $s->id, 'customer' => $c?->name, 'total' => $s->total_pence, 'method' => $s->payment_method, 'branch' => $s->ra_branch_id, 'account' => $db::table('ra_credit_invoices')->where('ra_sale_id', $s->id)->value('total_pence'), 'customers' => $db::table('ra_customers')->count(),
+        echo json_encode(['id' => $s->id, 'customer' => $c?->name, 'total' => $s->total_pence, 'method' => $s->payment_method, 'branch' => $s->ra_branch_id, 'account' => $db::table('ra_credit_invoices')->where('ra_sale_id', $s->id)->value('total_pence'), 'customers' => $db::table('ra_customers')->count(), 'more' => $c ? [$c->notes, $c->address, $c->first_source] : null,
             'optin' => $c ? $db::table('ra_customer_record_events')->where('ra_customer_id', $c->id)->whereNotNull('channel')->pluck('decision', 'channel') : []]);
         break;
     case 'seed':

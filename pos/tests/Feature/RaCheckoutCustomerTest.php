@@ -69,6 +69,22 @@ class RaCheckoutCustomerTest extends TestCase
         $this->assertSame(3, DB::table('ra_customers')->count());
     }
 
+    /** Owner, 31 Dec 2026: "More" for notes and a few more things. */
+    public function test_more_saves_notes_address_and_how_they_heard_and_can_be_skipped(): void
+    {
+        $source = array_key_first(\App\Services\Customers\RaCustomerSources::choices($this->a['shop']));
+        $id = $this->add($this->a['cashier'], ['name' => 'More Person', 'notes' => "Likes a call\nfirst", 'address' => "1 Sample Street\nSampletown", 'customer_source' => $source])->assertCreated()
+            ->assertJsonMissingPath('customer.notes')->json('customer.id');
+        $this->assertDatabaseHas('ra_customers', ['id' => $id, 'notes' => "Likes a call\nfirst", 'address' => "1 Sample Street\nSampletown", 'first_source' => $source]);
+        $plain = $this->add($this->a['cashier'], ['name' => 'Quick Person', 'notes' => '', 'address' => '', 'customer_source' => ''])->assertCreated()->json('customer.id');
+        $this->assertDatabaseHas('ra_customers', ['id' => $plain, 'notes' => null, 'address' => null, 'first_source' => null]);
+        // Website and App are set only by a checked account, and long text is refused.
+        foreach ([['customer_source' => 'website'], ['customer_source' => 'nope'], ['notes' => str_repeat('x', 2001)], ['address' => str_repeat('x', 2001)]] as $bad)
+            $this->add($this->a['cashier'], ['name' => 'Bad'] + $bad)->assertStatus(422)->assertJsonValidationErrors(array_key_first($bad));
+        $this->assertSame(2, DB::table('ra_customers')->count());
+        $this->actingAs($this->a['cashier'])->get('/pos/checkout')->assertOk()->assertSee('id="rc-more" hidden', false)->assertSee('<option value="'.$source.'">', false);
+    }
+
     public function test_a_known_phone_or_email_offers_that_customer_and_saves_nothing(): void
     {
         $id = $this->customer($this->a['shop'], 'Pat Sample', ['phone' => '07700 900222', 'email' => 'Pat@Example.test']);
