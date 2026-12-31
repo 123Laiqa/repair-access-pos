@@ -3141,3 +3141,8 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - **Not tried**: a real Claude account; calls from Claude's own address range; the staff app's card screen (needs an app build).
 - **Hosting**: our hosting login has no access to the server's bot protection (`firewalllook`), so no address range was let in. `RA_CONNECTOR_URL` left blank: the staff address is the default.
 - **Undo**: `RA_CLAUDE_CONNECTOR_SHOPS=0` (ends every connection's access at once), `RA_PHONE_MATCH_SHOPS=0`, or revert either merge.
+
+### 31 Dec 2026, 23:44 UTC: second owner login at shop 23 (data only, no release)
+
+- Login 69 added as a second owner; login 29 and its two-step set-up unchanged. The "Forgot your password?" link rehearsed for both, nothing sent, no open links. New server check `ownerlogintry` signs in as the new login inside one database step and takes it back: password accepted, POS overview opens.
+- Undo: control file `login-off.json` `{"user":69,"shop":23,"to":"disabled"}` and action `loginoff`.
