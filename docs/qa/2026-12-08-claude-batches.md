@@ -2994,3 +2994,11 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Tests: full suite in four parts, 3,778 passed, 1 skipped, 0 failed (3 of them first failed because the sales pages were not built on that machine; passed once built). CRM: 17 passed on a stand-in CRM (`crm/contacts/standin`), and `check.php` says CONTACTS=works. The real POS command was run against the stand-in over HTTP: sent, matched, removed login followed.
 - Not proven: the CRM's own code is not in this repo, so its ticket page, models and `routes/api.php` were stood in for. `crmaccesscheck` shows whether the installer fits before anything changes. `check.php` skips the ticket page when there is no ticket. The new release actions have not been run.
 - Undo: POS `RA_CRM_LOGINS_SHOPS=0` and `RA_LEGAL_SUPPORT_ACCESS=false`; CRM switches to false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`. The tables can stay.
+
+## Typed chat fix live, and two CRM parts live (31 Dec, owner's yes to both)
+
+- **Typed chat** (PR 522, aca6313b): full suite, no failures, 2 skipped; `eva-hands.cjs` passes. With Google's real answers on a made-up shop: two sales completed with stock and receipt, a product price in its own row, a customer's phone changed. Same code as live, but not in a real shop's browser, and no spoken call with the changed file. `evatest` 2 of 3: the price question was answered with "type it" because shop 24 is a phone trader and `RA_EVA_PHONE_CHANGES_SHOPS=0`. Small thing left: "cash" with no amount presses Complete sale too early; the till refuses it and nothing is sold. Undo: revert the merge.
+- **CRM**: `crmaccesscheck` CHECK=ok, `crmaccess` ok with every check (a real ticket page too), then `CRM_SEVERAL_EMAILS=true`, `CRM_SUPPORT_WHO=true`, `CRM_SUPPORT_MANAGERS=limited`. `CRM_POS_LOGINS` stays false. `crmaccesslook`: 44 of 44 client pages open, 31 of 31 contacts with an email recognised, nothing saved. Tables tried up and down on MariaDB; CrmPeopleTest 17 OK on the CRM's own code.
+- 17 of those contacts have no role yet, so they count as staff (limited help) until someone chooses one.
+- The POS half (`RaCrmLogins`, the draft legal words) is merged on the branch, off, and not released.
+- Undo CRM: both switches false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`; the tables can stay.
