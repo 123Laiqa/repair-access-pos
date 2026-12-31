@@ -2907,3 +2907,9 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Owner: "Accessories fix on, every shop". `RA_ACCESSORY_TYPES_SHOPS=all`. No release needed.
 - `accessorytab` before and after: the Accessories tab opened at 35 of 35 shops with an owner login to open it as, and every shop's own prices, names, stock and categories were the same.
 - "Sort them" was not pressed for any shop: each shop does that itself. A shop's own Undo of a sort must be used before the switch goes back to `0`.
+
+## Eva's second test on the phone trader menu: not passed (31 Dec)
+
+- Real voice model, shop 24, live f55ac9e1: 40 of 44 with her saves off (was 32), 36 of 44 with them on (was 30). `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`.
+- Saves off, missed: 2, 5, 7, 10. Saves on, missed: 5, 7, 8, 19, 22, 25, 28, 41.
+- Mostly she asks a question when the page is already clear. In 25 she said a page was open when none was.
