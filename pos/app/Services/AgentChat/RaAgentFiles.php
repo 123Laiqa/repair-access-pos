@@ -4,7 +4,7 @@ namespace App\Services\AgentChat;
 
 use App\Models\User;
 use App\Services\AgentChat\RaAgentFileClean as Clean;
-use App\Services\AgentPro\{EvaHands, EvaVoice};
+use App\Services\AgentPro\{EvaHands, EvaPhones, EvaVoice};
 use App\Services\RaLiveChatEva as Words;
 use App\Support\{RaActiveBranch, RaAnySheet, RaStockSpreadsheet, RaUploadTemplate as T};
 use Illuminate\Http\Request;
@@ -26,9 +26,15 @@ final class RaAgentFiles
         return EvaVoice::named((string) config('ra_agent_files.shops'), $shop);
     }
 
+    private static function notYou(User $u): string
+    {
+        return EvaPhones::waits($u) ? 'I can\'t load files into the stock or prices of this shop yet. I can still answer questions about it, or you can load it on the page Stock in by IMEI.' : self::NOT_YOU;
+    }
+
     /** What this person may load, decided by the same rules as the pages for it. @return list<string> */
     public static function kinds(User $u): array
     {
+        if (EvaPhones::waits($u)) return []; // the same switch as her saves of stock and prices on the phone trader menu
         $out = RaAgentStock::allowed($u) ? ['stock'] : [];
         if (RaAgentJobs::manages($u)) array_push($out, 'repairs', 'trade');
         if ($u->ra_role === 'owner' && config('ra_switch_import.enabled') && Route::has('ra.switch.index') && RaAgentChat::opens($u, 'ra.switch.index')) array_push($out, ...T::RECORDS);
@@ -68,7 +74,7 @@ final class RaAgentFiles
         $looks = array_unique(array_filter(array_map(fn ($x) => RaAgentFileMap::rules($x)['holds'], $s['sheets'])));
         $text = $ours ? 'This is our template. Here is what it would change. Nothing in your POS has changed yet.'
             : "I have read $name: ".($n > 1 ? "$n sheets, " : '').number_format($rows).($rows === 1 ? ' row' : ' rows').'.'.($looks ? ' It looks like '.mb_strtolower(implode(' and ', array_map(fn ($k) => T::titles()[$k], $looks))).'.' : '').' Nothing in your POS has changed.'.(self::typed($u, $t) ? ' You can ask me about it.' : '');
-        if (!self::kinds($u)) { RaAgentChat::answer($t, "$text ".self::NOT_YOU); return [null, null]; }
+        if (!self::kinds($u)) { RaAgentChat::answer($t, "$text ".self::notYou($u)); return [null, null]; }
         self::show($t, $s, $text);
         return [null, null];
     }
@@ -167,7 +173,7 @@ final class RaAgentFiles
         $data = $m && $m->data ? json_decode($m->data, true) : null;
         abort_unless($data && $data['type'] === 'upload', 404);
         $t = RaAgentChat::chat($u, (int) $m->thread_id);
-        abort_unless(self::kinds($u), 403, self::NOT_YOU);
+        abort_unless(self::kinds($u), 403, self::notYou($u));
         $s = self::held($u, $data['file']);
         abort_unless($s, 409, 'I no longer have this file. Add it again.');
         abort_unless($s['card'] === $message, 409, 'There is a newer card for this file below.');
@@ -298,7 +304,7 @@ final class RaAgentFiles
     {
         abort_unless(self::on((int) $u->ra_shop_id), 404);
         $kinds = self::kinds($u);
-        abort_unless($kinds, 403, self::NOT_YOU);
+        abort_unless($kinds, 403, self::notYou($u));
         $to = tempnam(sys_get_temp_dir(), 'ra-up'); $rows = null; $name = 'Upload template.xlsx';
         if ($message !== null) {
             [, , $data, $s] = self::open($u, $message);
@@ -378,7 +384,7 @@ final class RaAgentFiles
     {
         $s = self::latest($u, (int) $t->id);
         if (!$s) return ['error' => 'There is no file in this chat now. Ask them to add it with Add file.'];
-        if (!self::kinds($u)) return ['error' => self::NOT_YOU];
+        if (!self::kinds($u)) return ['error' => self::notYou($u)];
         if (!$s['maps'] && !self::convert($u, $s)) { $s['maps'] = null; self::keep($s); return ['error' => 'I could not tell which columns are which. Offer our template: call upload_template.']; }
         // "The RRP column is what I sell for": put right by name, and only to something we have.
         foreach (array_slice((array) ($a['columns'] ?? []), 0, 10) as $c) {
@@ -402,7 +408,7 @@ final class RaAgentFiles
     {
         $s = self::latest($u, (int) $t->id);
         if (!$s || !$s['maps'] || !$s['card']) return ['error' => 'There is no converted file waiting. Call convert_file first.'];
-        if (!self::kinds($u)) return ['error' => self::NOT_YOU];
+        if (!self::kinds($u)) return ['error' => self::notYou($u)];
         $words = trim((string) ($a['words'] ?? '')); $value = trim((string) ($a['value'] ?? ''));
         $flat = fn (string $x) => trim(preg_replace('/[^\p{L}\p{N}.]+/u', ' ', mb_strtolower($x)) ?? '');
         if ($flat($words) === '' || !str_contains(' '.$flat($said).' ', ' '.$flat($words).' ')) return ['error' => 'words must be copied from the person\'s newest message. Never answer for them: ask them.'];

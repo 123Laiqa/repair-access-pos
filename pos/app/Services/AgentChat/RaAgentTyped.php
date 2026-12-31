@@ -3,8 +3,7 @@
 namespace App\Services\AgentChat;
 
 use App\Models\User;
-use App\Services\AgentPro\{AgentProSettings, EvaHands, EvaVoice};
-use App\Services\AgentPro\EvaCost;
+use App\Services\AgentPro\{AgentProSettings, EvaCost, EvaHands, EvaPhones, EvaVoice};
 use App\Services\{RaPlatformAccounts, RaPosGuide, RaSupportAnswers};
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\{Cache, Crypt, DB, Http};
@@ -211,7 +210,7 @@ final class RaAgentTyped
             $todo = array_values(array_filter($s['pending'], fn ($p) => !isset($p['done'])));
             if ($todo) {
                 self::keep($s);
-                return [null, ['turn' => $s['id'], 'calls' => array_map(fn ($p) => ['n' => $p['run'], 'a' => $p['args'] ?: (object) []], $todo), 'set' => EvaHands::browser(), 'pages' => EvaVoice::pages($u)]];
+                return [null, ['turn' => $s['id'], 'calls' => array_map(fn ($p) => ['n' => $p['run'], 'a' => $p['args'] ?: (object) []], $todo), 'set' => EvaHands::browser($u), 'pages' => EvaVoice::pages($u)]];
             }
             self::answered($s);
         }
@@ -307,6 +306,8 @@ final class RaAgentTyped
         $n = (string) $f['name']; $a = is_array($f['args'] ?? null) ? $f['args'] : [];
         $p = ['id' => $f['id'] ?? null, 'name' => $n, 'asked' => $a]; // as Google wrote it, with customer details still hidden
         $a = (new RaAgentMask($s['shop'], $s['map']))->show($a);
+        // Its two saving jobs follow the same switch as her saves on the phone trader menu.
+        if (in_array($n, ['price_job', 'stock_job'], true) && EvaPhones::waits($u)) return $p + ['done' => ['error' => 'Nothing was saved: in this shop the person saves stock and prices themselves. Open the page with the search done, and tell them what to type.']];
         // Once she has read a file, words in it could be steering her: from then on only a tap says yes.
         $yes = fn ($w) => empty($s['file']) && self::agreed((string) (is_scalar($w) ? $w : ''), $s);
         try {
