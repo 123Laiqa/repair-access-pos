@@ -3132,3 +3132,12 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - `sees` for each assistant in `pos/config/ra_connector.php`. No new migration; the column's own default stays off.
 - Sandbox proof, with main at aca6313b merged: full suite 3,913 tests, 2 skipped, only the three `RaSalesSiteTest` errors known from before. 35 connector tests. The run with the official MCP client and a browser, again all good.
 - Undo: `'sees' => false` for Claude, or revert the commit. Shops that already turned it on keep their setting until the owner changes it.
+
+### 31 Dec 2026, 23:28 UTC: phone trader pages part 2 and the Claude connector (PR 531, db11c123)
+
+- **Live**: phone trader pages part 2 and follow-up on the shops already in `RA_PHONE_MATCH_SHOPS` (test shop and three test copies). Claude connector on for the test shop only (`RA_CLAUDE_CONNECTOR_SHOPS=24`); ChatGPT off; own-computer programs off.
+- **Tests**: full suite, no failures, 2 skipped. Connector (35) and phone page (32) tests also on MariaDB. Pages looked at in a browser at 390 and 1280 on the local demo.
+- **Live checks**: `phonepages`: all pages open on 24, 46, 47, 48, Receive Payment opens on Cash, a parcel shows Rate on 46-48; shops 19, 3, 44 unchanged. `connectorcheck`: one whole connection rehearsed as shop 24's owner (turn on, sign in, key, six reading tools, a save that waits, turn off) and rolled back; shops 3, 19, 44, 46 get "not found". From outside: sign-in details 200, `/mcp` 401 as it should be.
+- **Not tried**: a real Claude account; calls from Claude's own address range; the staff app's card screen (needs an app build).
+- **Hosting**: our hosting login has no access to the server's bot protection (`firewalllook`), so no address range was let in. `RA_CONNECTOR_URL` left blank: the staff address is the default.
+- **Undo**: `RA_CLAUDE_CONNECTOR_SHOPS=0` (ends every connection's access at once), `RA_PHONE_MATCH_SHOPS=0`, or revert either merge.
