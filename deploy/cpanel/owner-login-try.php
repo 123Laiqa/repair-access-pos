@@ -13,7 +13,7 @@ try {
     $go = function (string $m, string $p, array $f = []) use ($kernel, $app, $host, $s) { $app['auth']->forgetGuards(); $s->setId(null); if (!$s->isStarted()) $s->start();
         $r = Illuminate\Http\Request::create("https://$host$p", $m, $f + ($m === 'POST' ? ['_token' => $s->token()] : [])); $x = $kernel->handle($r); return [$x->getStatusCode(), (string) parse_url((string) $x->headers->get('Location'), PHP_URL_PATH), (string) $x->getContent()]; };
     for ($i = 1; $i <= 4; $i++) {
-        $s->flush(); $s->start(); [$c, $to] = $go('POST', '/login', ['email' => $mail, 'password' => $pw]); $in = $to !== '' && $to !== '/' && !str_contains($to, 'login') ; $in = $in || $s->has(Auth::guard('web')->getName());
+        $s->flush(); $s->setId(null); $s->start(); if ($s->has(Auth::guard("web")->getName())) throw new RuntimeException("not a fresh sign-in"); [$c, $to] = $go('POST', '/login', ['email' => $mail, 'password' => $pw]); $in = $s->has(Auth::guard('web')->getName());
         [$c2, $to2] = $go('GET', '/pos'); [$c3, , $h] = $go('GET', route('ra.mfa.setup', [], false)); $left = $skips->left($u->fresh());
         $post = $left ? $go('POST', route($argv[3] ?? 'ra.mfa.later', [], false)) : null; [$c4, $to4] = $go('GET', '/pos');
         echo "sign-in $i: password ".($in ? 'accepted' : 'REFUSED').", first page $c2 $to2, set-up page $c3, skips left before $left".($post ? ", skip pressed {$post[0]} {$post[1]}" : ', no skip to press').", POS then $c4 $to4\n"; if (!$in) $bad++;
