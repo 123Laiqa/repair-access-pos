@@ -202,11 +202,15 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         // The titles in the bar at the top and of the browser tab follow.
         $this->actingAs($this->owner)->get('/pos/accounts/pay?way=out')->assertSee('<title>Make a Payment', false);
         $this->get('/pos/accounts/trial-balance')->assertSee('<title>Trial Balance', false);
-        // Receive Payment opens on Cash, as in the old POS (owner, 31 Dec: "Yes, open on Cash"). Make a Payment keeps Bank, and so does another shop.
+        // Receive Payment and Make a Payment open on Cash, as in the old POS (owner, 31 Dec: "Yes, open on Cash", then "Yes, Cash there too"). Another shop keeps Bank.
         $html = $this->html($this->owner, '/pos/accounts/pay?way=in');
         $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="cash"\s+checked/', $html);
         $this->assertDoesNotMatchRegularExpression('/name="method" value="bank"\s+checked/', $html);
-        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="bank"\s+checked/', $this->html($this->owner, '/pos/accounts/pay?way=out'));
+        $out = $this->html($this->owner, '/pos/accounts/pay?way=out');
+        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="cash"\s+checked/', $out);
+        $this->assertDoesNotMatchRegularExpression('/name="method" value="bank"\s+checked/', $out);
+        $this->assertStringNotContainsString('name="method"', $this->html($this->owner, '/pos/accounts/pay?way=journal')); // a journal has no way to pay
+        $this->assertMatchesRegularExpression('/<option value="bank"\s+selected/', $this->html($this->other, '/pos/accounts/pay?way=out'));
         $this->assertMatchesRegularExpression('/<option value="bank"\s+selected/', $this->html($this->other, '/pos/accounts/pay?way=in'));
         $this->assertStringContainsString('title="Create a new account"', $html);
         $this->assertMatchesRegularExpression('/type="radio" name="by" value="year"\s+checked/', $this->html($this->owner, '/pos/accounts/profit?by=year'));

@@ -3103,3 +3103,12 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Same switch, no migration, nothing with the switch off. Tests: `RaPhoneMatchTest` (6), `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite with `main` at PR 522 merged in, four parts, SQLite: 3,916 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). MariaDB was not available here.
 - Open: "Should Visit Again" as a list (days for "1 Month" not read yet; the default needs the owner's yes).
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.
+
+## 31 Dec 2026: old POS match, Make a Payment opens on Cash (branch `claude/dreamy-thompson-xxlnp2`, after d1377de, NOT approved to go live)
+
+- Owner, 31 Dec 23:18 UTC: "Yes, Cash there too". On a matched shop Make a Payment opens with Cash chosen, as Receive Payment does. Every other shop still opens on Bank. A journal has no way to pay.
+- **This commit is not part of what was approved at d1377de.** Release d1377de without it; this one waits for its own yes.
+- On a matched shop an untouched Make a Payment form now saves a cash payment where it saved a bank one before.
+- Same switch, no migration. Tests: `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite: being run on this code; the result is added here when it ends.
+- Open: "Should Visit Again" stays a number of days until the owner's answer.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.
