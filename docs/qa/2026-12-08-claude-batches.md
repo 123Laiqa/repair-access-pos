@@ -2873,11 +2873,11 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 
 ## Phone trader screens in the old order and words released; new shops' certificates (31 Dec)
 
-- From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: the test shop and the three test copies only. Eva's guide to the phone menu is off there, because it still uses our names.
+- From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: on for the three test copies only (31 Dec). The test shop waits: Eva's test runs there, and her guide to that menu still uses our names.
 - The booking fix above is NOT in this release: its commit f8110f3 is taken out until its own yes (`git cherry-pick f8110f3` puts it back).
 - New shops' set-up asked for certificates with a call our hosting key may not use, and stopped. It now uses the account's own certificate button.
 - A domain that moved to new name servers can look unconnected to the hosting for up to two days. `setuponelook` / `setuponerun` take the addresses from public DNS for one named domain.
-- Undo: `RA_PHONE_MATCH_SHOPS=0` and `RA_EVA_PHONE_LAYOUT_SHOPS=24`; the rest by reverting the merge. No migration.
+- Undo: `RA_PHONE_MATCH_SHOPS=0`; the rest by reverting the merge. No migration.
 ## 30 Dec 2026: Eva on the phone trader menu, after her first real test (on a branch, NOT released)
 
 Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44 with them on. She did not pass, so `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`. No migration and no new switch.
