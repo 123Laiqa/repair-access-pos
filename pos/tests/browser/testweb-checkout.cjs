@@ -12,26 +12,26 @@ namespace App\Services {
  final class RaLocalPostcodeLookup {public static function enabledFor(int $shop):bool{return true;}}
  final class RaCollectionOnlinePay {public static function normalEnabled(int $shop):bool{return true;}}
 }
-namespace App\Support {final class StorefrontTenant {public static function domain():string{return 'testweb.hexhalifax.co.uk';}}}
+namespace App\Support {final class StorefrontTenant {public static function domain():string{return getenv('CHECKOUT_FIXTURE_HOST') ?: 'testweb.hexhalifax.co.uk';}}}
 namespace {function config($key){return 3;} function resource_path($p){return getcwd().'/resources/'.$p;} function report($e){throw $e;}
  require 'app/Services/RaLocalBookingPage.php';
- echo \App\Services\RaLocalBookingPage::apply(file_get_contents('resources/views/ra/website/dedicated-shop.html'),20);
+ echo \App\Services\RaLocalBookingPage::apply(file_get_contents('resources/views/ra/website/dedicated-shop.html'),getenv('CHECKOUT_FIXTURE_HOST')==='testweb.phonelabs.co.uk'?3:20);
 }`;
 const template=execFileSync(process.env.PHP_BIN||'php',['-r',php],{cwd:pos,encoding:'utf8',maxBuffer:5*1024*1024});
-const host='testweb.hexhalifax.co.uk',branch=24;
+const host=process.env.CHECKOUT_FIXTURE_HOST||'testweb.hexhalifax.co.uk',branch=host==='testweb.phonelabs.co.uk'?4:24;
 const json=(r,d,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(d)});
 const later=(iso,i)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)};
 const uuid=/^[a-f0-9-]{36}$/;
-async function setup(browser,width,stripe,answer){
+async function setup(browser,width,stripe,answer,withKlarna=true){
  const profile={name:'Fixture shop',mainBranchId:branch,branches:[{id:branch,name:'Fixture main',address:'Fixture road',phone:'07700900123'}],
   policies:{terms:'https://'+host+'/terms',privacy:'https://'+host+'/privacy'}};
  const html=template.replaceAll('__RA_NONCE__','fixture').replaceAll('__RA_TOKEN_HTML__','fixture').replaceAll('__RA_TITLE_HTML__','Fixture shop')
   .replaceAll('__RA_HEADING_HTML__','Fixture').replaceAll('__RA_INTRO_HTML__','Fixture').replaceAll('__RA_COPY_JSON__',JSON.stringify({profile,headline:'Fixture',intro:'Fixture',canQuote:false}));
  // Same shapes as RaCollectionOnlinePay::normalOptions() and retailOptions().
- const online={online:stripe,methods:stripe?['card','klarna']:[]};
+ const online={online:stripe,methods:stripe?(withKlarna?['card','klarna']:['card']):[]};
  const repair={store:{enabled:true},postal:{enabled:true,standard:{enabled:true,feePence:1000,feePayer:'customer'}},collectReturn:{enabled:true,feePayer:'customer',feeVaries:true,paymentRequired:true,onlinePaymentAvailable:stripe,inlineElements:stripe,paymentMethods:online.methods},
   paymentOptions:{signedPolicy:true,...(stripe?{store:{payAtStore:true,...online}}:{}),home:{payLater:true,...online},postal:{payLater:true,...online}},
-  retailPayment:{payAtStore:true,...online},inlineRepair:stripe,paymentMode:'live',hostedKlarna:{repair:stripe,buy:stripe}};
+  retailPayment:{payAtStore:true,...online},inlineRepair:stripe,paymentMode:'live',hostedKlarna:{repair:stripe&&withKlarna,buy:stripe&&withKlarna}};
  const context=await browser.newContext({viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,deviceScaleFactor:shots?2:1});
  const page=await context.newPage(),state={errors:[],posts:[],n:0};
  page.setDefaultTimeout(6000);page.on('pageerror',e=>state.errors.push(e.message));
@@ -69,7 +69,7 @@ async function card(r,b,state,page){
  await page.evaluate(v=>{window.fixtureDue=v},due);
  return json(r,{ref,type:b.type,method:b.method,total:b.total,payElements:{mode:'live',host,sessionId:id,publishableKey:'pk_live_fixture',clientSecret:id+'_secret_fixture',ref,duePence:due,wallets:{applePay:false,googlePay:false}}});
 }
-const contact=async(p,full=true)=>{for(const [k,v] of Object.entries({first:'Fixture',...(full?{}:{last:'Customer'}),email:'fixture@example.test',phone:'07700900012'}))await p.locator('[data-field="'+k+'"]').fill(v);await p.locator('[data-action="details-next"]').click()};
+const contact=async(p,full=true)=>{for(const [k,v] of Object.entries({first:'Fixture',...(full||!await p.locator('[data-field="last"]').count()?{}:{last:'Customer'}),email:'fixture@example.test',phone:'07700900012'}))await p.locator('[data-field="'+k+'"]').fill(v);await p.locator('[data-action="details-next"]').click()};
 const start=async p=>{await p.goto('https://'+host+'/#/repair/product/repair-1');await p.waitForURL('**/booking/2');await p.locator('[data-action="next"]').click();await p.waitForURL('**/booking/3')};
 async function collect(p){
  await start(p);await p.locator('[data-action="method"][data-value="collect"]').click();
@@ -81,6 +81,26 @@ async function collect(p){
 const shot=async(p,name)=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png'),fullPage:true})};
 const amount=(p,v)=>p.locator('[data-action="ra-collection-payment"][data-value="'+v+'"]');
 const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await t.isChecked())await t.check();await p.locator('[data-action="submit'+type+'"]').click()};
+// Test visual/DOM adjacency, no session on selecting a tender, one consent and one original CTA, and
+// no duplicate usable CTA after the fake provider is mounted. Browser routes intercept every request.
+async function inlineEntry(p,type,mounted=false){
+ const slot=p.locator('[data-ra-inline-payment-entry]'), choice=p.locator('[data-action="ra-online"]');
+ assert.equal(await slot.count(),1);
+ assert.equal(await p.locator('[data-check="terms"]').count(),1);
+ assert.equal(await p.locator('[data-action="submit'+type+'"]').count(),1);
+ assert.equal(await slot.locator('[data-check="terms"]').count(),1);
+ assert.equal(await slot.locator('[data-action="submit'+type+'"]').count(),1);
+ assert.equal(await choice.evaluate(el=>el.nextElementSibling?.hasAttribute('data-ra-inline-payment-entry')),true,'entry directly follows Card/Wallet');
+ const gap=await choice.evaluate(el=>el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom);assert.ok(gap>=-0.5&&gap<=24,'adjacent visual fields, gap '+gap);
+ if(!mounted){assert.equal(await p.locator('#ra-inline-payment').count(),0);assert.equal(await slot.locator('[data-action="submit'+type+'"]').isVisible(),true);return;}
+ await slot.locator('#ra-stripe-payment-element').waitFor();
+ assert.equal(await slot.locator('#ra-inline-payment').count(),1);
+ assert.equal(await slot.locator('[data-action="submit'+type+'"]').isVisible(),false,'no duplicate visible Continue');
+ assert.equal(await slot.getByRole('button',{name:'Retry secure payment'}).count(),0,'retry only when needed');
+ assert.equal(await choice.isEnabled(),false);assert.equal(await slot.locator('[data-check="terms"]').isEnabled(),false);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile fits');
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium',args:['--no-sandbox','--host-resolver-rules=MAP * ~NOTFOUND']});
  let n=0;const done=async(x,name)=>{assert.deepEqual(x.state.errors,[]);await x.context.close();n++;console.log('PASS '+name)};
@@ -111,23 +131,43 @@ const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await
   await start(p);assert.equal(await p.getByText(/Postal[^.]*enquiry only/).count(),0);
   await p.locator('[data-action="method"][data-value="postal"]').click();
   while(!await p.locator('[data-field="email"]').count()){const at=p.url();await p.locator('[data-action="next"]').click();await p.waitForFunction(u=>location.href!==u,at)}
-  for(const [k,v] of Object.entries({first:'Fixture',last:'Customer',email:'fixture@example.test',phone:'07700900012',postcode:'BB11 1AA'}))await p.locator('[data-field="'+k+'"]').fill(v);
+  for(const [k,v] of Object.entries({first:'Fixture',...await p.locator('[data-field="last"]').count()?{last:'Customer'}:{},email:'fixture@example.test',phone:'07700900012',postcode:'BB11 1AA'}))await p.locator('[data-field="'+k+'"]').fill(v);
   await p.getByRole('button',{name:'Find address'}).click();await p.locator('main select').selectOption({index:1});await p.locator('[data-action="details-next"]').click();
   await p.waitForURL('**/booking/7');assert.equal(await p.locator('[data-action="ra-online"],[data-action="ra-klarna"]').count(),0);
   const later=p.locator('[data-action="ra-repair-deferred-payment"]');assert.match(await later.innerText(),/Pay at Store/);await later.click();await shot(p,'postal-checkout-'+width);
   await submit(p,'repair');await p.waitForURL('**/confirmation');text=await p.locator('main .card').first().innerText();
   assert.equal(x.state.posts[0].repair_payment,'pay_later');assert.match(text,/REP-ABCDEF654321/);assert.match(text,/Fixture main/);assert.match(text,/nothing paid yet/);
   await shot(p,'postal-confirmation-'+width);await done(x,'no Stripe keys: postal repair, pay at store '+width);
+  // The user's postal repair example: selecting Card/Wallet does not reserve anything. The original consent and CTA
+  // follow it, then the iframe opens in that same area above Klarna. Change back to Pay at Store without stale fields.
+  x=await setup(browser,width,true,card);p=x.page;await start(p);
+  await p.locator('[data-action="method"][data-value="postal"]').click();
+  while(!await p.locator('[data-field="email"]').count()){const at=p.url();await p.locator('[data-action="next"]').click();await p.waitForFunction(u=>location.href!==u,at)}
+  for(const [k,v] of Object.entries({first:'Fixture',...await p.locator('[data-field="last"]').count()?{last:'Customer'}:{},email:'fixture@example.test',phone:'07700900012',postcode:'BB11 1AA'}))await p.locator('[data-field="'+k+'"]').fill(v);
+  await p.getByRole('button',{name:'Find address'}).click();await p.locator('main select').selectOption({index:1});await p.locator('[data-action="details-next"]').click();await p.waitForURL('**/booking/7');
+  await p.locator('[data-action="ra-online"]').click();await inlineEntry(p,'repair');assert.equal(x.state.posts.length,0);
+  await submit(p,'repair');await inlineEntry(p,'repair',true);assert.equal(x.state.posts.length,1);assert.match(await p.locator('#ra-inline-payment').innerText(),/£90\.00/);
+  assert.equal(await p.locator('[data-action="ra-klarna"]').isEnabled(),false);await shot(p,'postal-inline-'+width);
+  await p.getByRole('button',{name:'Change payment option'}).click();assert.equal(await p.locator('#ra-inline-payment').count(),0);
+  await p.locator('[data-action="ra-repair-deferred-payment"]').click();assert.equal(await p.locator('[data-ra-inline-payment-entry]').count(),0);
+  assert.equal(await p.locator('[data-check="terms"]').isChecked(),false);await done(x,'postal Card/Wallet directly below choice '+width);
+  // Retail card-only methods also use the same slot; no invisible duplicate tender or terms.
+  x=await setup(browser,width,true,card,false);p=x.page;
+  await p.goto('https://'+host+'/#/accessories');await p.waitForFunction(()=>typeof find==='function'&&!!find('stock-3'));
+  await p.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});await p.waitForURL('**/checkout/4');await contact(p,await p.locator('[data-field="last"]').count()===0);await p.waitForURL('**/checkout/5');
+  await p.locator('[data-action="ra-online"]').click();await inlineEntry(p,'buy');assert.equal(x.state.posts.length,0);assert.equal(await p.locator('[data-action="ra-klarna"]').count(),0);
+  await submit(p,'buy');await inlineEntry(p,'buy',true);assert.equal(x.state.posts.length,1);assert.match(await p.locator('#ra-inline-payment').innerText(),/£12\.00/);await shot(p,'retail-inline-'+width);
+  await done(x,'retail Card/Wallet without Klarna '+width);
   // 2. Collect My Device: tabs, card form, change to full, then to Klarna.
   x=await setup(browser,width,true,(r,b,s,p)=>b.hosted_klarna?json(r,{ref:'REP-ABCDEF999999',type:b.type,method:b.method,total:b.total,payUrl:'https://checkout.stripe.com/c/pay/fixture'}):card(r,b,s,p));p=x.page;
   await collect(p);assert.equal(await p.locator('[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"]').count(),0,'no Pay at Store for collection');
-  await amount(p,'deposit').click();await shot(p,'collect-payment-'+width);await submit(p,'repair');
-  const pay=p.getByRole('button',{name:'Pay securely',exact:true});await pay.waitFor();assert.match(await p.locator('#ra-inline-payment').innerText(),/£9\.00[\s\S]*en-GB/);await shot(p,'collect-card-form-'+width);
+  await amount(p,'deposit').click();await inlineEntry(p,'repair');assert.equal(x.state.posts.length,0);await shot(p,'collect-payment-'+width);await submit(p,'repair');
+  const pay=p.getByRole('button',{name:'Pay securely',exact:true});await pay.waitFor();await inlineEntry(p,'repair',true);assert.match(await p.locator('#ra-inline-payment').innerText(),/£9\.00[\s\S]*en-GB/);await shot(p,'collect-card-form-'+width);
   assert.equal(await amount(p,'full').isEnabled(),false);
-  await p.getByRole('button',{name:'Change payment option'}).click();await amount(p,'full').click();await submit(p,'repair');await pay.waitFor();
+  await p.getByRole('button',{name:'Change payment option'}).click();await amount(p,'full').click();await inlineEntry(p,'repair');await submit(p,'repair');await pay.waitFor();await inlineEntry(p,'repair',true);
   assert.match(await p.locator('#ra-inline-payment').innerText(),/£90\.00/);
   let [a,b]=x.state.posts;assert.match(b.key,uuid);assert.notEqual(a.key,b.key);assert.equal(b.previous_key,a.key);assert.equal(a.previous_key,undefined);
-  await p.getByRole('button',{name:'Change payment option'}).click();await p.locator('[data-action="ra-klarna"]').click();await submit(p,'repair');
+  await p.getByRole('button',{name:'Change payment option'}).click();await p.locator('[data-action="ra-klarna"]').click();assert.equal(await p.locator('[data-ra-inline-payment-entry]').count(),0);await submit(p,'repair');
   await p.waitForURL('https://checkout.stripe.com/**');const k=x.state.posts[2];assert.equal(k.hosted_klarna,true);assert.equal(k.collection_payment,'full');
   await done(x,'collection: deposit, full, then Klarna '+width);
   // 3. The server says the old hold is gone: one automatic new start.

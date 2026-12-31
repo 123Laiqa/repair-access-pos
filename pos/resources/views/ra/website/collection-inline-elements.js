@@ -41,8 +41,8 @@ function raAmountTabs(total){
  const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';
  const due=raCollectionDue(S.collectionPaymentChoice,total);
  return '<div class="card stack"><h2>Payment amount</h2><div role="group" aria-label="Payment amount" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+tab('deposit','10% deposit',deposit)+tab('full','Pay in full',total)+'</div>'+
- (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>'+
- (due&&(raKlarnaAvailable('repair')||!raCardAvailable('repair'))?raOnlineChoice('online'):'');
+ (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+
+ (due?raOnlineChoice('online'):'')+'</div>';
 }
 function raKlarnaAvailable(type){
  if(SHOP.repairWays?.hostedKlarna?.[type]!==true||SHOP.repairWays.paymentMode!=='live')return false;
@@ -50,14 +50,25 @@ function raKlarnaAvailable(type){
  return Number.isSafeInteger(due)&&due>=100&&due<=800000;
 }
 function raOnlineChoice(selected,type='repair'){
- if(raKlarnaAvailable(type)){
-  const klarna=S.hostedKlarna===type;
-  return (raCardAvailable(type)?raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',selected==='online'&&!klarna,'ra-online','online'):'')+
-   raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&klarna,'ra-klarna',type,'',raPaymentBadge('klarna'));
- }
- if(!raCardAvailable(type))return '<p role="alert">Klarna is unavailable for this amount. Choose another amount or contact the shop.</p>';
- return raPaymentChoice('Pay online','Card or other available methods through Stripe','card',selected==='online','ra-online','online');
+ const klarna=raKlarnaAvailable(type),cardSelected=selected==='online'&&(!klarna||S.hostedKlarna!==type);
+ // The selected card choice owns one inline entry area. No session is made just by selecting it.
+ const card=raCardAvailable(type)?raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',cardSelected,'ra-online','online')+
+  (cardSelected&&raUsesElements(type)?'<div class="stack" data-ra-inline-payment-entry></div>':''):'';
+ if(klarna)return card+raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&!cardSelected,'ra-klarna',type,'',raPaymentBadge('klarna'));
+ return card||'<p role="alert">Klarna is unavailable for this amount. Choose another amount or contact the shop.</p>';
 }
+// Move the existing consent and Continue controls, not copies, under the selected option. This keeps the
+// same terms links, validation, request action and idempotency checks. Deferred/Klarna flows retain their layout.
+const raInlineEntryRender=render;
+render=function(){
+ const result=raInlineEntryRender.apply(this,arguments);
+ const main=document.querySelector('main'),entries=main?.querySelectorAll('[data-ra-inline-payment-entry]');
+ if(entries?.length!==1)return result;
+ const type=S.view==='checkout'?'buy':'repair',submit=main.querySelector('[data-action="submit'+type+'"]');
+ const terms=main.querySelector('[data-check="terms"]')?.closest('.card');
+ if(submit&&terms&&terms.parentNode===submit.parentNode){entries[0].append(terms,submit);}
+ return result;
+};
 function raRetailReady(){
  const f=SHOP.repairWays?.retailPayment;
  return !!f&&(S.retailPayment==='online'&&f.online&&raTenderReady('buy')&&Math.round(cartTotal()*100)>=30||S.retailPayment==='pay_at_store'&&f.payAtStore&&S.fulfilment==='Click & collect');
@@ -133,27 +144,29 @@ async function raInlineElementsMount(p,type,total){
  const submit=document.querySelector(retail?'[data-action="submitbuy"]':'[data-action="submitrepair"]');
  if(!submit||!submit.parentNode)throw Error('Secure payment is unavailable here. Retry with the same details.');
  if(document.querySelector('#ra-inline-payment'))return;
- const panel=document.createElement('section');panel.id='ra-inline-payment';panel.className='card stack';
+ const entry=submit.closest('[data-ra-inline-payment-entry]');
+ const panel=document.createElement('section');panel.id='ra-inline-payment';panel.className=entry?'stack':'card stack';
  panel.setAttribute('aria-label','Secure Stripe payment');
- const title=document.createElement('h2');title.textContent='Choose your payment method';
- const note=document.createElement('p');note.textContent='Enter card details securely below or use an available payment method. Your payment is not confirmed yet.';
+ const title=document.createElement(entry?'h3':'h2');title.textContent=entry?'Card or wallet details':'Choose your payment method';
+ const note=document.createElement('p');note.textContent='Enter your details securely. Your payment is not confirmed yet.';
  const amount=document.createElement('b');amount.textContent='Checking payment amount…';
  const payment=document.createElement('div');payment.id='ra-stripe-payment-element';
  const status=document.createElement('p');status.setAttribute('role','alert');status.textContent='';
  const button=document.createElement('button');button.type='button';button.className='btn full';button.disabled=true;button.textContent='Pay securely';
- const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';retry.hidden=true;retry.textContent='Retry secure payment';
+ const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';retry.hidden=true;retry.style.display='none';retry.textContent='Retry secure payment';
  const change=document.createElement('button');change.type='button';change.className='btn outline full';change.textContent='Change payment option';
  panel.append(title,note,amount,payment,button,status,retry,change);
- submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
+ const previousDisplay=submit.style.display;
+ submit.parentNode.insertBefore(panel,submit);submit.hidden=true;submit.style.display='none';
  let paymentElement=null,confirming=false,observer=null;
  // Once the server has reserved stock or a time, keep the amount and tender fixed.
- const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
+ const choices=(submit.closest('main')||submit.parentNode).querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
  const locked=[...choices].filter(el=>!el.disabled);
  locked.forEach(el=>el.disabled=true);
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
  function retrySame(){
   observer?.disconnect();try{paymentElement?.destroy();}catch{}
-  panel.remove();submit.hidden=false;submit.disabled=false; // same idempotency key on next click
+  panel.remove();submit.hidden=false;submit.style.display=previousDisplay;submit.disabled=false; // same idempotency key on next click
  }
  retry.addEventListener('click',retrySame);
  // The next submit closes this unpaid session at Stripe before another one is opened.
@@ -181,7 +194,7 @@ async function raInlineElementsMount(p,type,total){
    paymentMethodOrder:mode==='live'&&p.host!=='testweb.phonelabs.co.uk'?['card','apple_pay','google_pay']:['card','apple_pay','google_pay','klarna'],
    wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
   });
-  paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});
+  paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;retry.style.display='';status.textContent='Payment form unavailable. Retry the same payment.'});
   paymentElement.mount(payment);
   async function confirm(){
    if(confirming||!retry.hidden||!panel.isConnected||!valid(actions.getSession()))return;
@@ -199,10 +212,12 @@ async function raInlineElementsMount(p,type,total){
   // Re-render/edit/back must tear down the old iframe, never make a new provider session for the same request.
   observer=new MutationObserver(()=>{if(!panel.isConnected){observer.disconnect();try{paymentElement?.destroy();}catch{}}});
   observer.observe(document.body,{childList:true,subtree:true});
-  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+  // Keep the shopper at the selected card. Only bring the start of the form into view if needed.
+  const top=panel.getBoundingClientRect().top;
+  if(top<0||top>window.innerHeight-160)panel.scrollIntoView({behavior:'smooth',block:'start'});
  }catch{
   try{paymentElement?.destroy();}catch{}
-  button.disabled=true;retry.hidden=false;
+  button.disabled=true;retry.hidden=false;retry.style.display='';
   status.textContent='The secure payment form could not load. No payment is confirmed. Retry the same payment; do not make a new booking.';
  }
 }
