@@ -1,0 +1,125 @@
+// Added by RaBookingRetry on signed testweb. addresses only: a booking the website did not answer properly.
+(() => {
+  'use strict';
+  if (typeof submitShopRequest !== 'function' || typeof createRecord !== 'function' || typeof S !== 'object') return;
+  const KEEP = 'ra-booking-kept', FOR = 30 * 60 * 1000, WORD = {repair: 'booking', buy: 'order', sell: 'request'};
+  let failed = null, notice = null;
+
+  const kept = () => { try { const k = JSON.parse(sessionStorage.getItem(KEEP)); if (k && WORD[k.type] && k.key && Date.now() - k.at < FOR) return k; sessionStorage.removeItem(KEEP); } catch {} return null; };
+  const forget = () => { try { sessionStorage.removeItem(KEEP); } catch {} };
+  // The free times of the chosen day, as this page last read them. The shop checks the time again when the booking arrives.
+  function day() {
+    const iso = dates()[S.dateIndex]?.iso; if (!iso || typeof visitTimes === 'undefined') return null;
+    return {iso, times: visitTimes.get(visitKey(iso)), windows: typeof raCollectWindows === 'undefined' ? undefined : raCollectWindows.get(iso), seen: typeof raCollectWindowVersionSeen === 'undefined' ? null : raCollectWindowVersionSeen};
+  }
+  function putDay(d) {
+    const at = d ? dates().findIndex(x => x.iso === d.iso) : -1; if (at < 0) return;
+    S.dateIndex = at;
+    if (d.times) visitTimes.set(visitKey(d.iso), d.times);
+    if (d.windows) { raCollectWindows.set(d.iso, d.windows); raCollectFetchedDays.add(d.iso); raCollectWindowVersionSeen = d.seen; }
+  }
+  const keep = (type, key) => { try { sessionStorage.setItem(KEEP, JSON.stringify({type, key, at: Date.now(), hash: location.hash, day: day(), S: {...S, records: []}})); } catch {} };
+  const lost = (check, booking) => Object.assign(Error(booking ? 'We could not confirm this yet. Please try again.' : 'We could not reach the shop. Please try again.'), {lost: true, check});
+
+  // One question to the shop. No answer, a page instead of an answer, or a server fault are all "we don't know".
+  async function call(payload, signal) {
+    let r, data;
+    try {
+      r = await fetch('/shop-request.php', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content}, body: JSON.stringify(payload), signal});
+    } catch { throw lost(false, payload.key); }
+    try { data = await r.json(); } catch { throw lost(!signal?.aborted, payload.key); }
+    if (r.status >= 500 || !data || typeof data !== 'object') throw lost(false, payload.key);
+    if (!r.ok) throw Error(data.error || 'Please try again.');
+    return data;
+  }
+  async function timed(payload) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+    try { return await call(payload, stop.signal); } finally { clearTimeout(timer); }
+  }
+  const arrived = async (key) => {
+    const s = await timed({action: 'request_state', key});
+    if (s.found === true) { forget(); throw Object.assign(Error('This has already gone through.'), {ref: String(s.ref)}); }
+    return s;
+  };
+
+  postShop = call;
+  submitShopRequest = async function (payload) {
+    const word = payload?.key && WORD[payload.type];
+    if (!word) return timed(payload);
+    try {
+      const old = kept();
+      // Something was changed since the unanswered try. Find out about that one first, so there are never two.
+      // The server closes an earlier unpaid online payment itself when it is told previous_key.
+      if (old && old.key !== payload.key && payload.previous_key !== old.key) { await arrived(old.key); forget(); }
+      const r = await timed(payload);
+      forget();
+      return r;
+    } catch (e) {
+      const old = kept();
+      if (e.lost) { keep(payload.type, old?.key || payload.key); failed = {type: payload.type, check: e.check}; }
+      else if (e.ref) failed = {type: payload.type, ref: e.ref};
+      else if (old && old.key === payload.key) {
+        // Refused this time, but the unanswered try may have been accepted.
+        try { if (!(await arrived(old.key)).waiting) forget(); }
+        catch (x) { if (x.ref) failed = {type: payload.type, ref: x.ref}; }
+      }
+      throw e;
+    }
+  };
+
+  const send = createRecord;
+  createRecord = async function (type) {
+    failed = null; notice = null; document.querySelector('.ra-retry')?.remove();
+    await send(type);
+    if (!failed) return;
+    notice = failed; failed = null;
+    const toasts = document.getElementById('toast'); if (toasts) toasts.innerHTML = '';
+    show(true);
+  };
+
+  function show(look) {
+    document.querySelector('.ra-retry')?.remove();
+    const main = document.querySelector('main');
+    if (!notice || !main || !['wizard', 'checkout'].includes(S.view)) return;
+    const {type, ref, check, back} = notice, word = WORD[type], box = document.createElement('div'), add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; box.append(el); return el; };
+    box.className = 'ra-retry'; box.setAttribute('role', 'alert'); box.tabIndex = -1;
+    if (ref) {
+      add('b', 'Your first ' + word + ' did go through');
+      add('p', 'Your reference is ' + ref + '. We have not sent a second one. To change anything, contact the shop.');
+      add('button', 'Contact the shop').onclick = () => { notice = null; go('#/stores'); };
+    } else {
+      add('b', back ? 'Your details are back' : "We couldn't confirm your " + word);
+      add('p', (back ? 'We could not confirm your ' + word + ' before the page was refreshed.' : 'The website did not answer, so your ' + word + ' may not have gone through. Your details are still here.') + ' You can safely try again. It will not be sent or charged twice.');
+      // Only opening the page again gets past a visitor check: the browser cannot show it inside a form.
+      add('button', 'Try again').onclick = () => check ? location.reload() : createRecord(type);
+    }
+    main.prepend(box);
+    if (look) { box.scrollIntoView({block: 'center'}); box.focus({preventScroll: true}); }
+  }
+  const style = document.createElement('style');
+  style.textContent = '.ra-retry{max-width:680px;margin:16px auto;padding:16px 18px;background:#fff4d6;color:#3d2a00;border:2px solid #b97800;border-radius:12px;font-size:16px;line-height:1.45;outline:0;width:calc(100% - 32px);box-sizing:border-box}'
+    + '.ra-retry b{display:block;font-size:19px;color:inherit}.ra-retry p{margin:6px 0 12px;color:inherit}.ra-retry button{min-height:46px;padding:10px 20px;border:0;border-radius:10px;background:#3d2a00;color:#fff;font:inherit;font-weight:700;cursor:pointer}'
+    + '.ra-retry button:focus-visible{outline:3px solid #b97800;outline-offset:2px}';
+  document.head.append(style);
+
+  const draw = render;
+  render = function () { draw(); if (notice) show(false); };
+
+  // After a refresh on the same step, the details come back once the catalogue is in.
+  const old = kept(), open = route;
+  function back() {
+    const branch = S.branch;
+    Object.assign(S, old.S, {records: []});
+    if (!storeList[S.branch]) S.branch = branch;
+    putDay(old.day);
+    notice = {type: old.type, back: true};
+  }
+  if (old && old.hash === location.hash) {
+    if (catalogueLoaded) { back(); open(); show(true); }
+    else route = function () {
+      if (!catalogueLoaded) return open();
+      route = open; if (location.hash === old.hash) back();
+      open(); show(true);
+    };
+  }
+})();
