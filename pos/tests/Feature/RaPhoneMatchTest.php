@@ -82,7 +82,7 @@ class RaPhoneMatchTest extends TestCase
             // the quick links, then the groups, in the old order
             ->assertSeeInOrder(['Quick Links', 'Create Sale', 'Create Sales Return', 'Trade-in', 'New Shop Repair', 'Receive Payment', 'Dashboard', 'Stock', 'Rate &amp; Costs', 'Rate List B2B', 'Stock Alert', 'Accounts', 'Locations', 'Items', 'Purchases', 'Sales', 'Shop Repairs', 'Item Movement', 'Users', 'AI Reporting', 'Settings', 'All other pages'], false)
             ->assertSeeInOrder(['IMEI Stock', 'IMEI QC Stock', 'IMEI Repair Stock', 'IMEI Unprocessed Stock', 'Non IMEI', 'Non-IMEI Stock', 'Rate &amp; Costs', 'IMEI', 'Add Bulk Extra Cost/Info', 'Items with Extra Costs', 'Set Min Quantity', 'IMEI', 'Sold vs Stock'], false)
-            ->assertSee('href="'.route('ra.phones.levels').'"', false)->assertDontSee('Stock against orders')
+            ->assertSee('href="'.route('ra.phones.levels').'"', false)->assertDontSee('Stock against orders')->assertSeeInOrder(['Sold vs Stock', 'More', 'Show Items Below Stock Minimum Level Only'])
             ->assertSeeInOrder(['Accounts', 'Create', 'View', 'Import', 'Accounting', 'Receive Payment', 'Make Payment', 'Create JV', 'REPORTING', 'Dashboard', 'Activity Report', 'Monthly Expenses', 'Customers to chase', 'End of day', 'Ledger', 'Financial reporting', 'They owe you', 'You owe', 'Profitable Customers', 'Profit &amp; Loss', 'Trial Balance'], false)
             ->assertSeeInOrder(['IMEI Items', 'Manage', 'Manufacturers', 'Item Models', 'Item Gradings', 'Purchases', 'Purchase Order', 'Reorder', 'Parcel', 'Add New Parcel', 'Import Parcel', 'Existing', 'View Inprocess', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns'], false)
             ->assertSeeInOrder(['Create Bulk Sale', 'View Sales', 'Sale Orders', 'Create', 'View Unprocessed', 'View Processed', 'Returns', 'Create Bulk Return', 'View Returns', 'Trade-ins', 'Create Trade-in', 'View Trade-ins', 'More', 'Draft sales'], false)
@@ -94,7 +94,7 @@ class RaPhoneMatchTest extends TestCase
         preg_match_all('/<a class="nav-link[^"]*" href="([^"]+)"/', explode('All other pages', $this->get('/pos/phones')->getContent())[0], $before);
         config(['ra_phone_layout.match' => (string) $this->shop]);
         preg_match_all('/<a class="nav-link[^"]*" href="([^"]+)"/', explode('All other pages', $page->getContent())[0], $after);
-        $this->assertSame([], array_values(array_diff(array_diff($before[1], [route('ra.phones.levels', ['show' => 'low'])]), $after[1])), 'only the low-stock choice left the menu: it is a choice on the stock alert page, as in the old POS');
+        $this->assertSame([], array_values(array_diff($before[1], $after[1])), 'no page of ours left the menu, so Eva and the staff app still find every one');
         // Locations opens the places a phone can be in, as the old POS has it. Branches stay under All other pages.
         $this->get('/pos/phones')->assertSee(route('ra.phones.names', ['of' => 'place']), false);
 

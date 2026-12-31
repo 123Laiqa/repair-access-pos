@@ -116,7 +116,7 @@ same ticks and owner-only rules as before. The search box at the top says "Enter
 | Sales > Create Sale | Opens our till. The old line opens the one-by-one sale page, which we don't have as a phone page |
 | Shop Repairs > Repairs Summary Report, Scan to Add Repair | Matched: our "Day by day" report and our "Open a repair" page. Our "Technicians" report is under More |
 | Shop Repairs > How-To Guide | Not possible: it is a guide text, which the list leaves out |
-| Stock Alert > IMEI | Matched: opens on every model ("Show All"), with the choice of low ones on the page, as there |
+| Stock Alert > IMEI | Matched: opens on every model ("Show All"), with the choice of low ones on the page, as there. Our short cut to the low ones stays under More, named as that choice: "Show Items Below Stock Minimum Level Only" |
 | Item Movement > View pending repairs, View completed repairs | Not possible yet: the old pages list each batch sent to a repairer; ours has one list by technician ("Repair Summary") |
 | Item Movement > Movement Summary | Not possible yet: the list gives its form but not its table, so it can't be told which of our lists it is |
 | Help Questions | Not possible: a log of questions people asked the help. We have no such page |

@@ -57,6 +57,12 @@ final class OldWords
         'guide' => ['User Guide', [['User Guide', 'ra.help']]],
     ];
 
+    /**
+     * A line of ours under "More" whose own name would not say what it is there. The old stock alert page opens on every model and has
+     * this choice on the page; our menu keeps the short cut to it, under the old name of that choice.
+     */
+    private const MORE = ['ra.phones.levels?show=low' => 'Show Items Below Stock Minimum Level Only'];
+
     /** Our own drawings for the three lines the old menu has by themselves at the foot. */
     private const ICONS = ['ask' => 'M4 5h16v11H9l-5 4z', 'settings' => 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', 'guide' => 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3'];
 
@@ -161,8 +167,7 @@ final class OldWords
         $sig = fn (array $i) => $i[1].(empty($i[2]) ? '' : '?'.http_build_query($i[2]));
         $ours = [];
         foreach ($menu as $key => $g) foreach ($g[2] as $i) if (is_array($i)) $ours[$sig($i)] ??= [$key, $i];
-        // The old stock alert page opens on "Show All", and has the choice of low ones on the page itself.
-        $used = ['ra.phones.levels?show=low' => true];
+        $used = [];
         foreach (self::OLD_MENU as $g) foreach ($g[1] as $i) if (is_array($i)) $used[$sig($i)] = true;
         $out = [];
         foreach (self::OLD_MENU as $key => [$title, $lines]) {
@@ -174,6 +179,7 @@ final class OldWords
                 $items[] = [$i[0] ?? $was[0], $i[1], $i[2] ?? [], $was[3] ?? null, $was[4] ?? 0];
             }
             $more = array_values(array_filter($menu[$key][2] ?? [], fn ($i) => is_array($i) && !isset($used[$sig($i)])));
+            foreach ($more as $n => $i) $more[$n][0] = self::MORE[$sig($i)] ?? $i[0];
             if ($more) $items = [...$items, 'More', ...$more];
             $out[$key] = [$title, $menu[$key][1] ?? self::ICONS[$key], $items];
         }
