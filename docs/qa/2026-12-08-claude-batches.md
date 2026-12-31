@@ -3016,3 +3016,9 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `oldsitepreview` then `oldsiteload`: 16 models (all linked to our catalogue), 31 repairs, all on the test website. Other shops unchanged. Test website walked in a browser: 31 of 31 prices the same.
 - Booking stops at the time step because the shop has no opening hours. Nothing was sent.
 - Undo: `oldsiteundo`.
+
+## Card fields under the picked option (31 Dec, 10:52 UTC, PR 524, owner's request)
+
+- Checkout on the test websites: card fields open directly under "Card or wallet" and the page moves to them. "Retry secure payment" and the old "Continue" button were meant to be hidden but showed; fixed.
+- Full suite no failures, 2 skipped; 14 checkout journeys at 390 and 1440. Live look with writes and Stripe faked: nothing booked or charged.
+- Undo: revert merge 7724fc97.
