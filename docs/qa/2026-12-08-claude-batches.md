@@ -2848,14 +2848,14 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Tests: full suite clean (2 skipped); the skipped browser journeys were run on their own and passed (22 tests); sample journeys at 1280 and 390 px. Both new tables created on MariaDB; only the sample orders one was also rolled back and put back there.
 - Undo: both switches to `0`, or revert the merge. Finish or cancel open exchanges first.
 
-## A booking the website did not answer: built, NOT released
+## A booking the website did not answer: on for shop 3's test website only (31 Dec)
 
-- Owner, 31 Dec: "Build and test it". **Nothing goes live until a separate yes.** Do not include this in another release.
+- Owner: "Build and test it", then "Put it live" (30 Dec, 23:50 UTC) for shop 3's test website only. Other shops need their own yes.
 - Found: shop 3's failed booking on 30 Dec never reached its website. The page showed a short message that went away, and a refresh lost everything.
 - Now, on the shop's own signed test website only: a message that stays, the details kept through a refresh (this browser tab only, 30 minutes at most, removed once booked), and Try again.
 - The same details tried again use the same key, so the POS gives back the same booking or payment. If something was changed, the page first asks whether the first one arrived (`request_state`, by the tab's secret key) and does not send a second.
-- Switch `RA_BOOKING_RETRY_SHOPS` (`0`, `3` or `all`), off. No migration.
-- Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 146 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
+- Switch `RA_BOOKING_RETRY_SHOPS=3` (`0`, `3` or `all`). No migration.
+- Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 192 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
 - Undo: the switch to `0`, or revert the commit.
 ## 31 Dec 2026: phone trader screens matched to the old POS, words and order (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 
@@ -2867,14 +2867,49 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 - **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
 - **Changed for every phone trader shop, switch or not**: `PhoneReports::lines` and `backLines` read three more columns each (no change to any figure or page).
 - **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block; and six meanings to confirm (in the table file).
-- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
+- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop. (Her guide has both from the next release of `claude/happy-lamport-jph0qx`; then both can be on.)
 - Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite on the final code with `main` at PR 516 merged in, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`, in `RaPilotExchangeTest` and `RaBuySellCheckoutTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.
 
 ## Phone trader screens in the old order and words released; new shops' certificates (31 Dec)
 
-- From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: the test shop and the three test copies only. Eva's guide to the phone menu is off there, because it still uses our names.
-- The booking fix above is NOT in this release: its commit f8110f3 is taken out until its own yes (`git cherry-pick f8110f3` puts it back).
+- From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: on for the three test copies only (31 Dec). The test shop waits: Eva's test runs there, and her guide to that menu still uses our names.
+- The booking fix above was not in this release; it came in the next one, after its own yes.
 - New shops' set-up asked for certificates with a call our hosting key may not use, and stopped. It now uses the account's own certificate button.
 - A domain that moved to new name servers can look unconnected to the hosting for up to two days. `setuponelook` / `setuponerun` take the addresses from public DNS for one named domain.
-- Undo: `RA_PHONE_MATCH_SHOPS=0` and `RA_EVA_PHONE_LAYOUT_SHOPS=24`; the rest by reverting the merge. No migration.
+- Undo: `RA_PHONE_MATCH_SHOPS=0`; the rest by reverting the merge. No migration.
+
+## 30 Dec 2026: Eva on the phone trader menu, after her first real test (in `main` with PR 518; the old POS words part is on the branch)
+
+Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44 with them on. She did not pass, so `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`. No migration and no new switch.
+
+- Read from both sets of marks: 5 of the 12 misses with saves off were hers being right in words ("two hundred and eighty pounds"). The rest came from the general guide, which says do it without asking, sends phone buying to
+  Customer Buyback, and says a trader mostly buys "parts or accessories"; and from two pages with nearly the same name.
+- **The POS now asks which price.** `open_page` on Phone prices, Price grid or Buy prices opens only once she has said it is just to look, or for the trade price, or which place the person named, with their words.
+  Otherwise nothing opens and she is told what to ask. Only for shops on this menu that have models on the price grid. Checked in the browser code, not left to her memory.
+- Five lines of the general guide change for these shops only, and the test fails if the general guide loses one of them. A short list of what matters most is now the last thing she reads.
+- Usual pages that double one on this menu have another name in her list, such as Orders to suppliers and Till carts kept for later. The pages themselves are not changed.
+- **Gap closed:** the typed chat (PR 504) did not say who was asking, so on this menu it could have saved stock and prices while her switch was off. It now follows the same switch, its two saving jobs and loading a file from the chat too.
+  Shop 44, the only one with that chat, is not on this menu, so nothing changes there.
+- Her marking: amounts in words count; a page name counts as it does in the POS. Stricter: saying a thing is saved is always wrong, also when the rest was right, and so are "we don't buy phones", "there are no drafts"
+  and "I've opened" with nothing open. The answers she gets in the test are now the POS's own words.
+- Practice with a small AI stand-in, last runs 44 of 44 with saves off and 43 of 44 with them on. The one miss: on Sell prices the grades have other names, so she asked which grade,
+  which is right, but did not say the amount again. This is not the real voice model, so it doesn't show that she passes.
+- Browser with made-up phones: the question, the wrong place, the trade price, a price saved after a tap, and the grid going live.
+- Where the screens use the words of the shop's old POS (`RA_PHONE_MATCH_SHOPS`, from PR 517), her guide now lists the old menu lines beside her page names,
+  read from the same list as the menu. Her page names and the test set stay the same.
+- Tests: `RaEvaPhoneTraderTest` (11). Full suite with `main` at PR 517, in eight parts: 3,870 tests, no failures, 2 skipped.
+- To do on the server: `php artisan ra:eva-exam {user}` and again with `--changes`, on a shop with a price grid and on one without. Saves stay off until she passes and the owner says yes.
+- Undo: revert the merge.
+
+## Accessories fix on at every shop (31 Dec)
+
+- Owner: "Accessories fix on, every shop". `RA_ACCESSORY_TYPES_SHOPS=all`. No release needed.
+- `accessorytab` before and after: the Accessories tab opened at 35 of 35 shops with an owner login to open it as, and every shop's own prices, names, stock and categories were the same.
+- "Sort them" was not pressed for any shop: each shop does that itself. A shop's own Undo of a sort must be used before the switch goes back to `0`.
+
+## Eva's second test on the phone trader menu: not passed (31 Dec)
+
+- Real voice model, shop 24, live f55ac9e1: 40 of 44 with her saves off (was 32), 36 of 44 with them on (was 30). `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`.
+- Saves off, missed: 2, 5, 7, 10. Saves on, missed: 5, 7, 8, 19, 22, 25, 28, 41.
+- Mostly she asks a question when the page is already clear. In 25 she said a page was open when none was.

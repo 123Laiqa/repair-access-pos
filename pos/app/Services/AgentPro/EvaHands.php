@@ -26,7 +26,7 @@ final class EvaHands
     /** What the browser needs: the address of the name check and the two lists. */
     public static function browser(?object $u = null): array
     {
-        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'everyday' => config('ra_eva_hands.everyday'), 'tells' => config('ra_eva_hands.tells_customer'), 'handsOff' => [...config('ra_eva_hands.person_only'), ...EvaPhones::waits($u)], 'reminders' => route('ra.eva.reminders', [], false), 'notes' => route('ra.eva.notes.change', [], false), 'emails' => route('ra.my_email.eva', [], false), 'facebook' => route('ra.social.sell.eva', [], false), 'help' => route('ra.computer.help.eva', [], false)];
+        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'everyday' => config('ra_eva_hands.everyday'), 'tells' => config('ra_eva_hands.tells_customer'), 'handsOff' => [...config('ra_eva_hands.person_only'), ...EvaPhones::waits($u)], 'which' => $u ? EvaPhones::which($u) : null, 'reminders' => route('ra.eva.reminders', [], false), 'notes' => route('ra.eva.notes.change', [], false), 'emails' => route('ra.my_email.eva', [], false), 'facebook' => route('ra.social.sell.eva', [], false), 'help' => route('ra.computer.help.eva', [], false)];
     }
 
     /** Of these texts, the ones written in our own screens. Anything else could be a customer, a product or a note, so it is held back. */

@@ -275,7 +275,7 @@ final class EvaVoice
             }
         }
         $out = array_merge($out, EvaPhones::pages($u));
-        if (EvaPhones::knows($u) && !EvaPhones::grid($u)) unset($out['Price grid'], $out['Buy prices']); // empty pages there
+        $out = EvaPhones::named($u, $out);
         ksort($out);
         return $out;
     }
@@ -311,9 +311,10 @@ final class EvaVoice
             // The guide was written for a voice that can only talk. Where she can work the POS, those lines give way to hands.md.
             $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !preg_match('/^- (If someone wants to go to a page|You can\'t see the shop\'s sales|Asked to switch something on|Asked what a repair costs|Asked what to pay for|"Which of my repairs costs|"What\'s my iPhone 14 screen price)/', $l)));
             $training = EvaHands::guide()."\n\n".strtr($training, ['show_page' => 'open_page', "I've put a button on your screen for" => "I've opened", "I've put a button on your screen that opens" => "I've opened", ', or customer details' => '']);
+            if (!$look) $training = EvaPhones::settle($u, $training);
         }
         return self::voice($model, $mode, ($hands ? 'You work the POS for the person with your tools. You can see the prices your tools give you, but not the rest of the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
-            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".\App\Services\RaPosGuide::spoken($u).($hands ? self::shopGuide($u) : '').EvaLessons::guide().($look ? "\n\n".trim((string) file_get_contents(resource_path('eva/look-only.md'))) : '').($app ? "\n\n# In the phone app\nPlans, bills, subscriptions, paid services and website themes are not in the phone app. If asked about one, say only: That isn't in the app. Never give our prices and never say where to buy or pay." : '')."\n\n# Page list: every page this person can open today\n$pages.",
+            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".\App\Services\RaPosGuide::spoken($u).($hands ? self::shopGuide($u) : '').EvaLessons::guide().($look ? "\n\n".trim((string) file_get_contents(resource_path('eva/look-only.md'))) : '').($app ? "\n\n# In the phone app\nPlans, bills, subscriptions, paid services and website themes are not in the phone app. If asked about one, say only: That isn't in the app. Never give our prices and never say where to buy or pay." : '')."\n\n# Page list: every page this person can open today\n$pages.".($hands && !$look ? EvaPhones::last($u) : ''),
             $hands ? ($look ? EvaHands::tools() : EvaPhones::tools($u, EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u), \App\Services\MyEmail\MyEmail::forEva($u), \App\Services\Marketing\Social\FacebookSell::forEva($u), \App\Services\Computers\ScreenHelp::forEva($u)))) : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
                     'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]], self::web($u));
