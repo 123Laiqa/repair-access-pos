@@ -127,7 +127,7 @@ list of single phones, which the old POS reaches by "View IMEI List" (its column
 - No logo, picture, icon, help text or code of the old POS.
 - "All other pages", the "More" lines, Español and the short strip of tabs on a phone screen are ours.
 - On the Spanish pages the old words stay in English.
-- Eva's guide to this menu still uses our names. Keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop until her guide has both.
+- Eva's guide to this menu still uses our names. Keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop until her guide has both. It has both on `claude/happy-lamport-jph0qx` (31 Dec 2026), once that is released.
 
 ## Tests
 
