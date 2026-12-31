@@ -900,6 +900,11 @@ evaminutes)
   "$PHP" "$ROOT/deploy/cpanel/eva-minutes-check.php" "$L" 44 2>&1 | tail -40
   ;;
 
+firewalllook)
+  # Read-only: which protection tools our hosting login may use.
+  "$PHP" "$ROOT/deploy/cpanel/firewall-look.php" "$L" 2>&1 | tail -8 | cut -c1-1500
+  ;;
+
 connectortry|connectorcheck)
   # The assistant connector: public addresses, who is offered it, and one whole connection on shop 24 that is rolled back. try: as if the switch were on.
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/connector-check.php" "$L" 24 3,19,44,46 $([ "$ACTION" = connectortry ] && echo forced) 2>&1 | tail -40
