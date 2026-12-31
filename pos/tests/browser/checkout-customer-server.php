@@ -2,7 +2,7 @@
 
 /*
  * Local server for tests/browser/checkout-customer.cjs. Synthetic shop, throwaway SQLite file, nothing leaves this computer.
- * Arguments: "seed", "layout <key|none>", "return" (the last sale was returned and refunded) or "last" (the last sale, as JSON).
+ * Arguments: "seed", "layout <key|none>", "stock", "serials", "phone", "return" (the last sale was returned and refunded) or "last" (the last sale, as JSON).
  */
 $pos = dirname(__DIR__, 2);
 if (PHP_SAPI === 'cli-server') {
@@ -23,6 +23,14 @@ switch ($argv[1] ?? '') {
         $db::table('ra_shop_layouts')->where($shop)->delete();
         if ($argv[2] !== 'none') $db::table('ra_shop_layouts')->insert($shop + ['layout' => $argv[2], 'edition' => 2, 'menus' => '[]'] + $now);
         break;
+    case 'stock': // for add-stock-camera.cjs and the phone app's test: a tracked phone with a barcode, the stock now, a phone sign-in
+        $db::table('ra_products')->insert($shop + ['name' => 'Sample handset', 'sku' => 'HAND', 'barcode' => '5012345678900', 'category' => 'Phones', 'price_pence' => 20000, 'serialized' => 1, 'is_active' => 1] + $now);
+        break;
+    case 'serials': echo json_encode($db::table('ra_serial_units')->where($shop)->orderBy('id')->pluck('serial')); break;
+    case 'phone':
+        $u = App\Models\User::query()->where('email', 'owner@example.test')->first(); $token = 'ramob_'.Illuminate\Support\Str::random(48);
+        $db::table('ra_mobile_sessions')->insert($shop + ['user_id' => $u->id, 'token_hash' => hash('sha256', $token), 'credential_stamp' => App\Services\RaMobileStaff::stamp($u), 'device_name' => 'Test phone', 'platform' => 'android', 'expires_at' => now()->addDay(), 'last_used_at' => now()] + $now);
+        echo $token; break;
     case 'return': echo Tests\Support\ReturnedSale::make((int) $last()->id, 1); break;
     case 'last':
         $s = $last(); $c = $s->ra_customer_id ? $db::table('ra_customers')->find($s->ra_customer_id) : null;
