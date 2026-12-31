@@ -3053,3 +3053,12 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Tests: full suite in four parts, 3,896 tests, no failures, 2 skipped. Browser with a pretend camera: `tests/browser/add-stock-camera.cjs` goes from the barcode to two saved IMEIs at phone and computer sizes, and shows a message when the camera is not available. App, as a web build: `mobile/staff/test/add-stock-button.cjs`. The page commit also applies cleanly to `main` at 7d2e356 on its own.
 - Not proven: a real phone camera, the camera inside the Android app itself, a real box label, MariaDB. A phone box with several barcodes side by side may give the wrong one first, so staff should check the number before saving.
 - Undo: revert the commit. Stock already added stays.
+
+## "More" in the New customer window at checkout (31 Dec, owner's request, not released by this batch)
+
+- A "More" button under name, phone and email opens notes, address and "How did they hear about you?" (the shop's own answers from the Customers page). Leaving it closed is as quick as before. Closing it keeps what was typed; the next customer starts empty and closed.
+- When the phone or email is already on file, choosing that customer does not add what was typed under More to them, and the window says so.
+- Same switch as New customer, `RA_CHECKOUT_CUSTOMERS_SHOPS`; no new switch, so it shows wherever that button does. No database change. Saved by `RaCustomerRecords` with its usual checks and history.
+- Tests: full suite in four parts, 3,897 tests, no failures, 2 skipped; `RaCheckoutCustomerTest` 9 of 9. Browser: `tests/browser/checkout-customer.cjs`, all six parts pass; the new part 6 covers More with a whole sale at phone, tablet and computer sizes. The commit also applies cleanly to `main` at 6234df6 on its own, and its own tests pass there.
+- Not proven: MariaDB (SQLite only), a real phone or shop.
+- Undo: revert the commit. Details already saved stay on the customer.
