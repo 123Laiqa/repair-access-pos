@@ -1,8 +1,9 @@
 @extends('ra.layout')
-@section('title', 'Finished trade-ins')
-@section('topbar', 'Finished trade-ins')
+@php $raTitle = \App\Services\Phones\OldWords::title(auth()->user(), 'trade-ins', 'Finished trade-ins'); @endphp
+@section('title', $raTitle)
+@section('topbar', $raTitle)
 @section('content')
-<div class="pagehead"><div><h1>Finished trade-ins</h1><p class="sub">What you bought from customers, newest first.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.tradein') }}">New trade-in</a></div></div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">What you bought from customers, newest first.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.tradein') }}">New trade-in</a></div></div>
 @include('ra.phones._nav')
 @include('ra.phones._list')
 @endsection

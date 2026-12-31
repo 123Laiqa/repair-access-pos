@@ -8,6 +8,7 @@ import { c, card, money } from './src/theme';
 import { Button, Eyebrow, Field, H1, H2, Muted, Notice, Pill, statusTone } from './src/ui';
 import StockScreen from './src/StockScreen';
 import PageHelpScreen, { PageHelpCard } from './src/PageHelpScreen';
+import ConnectorScreen, { ConnectorCard } from './src/ConnectorScreen';
 import SellScreen from './src/SellScreen';
 import PrintersScreen from './src/PrintersScreen';
 import * as push from './src/push';
@@ -155,10 +156,11 @@ function Shop(props) {
     ['stock', 'Products and stock', 'box', () => <StockScreen onError={handle} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={boss} canPrint={!!app.printing} />],
     setup.kind.rep && ['repairs', 'Repairs', 'tool', () => <RepairPages onError={handle} />],
     app.page_help && ['pages', 'Requests from our team', 'horn', back => <PageHelpScreen onBack={back} onError={handle} />],
+    app.connector && ['connector', 'Waiting for your yes', 'tick', back => <ConnectorScreen onBack={back} onError={handle} />],
     ['account', 'My account and phones', 'user', () => <Account {...props} />],
   ].filter(Boolean);
   // The phone trader's view, for the shops named on the server (RA_MOBILE_TRADE_SHOPS). Eva's button is in the corner, so her tabs only show on her own page.
-  if (setup.trade) return <WithEva setup={setup} onError={handle} corner>{onEva => <TradeApp ctx={ctx} setup={setup} pages={pages.filter(p => ['pages', 'account'].includes(p[0]))} onError={handle} onEva={onEva} ticket={(id, back) => <RepairDetail id={id} onBack={back} onError={handle} />} />}</WithEva>;
+  if (setup.trade) return <WithEva setup={setup} onError={handle} corner>{onEva => <TradeApp ctx={ctx} setup={setup} pages={pages.filter(p => ['pages', 'connector', 'account'].includes(p[0]))} onError={handle} onEva={onEva} ticket={(id, back) => <RepairDetail id={id} onBack={back} onError={handle} />} />}</WithEva>;
   return <WithEva setup={setup} onError={handle}>{onEva => (setup.desk ? <DeskApp ctx={ctx} setup={setup} pages={pages} onError={handle} onEva={onEva} />
     : <RetailApp {...props} setup={setup} pages={pages} onError={handle} onEva={onEva} />)}</WithEva>;
 }
@@ -189,6 +191,7 @@ function Main({ ctx, setCtx, onSignOut }) {
         {openRepair ? <RepairDetail id={openRepair} onBack={() => setOpenRepair(null)} onError={handle} />
           : tab === 'home' ? <Home ctx={ctx} onError={handle} go={t => setTab(t)} />
           : tab === 'pages' ? <PageHelpScreen onBack={() => setTab('home')} onError={handle} />
+          : tab === 'connector' ? <ConnectorScreen onBack={() => setTab('home')} onError={handle} />
           : tab === 'repairs' ? <Repairs onOpen={setOpenRepair} onError={handle} />
           : tab === 'sell' ? <SellScreen onError={handle} canPrint={!!(ctx.app && ctx.app.printing)} canCard={!!(ctx.app && ctx.app.card_payments)} shopName={ctx.shop.name} />
           : tab === 'stock' ? <StockScreen onError={handle} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={['owner', 'manager'].includes(ctx.user.role)} canPrint={!!(ctx.app && ctx.app.printing)} />
@@ -231,6 +234,7 @@ function Home({ ctx, onError, go }) {
     <ScrollView contentContainerStyle={{ padding: 13 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />}>
       <View style={{ paddingHorizontal: 5 }}><Eyebrow>Today</Eyebrow><H1>Hello, {ctx.user.name.split(' ')[0]}</H1></View>
       <Notice text={err && err.message} />
+      {ctx.app && ctx.app.connector ? <ConnectorCard onOpen={() => go('connector')} /> : null}
       {ctx.app && ctx.app.page_help ? <PageHelpCard onOpen={() => go('pages')} /> : null}
       {data ? <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>

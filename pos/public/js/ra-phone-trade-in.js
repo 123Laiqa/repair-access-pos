@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   var set = JSON.parse(document.getElementById('t-set').textContent), $ = function (id) { return document.getElementById(id); }, form = $('t-f'), rows = set.rows, sell = set.sell, items = set.items || [], tech = $('n-tech'), staff = {};
+  // Words the page gives for a shop that keeps the words of its old POS. Without them, ours.
+  var W = $('t-words') ? JSON.parse($('t-words').textContent) : {}, P = W.places || {};
   var F = ['imei', 'type', 'make', 'model', 'grade', 'capacity', 'colour', 'purchase', 'sale', 'place'], busy = false;
   if (tech) Array.prototype.forEach.call(tech.options, function (o) { staff[o.value] = o.textContent; });
   function el(t, props, kids) { var e = document.createElement(t); Object.keys(props || {}).forEach(function (k) { if (k in e) e[k] = props[k]; else e.setAttribute(k, props[k]); }); (kids || []).forEach(function (c) { e.append(c); }); return e; }
@@ -15,7 +17,7 @@
     rows.forEach(function (r, n) {
       var p = pence(r.purchase) || 0, name = [r.make, r.model, r.capacity, r.colour].filter(Boolean).join(' '); buy += p;
       var hold = el('td', {}, [off(rows, n, name)]); F.concat('info', 'tech').forEach(function (k) { hold.append(keep('rows[' + n + '][' + k + ']', r[k])); });
-      a.append(el('tr', {}, [n + 1, r.type, r.imei, name, r.grade || '', r.info || '', r.place === 'qc' ? 'QC' : r.place === 'unprocessed' ? 'Unprocessed' : r.place === 'technician' ? staff[r.tech] || 'A technician' : 'Stock', 1, money(p), money(p)].map(function (v, i) { return el('td', { textContent: v, className: i > 6 ? 'ph-num' : '' }); }).concat(hold)));
+      a.append(el('tr', {}, [n + 1, r.type, r.imei, name, r.grade || '', r.info || '', r.place === 'technician' ? staff[r.tech] || 'A technician' : P[r.place] || (r.place === 'qc' ? 'QC' : r.place === 'unprocessed' ? 'Unprocessed' : 'Stock'), 1, money(p), money(p)].map(function (v, i) { return el('td', { textContent: v, className: i > 6 ? 'ph-num' : '' }); }).concat(hold)));
     });
     items.forEach(function (x, n) {
       var p = pence(x.p) || 0, name = x.n.replace(/ · #\d+$/, '');
@@ -31,8 +33,10 @@
     });
     if (!rows.length && !items.length) a.append(el('tr', {}, [el('td', { colSpan: 11, className: 'tiny', textContent: 'Nothing added yet.' })]));
     if (!sell.length) b.append(el('tr', {}, [el('td', { colSpan: 7, className: 'tiny', textContent: 'Nothing added yet.' })]));
+    if ($('b-buyt')) $('b-buyt').textContent = money(buy); if ($('b-outt')) $('b-outt').textContent = money(out);
     buy = Math.max(0, buy - (pence($('t-ls').value) || 0)); var net = out - buy; $('b-in').textContent = money(buy); $('b-out').textContent = money(out);
-    $('b-word').firstChild.textContent = net > 0 ? 'They pay you ' : net < 0 ? 'You owe them ' : 'To settle '; $('b-net').textContent = money(Math.abs(net)); how();
+    $('b-word').firstChild.textContent = W.net ? (net ? W.net : W.nothing) + ' ' : net > 0 ? 'They pay you ' : net < 0 ? 'You owe them ' : 'To settle ';
+    if ($('b-dir')) $('b-dir').textContent = net > 0 ? 'They pay you' : net < 0 ? 'You owe them' : ''; $('b-net').textContent = money(Math.abs(net)); how();
   }
   function luhn(s) { var t = 0; if (!/^\d{15}$/.test(s)) return false; for (var i = 0; i < 15; i++) { var d = Number(s[i]) * (i % 2 ? 2 : 1); t += d > 9 ? d - 9 : d; } return t % 10 === 0; }
   function add() {
@@ -79,7 +83,7 @@
   form.addEventListener('submit', function (e) {
     if ($('n-imei').value.trim() && !add()) { e.preventDefault(); tab(false); return; } // typed but not added yet
     if (tech && $('i-n').value.trim() && !thing()) { e.preventDefault(); tab(false); return; }
-    if (!rows.length && !items.length) { e.preventDefault(); tab(false); say('t-bad', 'Add at least one device.'); return; } $('t-go').disabled = true;
+    if (!rows.length && !items.length) { e.preventDefault(); tab(false); say('t-bad', W.none || 'Add at least one device.'); return; } $('t-go').disabled = true;
   });
   window.addEventListener('pageshow', function () { $('t-go').disabled = false; });
   who(); draw();

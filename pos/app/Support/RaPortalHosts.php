@@ -62,6 +62,15 @@ final class RaPortalHosts
         return $request->is('newsletter/unsubscribe/*', 'trade-invite/*', 'giveaway/*', 'marketing/stop/*');
     }
 
+    /**
+     * Where an assistant (Claude, ChatGPT) learns how to sign in, gets its keys and calls its tools. The staff address only, never a
+     * shop-branded one: there is one connector address, and who signs in says which shop it is. The controller answers 404 until a shop is named.
+     */
+    public static function connectorPath(Request $request): bool
+    {
+        return $request->is('mcp', 'mcp/register', 'mcp/token', 'mcp/revoke', '.well-known/oauth-protected-resource', '.well-known/oauth-protected-resource/mcp', '.well-known/oauth-authorization-server');
+    }
+
     public static function accountPagesOnPortalHosts(): bool
     {
         return self::enabled() && config('ra_portals.account_pages_on_portal_hosts') === true;

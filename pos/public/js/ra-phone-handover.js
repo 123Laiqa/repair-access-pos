@@ -34,6 +34,8 @@
   function totals() {
     var t = sum(due), x = extra(), g = sum(back), all = t + x;
     $('h-total').textContent = money(t) + ' to pay'; $('h-n').textContent = rows.length + (rows.length === 1 ? ' repair' : ' repairs') + (g ? ', ' + money(g) + ' to give back' : ''); $('h-go').disabled = !rows.length;
+    // A shop matched to its old POS has the number of repairs in the button.
+    if (set.go) $('h-go').textContent = set.go.replace('%d', rows.length);
     $('h-back').textContent = money(g); $('h-backw').hidden = !g; $('h-payw').hidden = !t; $('h-due').textContent = x === x ? money(all) : 'Check the amount';
     var p = document.querySelector('[name=pay]:checked'), w = p ? p.value : ''; $('h-split').hidden = w !== 'split'; if ($('h-bankw')) $('h-bankw').hidden = w !== 'bank' && w !== 'split';
   }

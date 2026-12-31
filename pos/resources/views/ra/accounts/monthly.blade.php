@@ -1,11 +1,12 @@
 @extends('ra.layout')
-@section('title', 'Monthly costs')
-@section('topbar', 'Monthly costs')
+@php $O = \App\Services\Phones\OldAccountPages::class; $old = $O::on(auth()->user()); $w = fn (string $ours) => $O::say(auth()->user(), $ours, 'monthly'); @endphp
+@section('title', $w('Monthly costs'))
+@section('topbar', $w('Monthly costs'))
 @section('content')
 @php $m = fn ($p) => \App\Services\Phones\PhoneTrade::money((int) $p); $left = $costs->filter(fn ($c) => !$c->done && $c->active); $at = \Carbon\CarbonImmutable::parse($month.'-01'); @endphp
-<div class="pagehead"><div><h1>Monthly costs</h1><p class="sub">Rent, wages and other costs that come every month. Enter them all in one press and see what you still owe.</p></div></div>
+<div class="pagehead"><div><h1>{{ $w('Monthly costs') }}</h1><p class="sub">Rent, wages and other costs that come every month. Enter them all in one press and see what you still owe.</p></div></div>
 @include('ra.phones._nav')
-<div class="card"><div class="ph-row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">{{ $at->format('F Y') }}</h2><div class="ph-row"><a class="btn soft" href="{{ route('ra.accounts.monthly', ['month' => $at->subMonth()->format('Y-m')]) }}">Month before</a><a class="btn soft" href="{{ route('ra.accounts.monthly', ['month' => $at->addMonth()->format('Y-m')]) }}">Month after</a></div></div>
+<div class="card"><div class="ph-row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">{{ $at->format('F Y') }}</h2><div class="ph-row">@if($old)<form method="get" action="{{ route('ra.accounts.monthly') }}" style="margin:0"><input type="month" name="month" value="{{ $month }}" aria-label="Month" onchange="this.value&&this.form.submit()" style="min-height:44px"></form>@endif<a class="btn soft" href="{{ route('ra.accounts.monthly', ['month' => $at->subMonth()->format('Y-m')]) }}">Month before</a><a class="btn soft" href="{{ route('ra.accounts.monthly', ['month' => $at->addMonth()->format('Y-m')]) }}">Month after</a></div></div>
 <form method="post" action="{{ route('ra.accounts.monthly.enter') }}" id="mc">@csrf<input type="hidden" name="month" value="{{ $month }}"></form>
 <div class="table-wrap"><table class="ph-list"><thead><tr><th></th><th>Cost</th><th>Day</th><th class="ph-num">Amount</th><th>{{ $at->format('F') }}</th><th class="ph-num">Still owed</th><th></th></tr></thead><tbody>
 @forelse($costs as $c)<tr><td>@if(!$c->done && $c->active)<input form="mc" type="checkbox" name="pick[]" value="{{ $c->id }}" checked style="width:22px;height:22px" aria-label="Enter {{ $c->name }}">@endif</td><td>{{ $c->name }}@if($c->account !== $c->name)<div class="tiny">{{ $c->account }}</div>@endif</td><td>{{ $c->day }}</td><td class="ph-num">{{ $m($c->done->pence ?? $c->pence) }}</td><td>{{ $c->done ? 'Entered' : 'Not entered yet' }}</td><td class="ph-num">{{ $m($c->owed) }}</td>

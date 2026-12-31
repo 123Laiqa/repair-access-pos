@@ -98,6 +98,8 @@ class RaPhoneDeskController extends RaPhoneTradeController
         $own = PhoneNames::list($shop, $of)->keyBy(fn ($x) => mb_strtolower($x->name).($of === 'model' ? '|'.mb_strtolower($x->make) : ''));
         $mine = PhoneRules::may($r->user(), 'prices') && PhoneNames::on();
         $do = fn (string $name, string $make, bool $off) => $mine ? [[$off ? 'Offer it again' : 'Stop offering it', route('ra.phones.names.save'), $off ? 'open' : 'shut', ['post' => ['of' => $of, 'name' => $name, 'make' => $make, 'do' => $off ? 'on' : 'off']]], ['Rename '.$name, null, 'pen', ['data-rename' => $name, 'data-make' => $make]]] : [];
+        // For a shop matched to its old POS: that one's names and order for a row's buttons.
+        if (\App\Services\Phones\OldStockPages::on($r->user())) { $ours = $do; $do = fn (string $name, string $make, bool $off) => \App\Services\Phones\OldStockPages::nameRow($r->user(), $of, $name, $ours($name, $make, $off)); }
         if ($of === 'place') return $this->placeNames($r, $shop, $branches->pluck('id')->all(), $own, $do);
         $cols = $of === 'model' ? ['k.make', 'k.model'] : ["k.$of"];
         $rows = DB::table('ra_phone_products as k')->leftJoin('ra_serial_units as u', 'u.ra_product_id', '=', 'k.ra_product_id')->where('k.ra_shop_id', $shop)->whereNotNull("k.$of")->where("k.$of", '<>', '')->groupBy($cols)->orderBy($cols[0])->when($of === 'model', fn ($q) => $q->orderBy('k.model'))
