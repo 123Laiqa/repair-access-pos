@@ -14,7 +14,7 @@ if ($mode === 'look') {
     exit("DETAILS=looked\n");
 }
 $list = json_decode((string) @file_get_contents($mode === 'undo' ? "$keep/last.json" : $file), true) ?: exit("STOPPED: no list\n");
-$cols = ['ra_branches' => ['phone', 'mobile', 'landline', 'map_profile_url'], 'ra_shops' => ['terms_url', 'privacy_url', 'whatsapp_url'], 'contact' => ['phone', 'email', 'website', 'opening_hours'], 'ra_shop_social_links' => ['facebook', 'instagram', 'tiktok', 'google_map']];
+$cols = ['ra_branches' => ['phone', 'mobile', 'landline', 'map_profile_url'], 'ra_shops' => ['phone', 'terms_url', 'privacy_url', 'whatsapp_url'], 'contact' => ['address', 'phone', 'email', 'website', 'opening_hours'], 'ra_shop_social_links' => ['facebook', 'instagram', 'tiktok', 'google_map']];
 $get = function (array $r) { $n = fn ($v) => $v === null || $v === '' ? null : (string) $v; return match ($r['table']) {
     'ra_branches' => $n(DB::table('ra_branches')->where('ra_shop_id', $r['shop'])->where('id', $r['branch'])->value($r['field'])),
     'ra_shops' => $n(DB::table('ra_shops')->where('id', $r['shop'])->value($r['field'])),
@@ -26,7 +26,7 @@ $put = function (array $r, ?string $v) { $at = ['updated_at' => now()]; match ($
     'contact' => (function () use ($r, $v) { $d = json_decode((string) DB::table('ra_shops')->where('id', $r['shop'])->value('website_public_contact'), true) ?: []; if ($v === null) unset($d[$r['field']]); else $d[$r['field']] = $v;
         DB::table('ra_shops')->where('id', $r['shop'])->update(['website_public_contact' => $d ? json_encode($d) : null]); })(),
     default => $v === null ? DB::table('ra_shop_social_links')->where('ra_shop_id', $r['shop'])->where('channel', $r['field'])->delete()
-        : DB::table('ra_shop_social_links')->updateOrInsert(['ra_shop_id' => $r['shop'], 'channel' => $r['field']], ['url' => $v, 'visible' => 1] + $at + ['created_at' => now()]) }; };
+        : DB::table('ra_shop_social_links')->updateOrInsert(['ra_shop_id' => $r['shop'], 'channel' => $r['field']], ['url' => $v, 'visible' => 1, 'checked_at' => now()] + $at + ['created_at' => now()]) }; };
 $done = []; DB::beginTransaction();
 foreach ($list as $r) {
     [$from, $to] = $mode === 'undo' ? [$r['new'], $r['old']] : [$r['old'], $r['new']]; $now = $get($r); $w = "$r[shop] $r[table] $r[field]";
