@@ -2870,3 +2870,11 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 - No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
 - Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite on the final code with `main` at PR 516 merged in, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`, in `RaPilotExchangeTest` and `RaBuySellCheckoutTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.
+
+## Phone trader screens in the old order and words released; new shops' certificates (31 Dec)
+
+- From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: the test shop and the three test copies only. Eva's guide to the phone menu is off there, because it still uses our names.
+- The booking fix above is NOT in this release: its commit f8110f3 is taken out until its own yes (`git cherry-pick f8110f3` puts it back).
+- New shops' set-up asked for certificates with a call our hosting key may not use, and stopped. It now uses the account's own certificate button.
+- A domain that moved to new name servers can look unconnected to the hosting for up to two days. `setuponelook` / `setuponerun` take the addresses from public DNS for one named domain.
+- Undo: `RA_PHONE_MATCH_SHOPS=0` and `RA_EVA_PHONE_LAYOUT_SHOPS=24`; the rest by reverting the merge. No migration.

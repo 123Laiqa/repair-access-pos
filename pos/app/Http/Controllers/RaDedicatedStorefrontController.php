@@ -104,7 +104,6 @@ final class RaDedicatedStorefrontController extends Controller
         }
         $html = \App\Services\RaPilotExchange::wording(\App\Services\RaQuickModels::page($html, $shop, $nonce), $shop);
         $html = \App\Services\RaTestSamples::page($html, $shop, $nonce);
-        $html = \App\Services\RaBookingRetry::page($html, $shop, $nonce);
         return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')
@@ -256,9 +255,6 @@ final class RaDedicatedStorefrontController extends Controller
         $data = json_decode($raw,true);
         if (!is_array($data)) {
             return response()->json(['error'=>'Please check the form.'],422);
-        }
-        if (($data['action'] ?? null) === 'request_state' && \App\Services\RaBookingRetry::on(StorefrontTenant::shop())) {
-            return response()->json(\App\Services\RaBookingRetry::state(StorefrontTenant::shop(), $data['key'] ?? null))->header('Cache-Control', 'private, no-store');
         }
         if (($data['action'] ?? null) === 'newsletter_subscribe') {
             try {
