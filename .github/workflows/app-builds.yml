@@ -552,6 +552,23 @@ jobs:
           npx electron-builder --win nsis --x64 --publish never "-c.extraMetadata.version=9.9.9" "-c.directories.output=dist-next"
           if ($LASTEXITCODE -ne 0) { throw 'the later version was not built' }
           ../tools/app-check/windows-update.ps1 -Old (Get-ChildItem dist/*.exe)[0].FullName -New (Get-ChildItem dist-next/*.exe)[0].FullName -NewVersion 9.9.9
+      # Screen help in the installed app, against a pretend POS: Allow, the red bar, both kinds of picture, Pause, Stop, closing.
+      - name: Try screen help on Windows
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem dist/*.exe)[0].FullName -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Repair Access Till.exe' | Select-Object -First 1
+          if (-not $app) { throw 'the app was not installed' }
+          node ../tools/app-check/screen-help.js $app.FullName "$env:RUNNER_TEMP/screen-help" screen-help-pictures
+          if ($LASTEXITCODE -ne 0) { throw 'screen help did not pass' }
+          Get-ChildItem dist/*.exe | ForEach-Object { "$($_.Name) $($_.Length) $((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screen-help-pictures
+          path: desktop/screen-help-pictures
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: windows-desktop-till

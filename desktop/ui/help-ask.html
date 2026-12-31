@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Repair Access Till</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<link rel="stylesheet" href="till.css">
+<style>body{background:#fff;height:100vh;display:flex;flex-direction:column;padding:28px 32px;font-size:15px}h1{font-size:23px;margin:0 0 14px}ul{margin:0 0 16px;padding:0 0 0 20px;display:grid;gap:5px;color:var(--ink)}
+.warn{background:#fff3d6;color:#5c3900;border-radius:12px;padding:12px 15px;margin:0 0 16px;font-weight:700}fieldset{border:0;padding:0;margin:0 0 12px}legend{font-weight:700;color:var(--dark);padding:0 0 6px}
+.pick{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:500;color:var(--ink);margin:0;padding:6px 0;cursor:pointer}.pick input{width:18px;height:18px;min-height:0;margin:0}
+.me{margin:0 0 12px;color:#44576e}.me.no{color:#9b2c2c;font-weight:700}.actions{margin-top:auto;gap:12px}.actions .btn{min-width:130px;font-size:15px}</style></head>
+<body><h1><span id="name"></span> from Repair Access wants to see this screen</h1>
+<ul><li>See only. They can't click or type.</li><li>30 minutes at most.</li><li>Nothing is recorded.</li></ul>
+<p class="warn">Press Pause before you type a password or a card number.</p>
+<fieldset><legend>What they see</legend><div id="picks"></div></fieldset>
+<p class="me" id="me" role="status"></p>
+<div class="actions"><button class="btn light" id="no">Don't allow</button><button class="btn" id="yes" disabled>Allow to see</button></div>
+<script src="help-ask.js"></script></body></html>

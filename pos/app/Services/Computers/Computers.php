@@ -67,7 +67,7 @@ final class Computers
         if (!self::on((int) $device->ra_shop_id)) return null;
         $r = self::rules($device);
         $may = fn (string $p) => ['may' => ($why = self::whyNot($device, $p)) === null, 'why' => $why];
-        return ['stops' => (int) $r->stops + (int) self::master()->stops, 'eva' => $may('eva'), 'help' => $may('help'),
+        return ['stops' => (int) $r->stops + (int) self::master()->stops, 'eva' => $may('eva'), 'help' => $may('help'), 'help_request' => ScreenHelp::forApp($device),
             'sites' => array_values($r->sites), 'job_minutes' => (int) $r->job_minutes, 'day_minutes' => (int) $r->day_minutes];
     }
 
@@ -116,11 +116,12 @@ final class Computers
     }
 
     /** Stop, from the POS or a phone. Anybody working at the shop may press it: stopping is always safe. */
-    public static function stop(User $by, object $device): void
+    public static function stop(User $by, object $device, string $help = 'stopped_shop'): void
     {
         self::write($device, []);
         DB::table('ra_computer_rules')->where('ra_device_id', $device->id)->increment('stops');
         self::log($device, 'eva', 'Pressed Stop.', $by);
+        ScreenHelp::endFor($device, $help, $by);
     }
 
     public static function master_set(User $admin, bool $stopped): void
@@ -128,6 +129,15 @@ final class Computers
         $m = self::master();
         DB::table('ra_computer_master')->updateOrInsert(['id' => $m->id ?? 1], ['stopped' => $stopped, 'stops' => (int) $m->stops + ($stopped ? 1 : 0), 'changed_by' => $admin->id, 'updated_at' => now()] + (isset($m->id) ? [] : ['created_at' => now()]));
         DB::table('ra_audit_logs')->insert(['actor_id' => $admin->id, 'ra_shop_id' => null, 'action' => $stopped ? 'computers.stopped_for_all' : 'computers.allowed_again', 'details' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
+        if ($stopped) ScreenHelp::endAll('stopped_all', $admin);
+    }
+
+    /** The owner's own switch for screen help on one computer. Off ends whatever is running. */
+    public static function helpSwitch(User $owner, object $device, bool $on): void
+    {
+        self::write($device, ['help_on' => $on, 'updated_by' => $owner->id]);
+        self::log($device, 'help', $on ? 'Turned screen help on.' : 'Turned screen help off.', $owner);
+        if (!$on) ScreenHelp::endFor($device, 'switched_off', $owner);
     }
 
     public static function write(object $device, array $set): void

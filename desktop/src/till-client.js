@@ -47,13 +47,21 @@ class TillClient {
     fs.renameSync(tmp, this.file); // durable replace: a crash never leaves half a file
   }
 
-  async call(method, url, body, auth = true) {
+  async call(method, url, body, auth = true, waitMs = 0) {
     const headers = { Accept: 'application/json' };
     if (body) headers['Content-Type'] = 'application/json';
     if (auth && this.state.token) headers.Authorization = 'Bearer ' + this.state.token;
-    const r = await this.fetch(this.baseUrl + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const r = await this.fetch(this.baseUrl + url, Object.assign({ method, headers, body: body ? JSON.stringify(body) : undefined }, waitMs ? { signal: AbortSignal.timeout(waitMs) } : {}));
     let json = null; try { json = await r.json(); } catch (e) { /* empty body */ }
     return { status: r.status, json };
+  }
+
+  /** Bytes, not a form: one encrypted picture for screen help, or none. */
+  async raw(url, body, signal) {
+    const r = await this.fetch(this.baseUrl + url, { method: 'POST', signal, body: body || undefined,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', Authorization: 'Bearer ' + this.state.token } });
+    await r.arrayBuffer().catch(() => {}); // read to the end, so the connection can be used again
+    return { status: r.status };
   }
 
   // ---- enrolment ---------------------------------------------------------

@@ -61,10 +61,18 @@ Unzip anywhere and run **Repair Access Till.exe**. SmartScreen warns about an un
 | macOS | Apple Developer Program membership (organisation), a **Developer ID Application** certificate and notarisation with an app-specific password or API key. | Removes the Gatekeeper block. Notarisation needs a Mac or a macOS CI runner. |
 | Both | A build machine or CI runner per OS. | The Windows NSIS installer and macOS signing cannot be produced in the Linux sandbox used for these test builds. |
 
-## This computer: Eva and screen help (0.2.0, both off)
+## This computer: Eva and screen help
 - `src/computer.js` decides whether either part may run. It asks the POS, and no answer means no: a running job ends 20 seconds after the POS goes quiet.
-- **Stop** works on this computer without the internet (Till menu, Ctrl+Shift+S, or the page). A Stop on the phone or in Super Admin arrives within a few seconds while a job runs.
-- Nothing can start a job yet: `config/ra_computer.php` marks both parts as not ready, and no code here opens an outside website or shares a screen.
+- **Stop** works on this computer without the internet (the red bar, Till menu, Ctrl+Shift+S, or the page). A Stop on the phone or in Super Admin arrives within a few seconds while a job runs.
+- Eva's part is not built: `config/ra_computer.php` marks it as not ready.
+
+## Screen help, see only (0.3.0, only for the shops in `RA_COMPUTER_SHOPS`)
+- The shop asks on **This computer** or asks Eva. Staff can only answer a request, never start one.
+- The Allow box and the red bar are windows of the app (`src/help-windows.js`, `ui/help-*.html`). A web page can't open, read or press them. Allow also needs the owner or a manager signed in to the POS in the app (`/who`, a proof that works once).
+- `src/screen-help.js` runs a session: about one still picture a second, JPEG, encrypted here before it is sent. The POS keeps the newest one in memory only (`pos/app/Services/Computers/Pictures.php`).
+- `src/private-pages.js` hides sign-in, password, card and one-time code pages, and any page it isn't sure of, before and after each picture. **Whole screen:** passwords in other programs can't be noticed, so the box says to press Pause first.
+- Pages can't see the screen by themselves: the `display-capture` permission is refused for every page.
+- Tests: `npm test`, and `tools/app-check/screen-help.js`, which App builds also runs in the installed app on Windows.
 
 ## Updating itself (Windows, 0.2.0 and later)
 - `src/updater.js` asks its own POS on opening and every six hours, fetches a newer installer from that same POS, and runs it only when size and SHA-256 match, checked again just before it runs.

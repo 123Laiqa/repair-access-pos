@@ -137,6 +137,7 @@ class RaPrivacyLock
             return DB::table('ra_shop_locks')->find($id);
         });
         self::flush();
+        Computers\ScreenHelp::endAll('shut_down', $owner, $shop);
 
         return $lock;
     }

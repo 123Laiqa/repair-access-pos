@@ -1,7 +1,7 @@
 {
   "name": "repair-access-till",
   "productName": "Repair Access Till",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Repair Access desktop till. INTERNAL TEST BUILD: unsigned, not for public distribution (Q-DSK-1).",
   "author": "Repair Access",
@@ -28,6 +28,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "help-preload.js",
       "src/**",
       "ui/**",
       "package.json"

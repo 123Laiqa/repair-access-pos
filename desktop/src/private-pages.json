@@ -1,0 +1,5 @@
+[
+  "^/(login|auth|logout|register|start-trial|reopen|close-or-reopen|forgot-password|reset-password|password|account|support-access)(/|$)",
+  "^/pos/(locked|lock|unlock|change-person|my-pin|logins|shutdown|integrations|billing|wallet|online-payments|stripe-settings|c)(/|$)",
+  "^/pos/settings/(stripe|paypal|pay-later|card-terminals|privacy-lock|plan)(/|$)"
+]

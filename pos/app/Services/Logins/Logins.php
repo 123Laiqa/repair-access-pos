@@ -116,7 +116,7 @@ class Logins
             if (Schema::hasTable($table) && DB::table($table)->where($col, $col === 'user_id' ? $u->id : $u->ra_shop_id)->whereIn('status', $on)->where('created_at', '>', now()->subDay())->exists()) return true;
         }
 
-        return false;
+        return \App\Services\Computers\ScreenHelp::watched((int) $u->ra_shop_id);
     }
 
     /** Which login, never its name or address. */

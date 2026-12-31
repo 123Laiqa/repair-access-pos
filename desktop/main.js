@@ -10,10 +10,12 @@ const crypto = require('crypto');
 const { TillClient } = require('./src/till-client');
 const devices = require('./src/devices');
 const { Computer } = require('./src/computer');
+const { ScreenHelp } = require('./src/screen-help');
+const { HelpWindows } = require('./src/help-windows');
 const { Updater } = require('./src/updater');
 
 const pkg = require('./package.json');
-let win, client, computer, updater, mode = 'starting', config, windowsEnding = false, leaving = false;
+let win, client, computer, help, windows, updater, mode = 'starting', config, windowsEnding = false, leaving = false;
 
 function configFile() { return path.join(app.getPath('userData'), 'config.json'); }
 function loadConfig() {
@@ -38,7 +40,8 @@ function storageKey() {
 function makeClient() {
   client = config.serverUrl ? new TillClient({ baseUrl: config.serverUrl, storeDir: app.getPath('userData'), key: storageKey() }) : null;
   if (computer) computer.stop('Stopped: the app was set up again');
-  computer = client ? new Computer({ client }) : null;
+  computer = client ? new Computer({ client, version: app.getVersion() }) : null;
+  help = client ? makeHelp() : null;
   updater = client ? new Updater({ client, version: app.getVersion(), platform: app.isPackaged || process.env.RA_TEST_UPDATES ? process.platform : 'dev', dir: path.join(app.getPath('userData'), 'updates'),
     run: (file, restart) => { spawn(file, ['/S', '--updated', ...(restart ? ['--force-run'] : [])], { detached: true, stdio: 'ignore' }).unref(); } }) : null;
 }
@@ -51,9 +54,29 @@ function computerNow() {
   return { id: s ? s.device_id : null, version: app.getVersion(), update: updater ? updater.state : 'off', newer: updater && updater.found ? updater.found.version : null, running: computer && computer.job ? computer.job.part : null };
 }
 function stopEverything(why) { const was = computer ? computer.stop(why) : false; if (paired()) computer.send(); return was; }
+let watching = false, again = false, watchTimer;
 async function watch() {
-  if (paired()) { await computer.ask(); await computer.send(); }
-  setTimeout(watch, computer ? computer.every() : 60000);
+  clearTimeout(watchTimer);
+  if (watching) { again = true; return; }
+  watching = true; again = false;
+  try { if (paired()) { const rules = await computer.ask(); if (help) help.onRules(rules).catch(() => {}); await computer.send(); } } catch (e) { /* tried again below */ }
+  watching = false; watchTimer = setTimeout(watch, again ? 0 : computer ? computer.every() : 60000);
+}
+/** Screen help (src/screen-help.js): the box, the red bar and the capture all belong to this process. */
+function makeHelp() {
+  const c = client, pc = computer;
+  if (!windows) windows = new HelpWindows({ win: () => win, serverUrl: () => config.serverUrl,
+    onBar: word => { if (word === 'stop') stopEverything('You pressed Stop sharing'); else if (help) help.pause(word === 'pause'); }, onLost: () => stopEverything('Stopped: the red bar was closed') });
+  return new ScreenHelp({ client: c, computer: pc, bar: windows, ask: i => windows.ask(i), closeAsk: () => windows.closeAsk(), capture: l => windows.capture(l),
+    // Asked with the POS sign-in of this window. A page could read the same answer, but it is no use without this till's own key.
+    who: async id => {
+      try {
+        const till = c.state.session && c.state.session.device_id;
+        const r = await win.webContents.session.fetch(config.serverUrl.replace(/\/+$/, '') + '/pos/this-computer/' + till + '/help/' + id + '/who', { credentials: 'include', redirect: 'error', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+        const j = r.status === 200 ? await r.json() : null; return j && j.proof ? j : null;
+      } catch (e) { return null; }
+    },
+    say: words => { dialog.showMessageBox(win, { type: 'info', title: 'Repair Access Till', message: words, buttons: ['OK'], noLink: true }); } });
 }
 async function checkUpdate() { if (paired()) await updater.check(); return computerNow(); }
 async function installUpdate(restart) {
@@ -74,9 +97,11 @@ function openComputer() {
   if (!paired() || !c.id || !(client.state.session.computer || (computer && computer.rules))) {
     return dialog.showMessageBox(win, { type: 'info', title: 'This computer', message: paired() ? "This page isn't on for your shop yet." : 'Set up this till first.', buttons: ['OK'], noLink: true });
   }
-  mode = 'pos'; return win.loadURL(config.serverUrl.replace(/\/+$/, '') + '/pos/this-computer/' + c.id).catch(() => showTill());
+  mode = 'pos'; return win.loadURL(config.serverUrl.replace(/\/+$/, '') + '/pos/this-computer/' + c.id).catch(notOpened);
 }
 
+/** A page that did not open: the local till screen, unless somebody simply went to another page first. */
+const notOpened = e => (e && e.code === 'ERR_ABORTED' ? null : showTill());
 function showTill(hash) { mode = 'till'; return win.loadFile(path.join(__dirname, 'ui', 'till.html'), { hash: hash || '' }); }
 
 async function showOnlineOrOffline() {
@@ -86,7 +111,7 @@ async function showOnlineOrOffline() {
     await client.refreshCatalogue().catch(() => {});
     await syncAll();
     mode = 'pos';
-    return win.loadURL(config.serverUrl.replace(/\/+$/, '') + '/pos').catch(() => showTill());
+    return win.loadURL(config.serverUrl.replace(/\/+$/, '') + '/pos').catch(notOpened);
   }
   return showTill();
 }
@@ -136,6 +161,7 @@ app.whenReady().then(async () => {
   win.webContents.on('will-attach-webview', e => e.preventDefault());
   // Microphone, camera and the like: only for the POS itself, and only the ones its pages use.
   const pos = url => { try { return !!config.serverUrl && new URL(url).origin === new URL(config.serverUrl).origin; } catch (e) { return false; } };
+  // Seeing the screen is a permission of its own, 'display-capture', whichever way a page asks. It is not on the list, so no page ever gets it.
   const used = ['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'speaker-selection'];
   session.defaultSession.setPermissionRequestHandler((_w, what, answer, d) => answer(used.includes(what) && pos(d.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((_w, what, origin) => used.includes(what) && pos(origin));
@@ -196,6 +222,8 @@ app.whenReady().then(async () => {
   const fromComputerPage = e => { if (!fromPos(e) || !/^\/pos\/this-computer\/\d+$/.test(new URL(e.senderFrame.url).pathname)) throw new Error('Not allowed.'); };
   ipcMain.handle('computer:now', e => { fromComputerPage(e); return computerNow(); });
   ipcMain.handle('computer:stop', e => { if (!fromPos(e)) throw new Error('Not allowed.'); return stopEverything('Stop was pressed'); });
+  ipcMain.handle('computer:which', e => { if (!fromPos(e)) throw new Error('Not allowed.'); return computerNow().id; });
+  ipcMain.handle('computer:wake', e => { if (!fromPos(e)) throw new Error('Not allowed.'); watch(); return true; });
   ipcMain.handle('computer:check', e => { fromComputerPage(e); updater && updater.check(); return computerNow(); });
   ipcMain.handle('computer:install', e => { fromComputerPage(e); return installUpdate(true); });
   ipcMain.handle('device:printLabels', async e => {
@@ -209,14 +237,18 @@ app.whenReady().then(async () => {
 
   if (config.lastVersion && config.lastVersion !== app.getVersion() && computer) computer.write('app', 'Updated from version ' + config.lastVersion + ' to ' + app.getVersion() + '.');
   if (config.lastVersion !== app.getVersion()) { config.lastVersion = app.getVersion(); saveConfig(); }
+  for (const e of ['close', 'closed']) win.on(e, () => stopEverything('Stopped: the app was closed'));
   // Windows shutting down or signing out: never start an update then, it could be cut off half way.
   win.on('session-end', () => { windowsEnding = true; });
   win.on('query-session-end', () => { windowsEnding = true; });
   if (await offerUpdate()) return;
-  await showOnlineOrOffline();
-  watch(); checkUpdate(); setInterval(checkUpdate, 6 * 3600 * 1000);
+  await showOnlineOrOffline().catch(() => {}); // a click before the first page is open must never stop what follows
+  watch(); setInterval(() => { if (computer) computer.check(); }, 1000); // time up and a silent POS are noticed here, even while a call hangs
+  checkUpdate(); setInterval(checkUpdate, 6 * 3600 * 1000);
   setInterval(() => { if (client && client.state.token) syncAll(); }, 30000);
 });
+// First of all when the app is closing, however it is closed: nobody sees anything after the X is pressed.
+app.on('before-quit', () => stopEverything('Stopped: the app was closed'));
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', e => {
   if (leaving) return;
@@ -224,7 +256,9 @@ app.on('will-quit', e => {
   stopEverything('Stopped: the app was closed');
   // A new version waiting goes in quietly, ready for next time.
   const put = !windowsEnding && updater && updater.state === 'ready' ? updater.install(false).catch(() => false) : Promise.resolve();
-  put.finally(() => setImmediate(() => app.exit(0)));
+  // The bar and the capture are already gone. The POS gets a moment to hear it; without the internet it ends the session itself.
+  const told = Promise.race([help ? help.goodbye : null, new Promise(r => setTimeout(r, 1500))]);
+  Promise.all([put, told]).finally(() => setImmediate(() => app.exit(0)));
 });
 
 /** Silent print of a POS page (the receipt) in a hidden window that shares the till's signed-in session. */

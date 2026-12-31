@@ -313,6 +313,13 @@ window.RaEvaHands = o => {
       let j; try { const r = await fetch(o.facebook, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({phone: a.phone || '', extra: a.extra || null})}); j = await r.json(); if (!r.ok) return {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not work.'}; } catch (e) { return {error: 'The listing did not open. Ask them to try again in a minute.'}; }
       if (!j.url) return j; o.on.show(true); name = 'Sell on Facebook'; const wait = loaded(); eva = false; win().location.href = j.url; await wait; await nap(300); o.on.step('Write a listing'); return {result: j.result};
     },
+    // Screen help: she can ask for it and stop it. Allow is a button in the app itself, which nothing on a page can reach.
+    async screen_help(a) {
+      const app = window.raTill, stop = a.action === 'stop'; if (stop && app) app.stop().catch(() => {}); // on the computer itself first, with or without the internet
+      try { const id = app && app.which ? await app.which() : null, r = await fetch(o.help, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: stop ? 'stop' : 'ask', computer: id})}), j = await r.json();
+        if (r.ok) { o.on.step(stop ? 'Stop screen help' : 'Ask for screen help'); if (!stop && app && app.wake) app.wake(); return {result: j.message}; } return {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not work.'};
+      } catch (e) { return stop && app ? {result: 'Stopped on this computer.'} : {error: 'That did not work. Ask them to press Stop sharing on the red bar, or try again in a minute.'}; }
+    },
     async shop_notes(a) {
       try { const r = await fetch(o.notes, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, text: a.note || null, id: a.id || null})}), j = await r.json();
         if (r.ok && a.action === 'add') { o.on.step('Remembered: ' + a.note); o.on.did(); } return r.ok ? {result: j.message, notes: j.notes} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }

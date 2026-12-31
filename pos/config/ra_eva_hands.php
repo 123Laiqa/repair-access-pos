@@ -15,6 +15,7 @@ return [
         // One price at a time in the price sheets: she says it back and it saves (owner, 25 Dec 2026). Filling many at once still needs the tap.
         '/pos/grids/repairs/cell', '/pos/grids/devices/(price|cell)', '/pos/grids/accessories/price', '/pos/price-grid/cell', '/pos/prices/[a-z0-9]+/cell',
         '/pos/notifications/read-all', '/pos/repair-notifications/[^/]+/read', '/pos/customer-complaint-notifications/read',
+        '/pos/this-computer/[0-9]+/(help|stop)', // asking only opens a request, and stopping is always safe
         '/pos/reports/view/[^/]+/star', '/pos/dashboard/layout',
     ],
 
@@ -39,7 +40,7 @@ return [
 
     // Never pressed by Eva, even with a tap: sign-in, staff security, what the shop pays us, and keys to other services.
     'person_only' => [
-        '/(account|login|logout|admin|two-factor|password)(/.*)?', '/pos/(lock|unlock|change-person|my-pin)', '/pos/devices/.*',
+        '/(account|login|logout|admin|two-factor|password)(/.*)?', '/pos/(lock|unlock|change-person|my-pin)', '/pos/devices/.*', '/pos/this-computer/[0-9]+/help/.+', '/pos/computer-help/.*',
         '/pos/staff/[^/]+/(reset-two-step|permanent)', '/pos/staff/rules/two-step', '/pos/customers/[^/]+/erase', '/pos/customer-service-access/.*',
         '/pos/settings/plan/.*', '/pos/subscriptions/.*', '/pos/billing/.*', '/pos/wallet/.*', '/pos/support-access/.*',
         '/pos/settings/(stripe|paypal|pay-later/.*|card-terminals.*)', '/pos/stripe-settings/.*', '/pos/integrations/.*',

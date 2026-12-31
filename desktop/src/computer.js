@@ -1,15 +1,15 @@
 'use strict';
 // Eva and screen help on this computer. Two separate parts, both off unless the POS says yes just now.
-// Nothing here opens a website or shares a screen: a later step hands start() the work, and everything it may do passes through here.
+// Nothing here opens a website or shares a screen: screen-help.js hands start() the work, and everything it may do passes through here.
 // No answer from the POS means no: a running job stops when the POS has not answered for SILENCE_MS.
 const crypto = require('crypto');
 const PARTS = ['eva', 'help'];
-const SILENCE_MS = 20000, IDLE_ASK_MS = 60000, BUSY_ASK_MS = 3000;
+const SILENCE_MS = 20000, ANSWER_MS = 10000, IDLE_ASK_MS = 60000, BUSY_ASK_MS = 3000;
 
 class Computer {
-  /** @param {object} o  client: a TillClient (its call() carries the till's own credential); now: clock, for tests */
+  /** @param {object} o  client: a TillClient (its call() carries the till's own credential); version: this app's, told to the POS; now: clock, for tests */
   constructor(o) {
-    this.client = o.client; this.now = o.now || (() => Date.now());
+    this.client = o.client; this.version = o.version || null; this.now = o.now || (() => Date.now());
     this.rules = null; this.heardAt = 0; this.stops = null;
     this.job = null; // { part, name, startedAt, end }
     this.lines = (this.client.state.computerLines || []).slice(-500);
@@ -46,7 +46,7 @@ class Computer {
   /** Asks the POS. A Stop pressed on the phone or in Super Admin arrives as a higher number. */
   async ask() {
     let r = null;
-    try { r = await this.client.call('GET', '/api/v1/desktop/computer'); } catch (e) { /* no internet */ }
+    try { r = await this.client.call('GET', '/api/v1/desktop/computer' + (this.version ? '?version=' + this.version : ''), undefined, true, ANSWER_MS); } catch (e) { /* no internet */ }
     if (r && r.status === 200 && r.json) {
       const before = this.stops; this.rules = r.json; this.heardAt = this.now(); this.stops = Number(r.json.stops) || 0;
       if (before !== null && this.stops > before) this.stop('Stopped from the POS');
@@ -67,7 +67,7 @@ class Computer {
     if (this.now() - this.job.startedAt >= most * 60000) this.stop('Stopped: time is up');
   }
 
-  every() { return this.job ? BUSY_ASK_MS : IDLE_ASK_MS; }
+  every() { return this.job || (this.rules && this.rules.help_request) ? BUSY_ASK_MS : IDLE_ASK_MS; }
 
   // ---- the record ------------------------------------------------------------
   /** One line: what happened, never what was typed or shown. Kept encrypted on this computer until the POS has it. */
@@ -78,7 +78,7 @@ class Computer {
   keep() { this.client.state.computerLines = this.lines; this.client.save(); }
   async send() {
     while (this.lines.length) {
-      let r; try { r = await this.client.call('POST', '/api/v1/desktop/computer/log', { lines: this.lines.slice(0, 50) }); } catch (e) { return false; }
+      let r; try { r = await this.client.call('POST', '/api/v1/desktop/computer/log', { lines: this.lines.slice(0, 50) }, true, ANSWER_MS); } catch (e) { return false; }
       const kept = r.status === 200 && r.json && Array.isArray(r.json.kept) ? new Set(r.json.kept) : null;
       if (!kept || !kept.size) return false;
       this.lines = this.lines.filter(l => !kept.has(l.id)); this.keep();

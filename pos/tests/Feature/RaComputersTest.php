@@ -48,11 +48,12 @@ class RaComputersTest extends TestCase
 
     public function test_both_parts_stay_off_whatever_the_rows_say(): void
     {
+        $this->assertSame(['eva' => false, 'help' => true], config('ra_computer.ready')); // screen help is built (step 2); Eva is not
+        config(['ra_computer.ready.help' => false]);
         $this->actingAs($this->owner)->get("/pos/this-computer/$this->pc")->assertOk()->assertSee('Not ready yet')->assertSee('aria-checked="false"', false)->assertSee('Nobody connected')->assertSee('Pays, or opens a bank website');
         $this->app_('GET', 'computer')->assertOk()->assertJsonPath('eva.may', false)->assertJsonPath('eva.why', 'not_ready')->assertJsonPath('help.may', false);
         Computers::write((object) ['id' => $this->pc, 'ra_shop_id' => $this->shop->id], ['eva_on' => true, 'help_on' => true, 'sites' => json_encode(['parts.example'])]);
         $this->app_('GET', 'computer')->assertJsonPath('eva.may', false)->assertJsonPath('help.may', false);
-        $this->assertSame(['eva' => false, 'help' => false], config('ra_computer.ready'));
     }
 
     public function test_the_rules_once_a_part_is_built(): void

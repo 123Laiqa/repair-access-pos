@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Computers\Computers;
-use App\Support\RaWindowsTill;
+use App\Services\Computers\{Computers, ScreenHelp};
+use App\Support\{RaW118ModuleAccess, RaWindowsTill};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -30,7 +30,9 @@ class RaComputersController extends Controller
     {
         [$u, $d] = $this->who($r, $id);
         return view('ra.computers.show', ['d' => $d, 'rules' => Computers::rules($d), 'owner' => $u->ra_role === 'owner', 'reads' => in_array($u->ra_role, ['owner', 'manager'], true),
-            'stopped' => (bool) Computers::master()->stopped, 'latest' => RaWindowsTill::build((int) $u->ra_shop_id)['version'] ?? null]);
+            'stopped' => (bool) Computers::master()->stopped, 'help' => $help = $this->helpNow($u, $d), 'visitor' => (bool) $u->ra_support_grant_id,
+            'tickets' => $help['state'] === 'none' && RaW118ModuleAccess::allows($u, 'support') ? DB::table('ra_support_tickets')->where('ra_shop_id', $u->ra_shop_id)->whereNotIn('status', ['resolved', 'closed'])->orderByDesc('id')->limit(20)->pluck('subject', 'id') : collect(),
+            'latest' => RaWindowsTill::build((int) $u->ra_shop_id)['version'] ?? null]);
     }
 
     public function save(Request $r, int $id)
@@ -59,6 +61,53 @@ class RaComputersController extends Controller
         [$u, $d] = $this->who($r, $id);
         Computers::stop($u, $d);
         return $this->back($id, 'Stopped. Nothing is running on this computer.');
+    }
+
+    // ---------- Screen help ----------
+
+    /** What the support card shows. Never the key and never a picture. */
+    private function helpNow(object $u, object $d): array
+    {
+        if (!ScreenHelp::on((int) $d->ra_shop_id)) return ['state' => 'none', 'cannot' => "Screen help isn't ready yet, so nobody can connect."];
+        $h = ScreenHelp::open($d);
+        return $h ? ['state' => $h->status, 'name' => $h->viewer_id ? ScreenHelp::name((int) $h->viewer_id) : null, 'left' => $h->status === 'live' ? ScreenHelp::left($h->ends_at) : null, 'paused' => (bool) $h->paused, 'cannot' => null]
+            : ['state' => 'none', 'cannot' => ScreenHelp::cannotAsk($d)];
+    }
+
+    private function helper(Request $r, int $id, ?array $roles = null): array
+    {
+        $x = $roles ? $this->who($r, $id, $roles) : $this->who($r, $id);
+        abort_unless(ScreenHelp::on((int) $x[0]->ra_shop_id), 404);
+        return $x;
+    }
+
+    public function helpState(Request $r, int $id)
+    {
+        [$u, $d] = $this->helper($r, $id);
+        return response()->json(array_diff_key($this->helpNow($u, $d), ['cannot' => 1]))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function helpAsk(Request $r, int $id)
+    {
+        [$u, $d] = $this->helper($r, $id);
+        ScreenHelp::ask($u, $d, 'page', $r->validate(['ticket' => 'nullable|integer'])['ticket'] ?? null);
+        return $this->back($id, 'Asked. Stay at this computer: when somebody can help, a box opens in the app.');
+    }
+
+    public function helpSwitch(Request $r, int $id)
+    {
+        [$u, $d] = $this->helper($r, $id, ['owner']);
+        abort_if($u->ra_support_grant_id, 403);
+        $on = (bool) $r->validate(['on' => 'required|boolean'])['on'];
+        Computers::helpSwitch($u, $d, $on);
+        return $this->back($id, $on ? 'Screen help is on. Nobody can see this screen until you press Allow.' : 'Screen help is off.');
+    }
+
+    /** Asked by the app itself with the POS sign-in of whoever is at the computer. The proof is no use without the computer's own key. */
+    public function helpWho(Request $r, int $id, string $uid)
+    {
+        [$u, $d] = $this->helper($r, $id);
+        return response()->json(ScreenHelp::who($u, $d, $uid))->header('Cache-Control', 'no-store, private');
     }
 
     public function record(Request $r, int $id)

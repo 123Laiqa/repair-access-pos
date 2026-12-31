@@ -3,7 +3,7 @@
 @section('topbar', "Shops' computers")
 @section('content')
 @php($R = config('ra_computer.ready'))
-<div class="pagehead"><div><h1>Shops' computers</h1><p class="sub">Eva and screen help in the desktop app. {{ in_array(true, $R, true) ? '' : 'Neither part is ready yet, so nothing can run.' }}</p></div></div>
+<div class="pagehead"><div><h1>Shops' computers</h1><p class="sub">Eva and screen help in the desktop app. {{ in_array(true, $R, true) ? '' : 'Neither part is ready yet, so nothing can run.' }}</p></div>@if(\App\Services\Computers\ScreenHelp::anywhere() && \App\Services\Computers\ScreenHelp::helper(auth()->user()))<div class="actions"><a class="btn" href="{{ route('ra.admin.computer_help') }}">Screen help requests</a></div>@endif</div>
 <div class="card"><h2>{{ $master->stopped ? 'Stopped for every shop' : 'One stop for every shop' }}</h2>
 <p>{{ $master->stopped ? 'Neither part can start anywhere until you allow it again.' : 'Ends any job or screen help on every shop\'s computer, and keeps both from starting again.' }}</p>
 <form method="post" action="{{ route('ra.admin.computers.set') }}">@csrf @if($master->stopped)<button class="btn" name="do" value="allow">Allow again</button>@else<button class="btn danger" name="do" value="stop">Stop on every computer</button>@endif</form></div>

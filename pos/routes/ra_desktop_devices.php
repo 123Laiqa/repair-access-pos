@@ -33,6 +33,10 @@ Route::prefix('api/v1/desktop')->name('ra.desktop-device.')->group(function () {
     // Eva and screen help on this computer (404 unless RA_COMPUTER_SHOPS names the shop), and the app updating itself.
     Route::get('/computer', [Api::class, 'computer'])->middleware('throttle:240,1,ra-app-computer')->name('computer');
     Route::post('/computer/log', [Api::class, 'computerLog'])->middleware('throttle:60,1,ra-app-log')->name('computer.log');
+    // Screen help: Allow, one picture a second, and the end.
+    Route::post('/help/{uid}/allow', [Api::class, 'helpAllow'])->whereUuid('uid')->middleware('throttle:10,1,ra-app-help-allow')->name('help.allow');
+    Route::post('/help/{uid}/picture', [Api::class, 'helpPicture'])->whereUuid('uid')->middleware('throttle:300,1,ra-app-help')->name('help.picture');
+    Route::post('/help/{uid}/end', [Api::class, 'helpEnd'])->whereUuid('uid')->middleware('throttle:60,1,ra-app-help-end')->name('help.end');
     Route::get('/update', [Api::class, 'update'])->middleware('throttle:30,1,ra-app-update')->name('update');
     Route::post('/sync', [Api::class, 'sync'])->middleware('throttle:60,1')->name('sync');
 });

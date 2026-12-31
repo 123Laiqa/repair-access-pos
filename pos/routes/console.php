@@ -491,6 +491,16 @@ if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminat
 // What happened on shops' computers (Eva and screen help) is kept for the days in config/ra_computer.php.
 \Illuminate\Support\Facades\Artisan::command('ra:computer-record-tidy', fn () => $this->info(\App\Services\Computers\Computers::tidy().' old line(s) removed.'))->purpose("Removes old lines from the record of shops' computers");
 \Illuminate\Support\Facades\Schedule::command('ra:computer-record-tidy')->dailyAt('03:47')->withoutOverlapping(30);
+// Screen help: ends what nobody is looking after and clears the memory. And a check of this server before it is switched on.
+\Illuminate\Support\Facades\Artisan::command('ra:screen-help-tidy', fn () => $this->info(\App\Services\Computers\ScreenHelp::tidy().' left-over picture(s) cleared.'))->purpose('Ends screen help that nobody is looking after');
+\Illuminate\Support\Facades\Schedule::command('ra:screen-help-tidy')->everyMinute()->withoutOverlapping(5)->when(fn () => \App\Services\Computers\ScreenHelp::anywhere());
+\Illuminate\Support\Facades\Artisan::command('ra:screen-help-check', function () {
+    $this->line('Pictures can be kept in memory: '.(\App\Services\Computers\Pictures::folder() ? 'yes' : 'NO, screen help will not start'));
+    $this->line('Switched on for a shop: '.(\App\Services\Computers\ScreenHelp::anywhere() ? 'yes' : 'no'));
+    $this->line('Two-step sign-in is enforced for staff: '.(config('ra_identity.mfa_enforce') ? 'yes' : 'NO. Screen help still asks for it'));
+    $named = \App\Models\User::whereIn('id', array_map('intval', explode(',', (string) config('ra_computer.helpers'))))->get();
+    $this->line('Named staff who can help: '.$named->filter(fn ($u) => \App\Services\Computers\ScreenHelp::helper($u))->count().', with an authenticator set up: '.$named->filter(fn ($u) => \App\Services\Computers\ScreenHelp::helper($u) && $u->hasMfa())->count());
+})->purpose('Says whether this server is ready for screen help');
 
 // Part views: the list of parts on the shop's own parts website, so a view is counted without waiting for that website's server.
 \Illuminate\Support\Facades\Artisan::command('ra:part-views-list', fn () => $this->info(app(\App\Services\Spt\RaSptPartViews::class)->refresh().' parts.'))->purpose('Fetches the parts website\'s list for counting views');

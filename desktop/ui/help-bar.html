@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Screen help</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden;background:#b42f27;color:#fff;font:14px/1.3 "Segoe UI",system-ui,-apple-system,Arial,sans-serif;display:flex;align-items:center;gap:14px;padding:0 14px;-webkit-app-region:drag;user-select:none}
+body.paused{background:#5c3900}#who{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#left{font-variant-numeric:tabular-nums;white-space:nowrap}
+button{-webkit-app-region:no-drag;font:inherit;font-weight:700;border-radius:9px;padding:9px 14px;cursor:pointer;border:1px solid #fff;background:transparent;color:#fff;white-space:nowrap}#stop{background:#fff;color:#8f1f18}button:focus-visible{outline:3px solid #ffd9a0;outline-offset:2px}</style></head>
+<body><span id="who" role="status"></span><span id="left"></span><button id="pause">Pause</button><button id="stop">Stop sharing</button><script src="help-bar.js"></script></body></html>

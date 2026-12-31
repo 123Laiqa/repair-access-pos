@@ -18,6 +18,8 @@ if (location.protocol === 'file:') {
     saleCompleted: sale => ipcRenderer.invoke('device:saleCompleted', sale),
     printLabels: () => ipcRenderer.invoke('device:printLabels'),
     computer: () => ipcRenderer.invoke('computer:now'), stop: () => ipcRenderer.invoke('computer:stop'),
+    // Screen help: which till this is, and "ask the POS now". Neither can start or allow anything.
+    which: () => ipcRenderer.invoke('computer:which'), wake: () => ipcRenderer.invoke('computer:wake'),
     checkUpdate: () => ipcRenderer.invoke('computer:check'), installUpdate: () => ipcRenderer.invoke('computer:install'),
   });
 }
