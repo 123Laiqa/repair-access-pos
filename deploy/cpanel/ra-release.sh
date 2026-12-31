@@ -1102,6 +1102,9 @@ livecompare)
   "$PHP" "$ROOT/deploy/cpanel/live-compare.php" "$L" "$ROOT" 2>&1 | tail -170
   ;;
 
+chatfind)
+  "$PHP" "$ROOT/deploy/cpanel/chat-find.php" "$L" "$CTL/chat-find.json" 2>&1 | tail -40
+  ;;
 supportmaillook)
   # Read-only: whether our own support mailbox's domain can send email. Changes nothing.
   "$PHP" "$ROOT/deploy/cpanel/mail-domain-look.php" "$L" repairagent.uk support 2>&1 | tail -40
