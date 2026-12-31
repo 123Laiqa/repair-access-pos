@@ -2939,3 +2939,13 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Excel and CSV in the typed chat: `RA_AGENT_FILES_SHOPS=all`. `agentfilescheck` passes. Shops on the phone trader menu can read a file but not load it while `RA_EVA_PHONE_CHANGES_SHOPS=0`. Shops without the typed chat send nothing to Google: unusual headings get the template instead.
 - Bank transfer: `RA_BANK_TRANSFER_SHOPS=all`, `RA_BANK_TRANSFER_WHILE_FREE=true`, `RA_BANK_TRANSFER_CRM=true`. `banktransfercheck` passes. Nothing shows to shops until our bank details are saved in Super Admin.
 - Eva plan names and prices: this release, migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`. Up, down and up on MariaDB with a shop in it; a price changed by hand is left alone.
+
+## All nine live (31 Dec, live 003736a6, PR for the plan prices merged)
+
+- Plan prices on live: 9.99, 19.99, 39.99, 99.99, names Eva Lite to Eva Pro. None had been changed by hand and no shop had asked for a plan at an old price.
+- CRM Bank payments page installed (`crmbank`), backup in `backups/crm-bank-*`. Works for the people with the finance right, asks to sign in otherwise.
+- `RA_REPAIR_EXTRAS_SHOPS=all`: the offers draw on three shops' live test pages, nothing ticked beforehand. Shop 44 has no repairs on its website yet, so no offers.
+- `RA_TEST_SAMPLE_STOCK_SHOPS=all`: one buy, one accessory and one sell sample order at shop 43 (TEST- references, no email). Nine test websites looked at: 10 labelled samples in each empty section, none where the shop has its own stock, none on five main websites.
+- `RA_BUY_SELL_SHOPS=18,19,20,21,22,26,27,31,39,42,43,44,45`: tried at shop 19 first, one order started from buying and one from selling, pay at store, no email; both cancelled with `exchangetest` and the stock went back. It shows only where a shop has both a device in stock and a priced sell device of its own, samples do not count. The bank details words are still needed in each shop's privacy policy before real customers use it.
+- `RA_EVA_EXPRESSIONS_SHOPS=all`. `evatest` now uses the set-up of a real call, sounds included.
+- Undo: each switch back to `0` (files `24`, bank transfer `24` with the other two `false`); the CRM page from its backup; the prices by rolling back their migration.
