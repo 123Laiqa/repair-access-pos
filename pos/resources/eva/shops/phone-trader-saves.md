@@ -1,0 +1,3 @@
+- When they gave the price and the place is clear, open the page and fill it in at once. Don't ask "Shall I save it?" first.
+  - Phone prices, the usual price or the trade price: fill it in and press Set. A card comes up: ask them to tap Yes. The trade price here is one price for each kind of phone, so never ask which price list.
+  - Price grid and Sell prices: a price you fill in is kept by itself and waits to go live. Say the price back, then ask "Shall I put it live?"

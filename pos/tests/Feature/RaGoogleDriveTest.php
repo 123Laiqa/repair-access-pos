@@ -334,10 +334,10 @@ class RaGoogleDriveTest extends TestCase
         $this->connect($s['owner']);
         $c = DB::table('ra_google_drive_connections')->where('ra_shop_id', $s['shop'])->first();
         $seen = json_decode($c->seen, true);
-        $seen['report_month'] = now()->subMonth()->format('Y-m');
+        $seen['report_month'] = now()->startOfMonth()->subMonth()->format('Y-m');
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['seen' => json_encode($seen)]);
         $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
-        $month = now()->subMonth();
+        $month = now()->startOfMonth()->subMonth();
         $this->assertSame('Shop gd-r reports (shop '.$s['shop'].')', $this->parentName($month->format('Y-m')));
         $this->assertSame($month->format('Y-m'), $this->parentName('Sales '.$month->format('M Y')));
         $this->assertSame($month->copy()->startOfMonth()->format('Y-m-d'), $this->cell('Sales '.$month->format('M Y'), 2, 'A'));

@@ -285,7 +285,7 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
 
     public function requestCertificates(string $user): void
     {
-        $this->whm('start_autossl_check_for_one_user', ['username' => self::safeUser($user)]);
+        $this->uapi(self::safeUser($user), 'SSL', 'start_autossl_check'); // the account's own button: a reseller key may not use WHM's
     }
 
     /** Legacy single-step entry point: the step engine in RaExistingDomainSetup does the work for this driver. */
