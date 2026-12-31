@@ -295,7 +295,7 @@ class RaPhoneRestTest extends TestCase
 
     public function test_a_delivery_notes_its_accessories_and_prints_its_labels(): void
     {
-        $this->actingAs($this->owner)->get('/pos/phones/add')->assertOk()->assertSee('Accessories in it');
+        $this->actingAs($this->owner)->get('/pos/phones/add')->assertOk()->assertSee('Other accessories, only noted');
         $form = ['branch_id' => $this->branch->id, 'received_on' => now()->toDateString(), 'other' => '12', 'new_supplier' => 'Box Supply'];
         $key = $this->post('/pos/phones/add/check', $form + ['how' => 'type', 'imeis' => $this->imei(70)."\n".$this->imei(71), 'same' => ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 11', 'purchase' => '50']])->assertOk()->viewData('key');
         $to = $this->post('/pos/phones/add', $form + ['key' => $key])->assertSessionHasNoErrors()->headers->get('Location');

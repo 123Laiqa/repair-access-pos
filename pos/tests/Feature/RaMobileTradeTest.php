@@ -184,7 +184,8 @@ class RaMobileTradeTest extends TestCase
         $d = ['imeis' => $this->imei(1).' '.$this->imei(2), 'place' => 'qc', 'money' => 'card', 'category' => 'faulty', 'reason' => 'Battery fault'];
         $this->send('return-check/customer', $d)->assertOk()->assertJsonCount(1, 'check.rows')->assertJsonPath('check.bad.0.0', $this->imei(2))->assertJsonPath('check.pence', 25000);
         $this->send('return-check/customer', ['customer' => "Somebody else #$x"] + $d)->assertOk()->assertJsonCount(0, 'check.rows');
-        $this->send('return-check/customer', ['reason' => 'x'] + $d)->assertStatus(422)->assertJsonPath('message', 'Write a few words about why.');
+        // The reason is optional, as on the web page.
+        $this->send('return-check/customer', ['reason' => ''] + $d)->assertOk()->assertJsonCount(1, 'check.rows');
         $key = (string) Str::uuid();
         foreach ([1, 2] as $n) $this->send('return-save/customer', ['imeis' => $this->imei(1), 'request_key' => $key, 'expect' => 25000] + $d)->assertOk()->assertJsonPath('message', '1 phone returned.');
         $this->assertSame(1, DB::table('ra_phone_returns')->count());

@@ -32,7 +32,7 @@ foreach (array_slice($argv, 2) as $shop) {
         $jar = []; $in = $ask('GET', '/pos/app-open', ['HTTP_X_RA_APP_PASS' => $pass])->getStatusCode();
         echo "shop $shop ($u->ra_role): Eva in the app ".(($a['eva'] ?? false) ? 'YES' : 'no').', look only '.(($a['look'] ?? false) ? 'yes' : 'no').", app page opened $in, ".count($list).' pages listed, list names her: '.(preg_match('/\beva\b/i', $said) ? 'YES' : 'no')."\n";
         if (getenv('APP') === 'eva') { // she should be there: her pages open, and where a shop pays us stays out
-            $her = $ask('GET', '/pos/agent')->getStatusCode(); $pay = $ask('GET', '/pos/billing')->getStatusCode(); echo "  her page $her, billing $pay\n";
+            $page = $ask('GET', '/pos/agent'); $her = $page->getStatusCode(); $boot = preg_match('/id="ra-chat-boot">(.*?)<\/script>/s', (string) $page->getContent(), $b) ? json_decode($b[1], true) : []; echo '  minutes left in the app: calls '.intdiv((int) ($boot['left']['live']['seconds'] ?? 0), 60).', push to talk '.intdiv((int) ($boot['left']['ptt']['seconds'] ?? 0), 60).', typed jobs '.(!empty($boot['typed']) ? 'yes' : 'no')."\n"; $pay = $ask('GET', '/pos/billing')->getStatusCode(); echo "  her page $her, billing $pay\n";
             if ($her !== 200 || $pay !== 403 || !($a['eva'] ?? false)) $bad++;
             continue;
         }
