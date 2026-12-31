@@ -2932,3 +2932,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - **Not behind a switch:** the names and prices change for every shop that can see the plans page as soon as this is released.
 - Tests: full suite with main at beb892c1 merged: 3,811, no failures, 1 skipped. The migration was run up, down and up on MariaDB 10.11, with a price changed by hand. Looked at on phone and computer width.
 - Undo: roll back that one migration (it puts back only what it changed) and revert the commit. Older code also works with the new names, but would call a payment "Repair Agent Eva Lite, one month".
+
+## The nine items switched on, one at a time (31 Dec)
+
+- Owner's yes to the full list of nine, each only once its own checks pass. The booking fix (1) was already live.
+- Excel and CSV in the typed chat: `RA_AGENT_FILES_SHOPS=all`. `agentfilescheck` passes. Shops on the phone trader menu can read a file but not load it while `RA_EVA_PHONE_CHANGES_SHOPS=0`. Shops without the typed chat send nothing to Google: unusual headings get the template instead.
+- Bank transfer: `RA_BANK_TRANSFER_SHOPS=all`, `RA_BANK_TRANSFER_WHILE_FREE=true`, `RA_BANK_TRANSFER_CRM=true`. `banktransfercheck` passes. Nothing shows to shops until our bank details are saved in Super Admin.
+- Eva plan names and prices: this release, migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`. Up, down and up on MariaDB with a shop in it; a price changed by hand is left alone.
