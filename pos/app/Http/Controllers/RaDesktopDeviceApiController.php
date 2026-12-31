@@ -77,6 +77,7 @@ class RaDesktopDeviceApiController extends Controller
     {
         [$device, $error] = $this->device($r);
         if ($error) return $error;
+        abort_unless(ScreenHelp::on((int) $device->ra_shop_id), 404);
         $d = $r->validate(['proof' => 'required|string|size:48', 'what' => 'required|in:window,screen']);
         return $this->json(ScreenHelp::allow($device, $uid, $d['proof'], $d['what']));
     }
@@ -86,6 +87,7 @@ class RaDesktopDeviceApiController extends Controller
     {
         [$device, $error] = $this->device($r);
         if ($error) return $error;
+        abort_unless(ScreenHelp::on((int) $device->ra_shop_id), 404);
         $q = validator($r->query(), ['n' => 'required|integer|min:1', 'note' => 'nullable|in:paused,private,none'])->validate();
         $body = (string) $r->getContent();
         abort_if(strlen($body) > (int) config('ra_computer.picture_max_bytes'), 413);
@@ -97,6 +99,7 @@ class RaDesktopDeviceApiController extends Controller
     {
         [$device, $error] = $this->device($r);
         if ($error) return $error;
+        abort_unless(ScreenHelp::on((int) $device->ra_shop_id), 404);
         $d = $r->validate(['why' => ['required', Rule::in(ScreenHelp::APP_WHY)], 'proof' => 'nullable|string|size:48']);
         ScreenHelp::appEnds($device, $uid, $d['why'], $d['proof'] ?? null);
         return $this->json(['state' => 'ended']);

@@ -150,6 +150,14 @@ class RaScreenHelpTest extends TestCase
         }
     }
 
+    public function test_switched_off_is_not_found_even_for_a_malformed_call_and_the_memory_is_still_cleared(): void
+    {
+        [$uid] = $this->live(); config(['ra_computer.shops' => '0']);
+        foreach (['allow', 'picture', 'end'] as $call) $this->app_('POST', "help/$uid/$call", [])->assertNotFound();
+        $this->artisan('ra:screen-help-tidy')->assertOk();
+        $this->assertNull(Pictures::head($uid)); $this->assertSame('ended', $this->row($uid)->status);
+    }
+
     public function test_dont_allow_and_no_answer(): void
     {
         [$uid, $key] = $this->offered();

@@ -30,8 +30,8 @@ async function tick(){const began=Date.now();
    if(s.state==='live'){$('sh-by').textContent=s.by;$('sh-left').textContent=clock(s.left);
     if(s.note){blank(words[s.note]||words.none);have=Math.max(have,s.seq)}else if(b.byteLength>4+n){await show(s,b.slice(4+n));have=s.seq}}}
  }catch(e){}
- if(shown&&!pic.hidden&&Date.now()-shown>5000)blank(words.late);
  if(!over)setTimeout(tick,Math.max(200,1000-(Date.now()-began)))}
+setInterval(()=>{if(!over&&!pic.hidden&&Date.now()-shown>5000)blank(words.late)},250);
 tick();addEventListener('pagehide',()=>{over=true;blank('')});addEventListener('pageshow',e=>{if(e.persisted)location.reload()})})();
 </script>
 @endsection

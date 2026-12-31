@@ -53,7 +53,7 @@ function computerNow() {
   const s = client && client.state.session;
   return { id: s ? s.device_id : null, version: app.getVersion(), update: updater ? updater.state : 'off', newer: updater && updater.found ? updater.found.version : null, running: computer && computer.job ? computer.job.part : null };
 }
-function stopEverything(why) { const was = computer ? computer.stop(why) : false; if (paired()) computer.send(); return was; }
+function stopEverything(why) { if (help) help.cancel(); const was = computer ? computer.stop(why) : false; if (paired()) computer.send(); return was; }
 let watching = false, again = false, watchTimer;
 async function watch() {
   clearTimeout(watchTimer);
@@ -66,7 +66,7 @@ async function watch() {
 function makeHelp() {
   const c = client, pc = computer;
   if (!windows) windows = new HelpWindows({ win: () => win, serverUrl: () => config.serverUrl,
-    onBar: word => { if (word === 'stop') stopEverything('You pressed Stop sharing'); else if (help) help.pause(word === 'pause'); }, onLost: () => stopEverything('Stopped: the red bar was closed') });
+    onBar: word => { if (word === 'stop') { stopEverything('You pressed Stop sharing'); windows.hide(); } else if (help) help.pause(word === 'pause'); }, onLost: () => stopEverything('Stopped: the red bar was closed') });
   return new ScreenHelp({ client: c, computer: pc, bar: windows, ask: i => windows.ask(i), closeAsk: () => windows.closeAsk(), capture: l => windows.capture(l),
     // Asked with the POS sign-in of this window. A page could read the same answer, but it is no use without this till's own key.
     who: async id => {

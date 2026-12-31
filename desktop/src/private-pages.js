@@ -14,7 +14,7 @@ function hiddenAddress(url, serverUrl) {
 const LOOK = `(() => {
   const seen = e => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && (!e.checkVisibility || e.checkVisibility({ visibilityProperty: true })); };
   const kinds = /(^|\\s)(cc-[a-z-]+|current-password|new-password|one-time-code)(\\s|$)/i;
-  const words = /pass\\s?_?-?(word|code|phrase)|(^|[^a-z])(pin|otp|cvv|cvc)([^a-z]|$)|one.?time.?code|authenticator|recovery.?code|backup.?code|card.?(number|no\\b|num\\b)|security.?code|sort.?code|account.?number|api.?key|secret|access.?token/i;
+  const words = /pass\\s?_?-?(word|code|phrase)|(^|[^a-z])(pin|otp|cvv|cvc)([^a-z]|$)|one.?time.?code|authenticator|recovery.?code|backup.?code|pick.?up.?code|pairing.?code|card.?(number|no\\b|num\\b)|security.?code|sort.?code|account.?number|api.?key|secret|access.?token/i;
   const all = (root, q) => [...root.querySelectorAll(q)].concat(...[...root.querySelectorAll('*')].filter(e => e.shadowRoot).map(e => all(e.shadowRoot, q)));
   for (const e of all(document, 'input,textarea')) {
     if (e.type === 'hidden' || !seen(e)) continue;

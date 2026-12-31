@@ -82,6 +82,18 @@ test('the POS ending it, the bar gone, time up, a lost screen and a silent POS a
   const d = make(); await d.go(); d.online = false; d.t += 21000; d.pc.check(); d.over(); // nothing answers, so nothing is waited for
   const n = d.shots; await later(1100); assert.equal(d.shots, n);
 });
+test('Stop in the moments between Allow and the first picture', async () => {
+  const stop = c => { c.h.cancel(); c.pc.stop('You pressed Stop'); };
+  for (const at of ['box', 'who', 'rules', 'allow', 'bar']) {
+    const c = make(); let pressed = false; const once = () => { if (!pressed) { pressed = true; stop(c); } };
+    if (at === 'box') c.answer = () => { once(); return 'gone'; };
+    if (at === 'who') { let n = 0; c.h.who = async () => { if (++n === 2) once(); return c.me; }; }
+    const call = c.client.call; c.client.call = async (m, u, b) => { const r = await call(m, u, b); if ((at === 'rules' && u.endsWith('/computer')) || (at === 'allow' && u.endsWith('/allow'))) once(); return r; };
+    if (at === 'bar') c.h.bar.show = async () => { once(); await later(5); c.bar.push('show'); };
+    await c.go(); assert.ok(pressed, at); assert.equal(c.shots, 0, at); assert.equal(c.pics.length, 0, at); assert.equal(c.pc.job, null, at); assert.equal(c.h.live, null, at);
+    assert.ok(!c.bar.length || c.bar.at(-1) === 'hide', at); assert.deepEqual([...new Set(c.ends())], ['stopped_shop'], at);
+  }
+});
 test('the thirty minutes are kept by the app too', async () => { const c = make(); await c.go(); c.pc.heardAt = c.t += 30 * 60000; c.pc.check(); c.over(); assert.deepEqual(c.ends(), ['time_up']); });
 test('reasons', () => { for (const [w, r] of [['Stopped: the app was closed', 'app_closed'], ['Stopped: time is up', 'time_up'], ['Stopped: no answer from the POS', 'lost'], ['Stopped: the POS is shut down', 'shut_down'], ['Stopped: switched off', 'switched_off'], ['You pressed Stop', 'stopped_shop'], [undefined, 'stopped_shop']]) assert.equal(reason(w), r); });
 test('two pictures never share a number to encrypt with', () => { const k = crypto.randomBytes(32); assert.notDeepEqual(seal(k, 'a', 1, PIC), seal(k, 'a', 1, PIC)); });

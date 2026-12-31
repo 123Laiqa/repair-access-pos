@@ -27,7 +27,7 @@ class ScreenHelp {
    *  bar               { show(name), update({left, paused}), ok(), hide() }
    *  say(words)        a plain message to the person at the computer
    */
-  constructor(o) { Object.assign(this, o); this.now = o.now || (() => Date.now()); this.live = null; this.asking = null; this.answered = new Set(); this.over = new Map(); this.goodbye = Promise.resolve(); }
+  constructor(o) { Object.assign(this, o); this.now = o.now || (() => Date.now()); this.live = null; this.asking = null; this.answered = new Set(); this.over = new Map(); this.stops = 0; this.goodbye = Promise.resolve(); }
 
   /** Called after each answer from the POS. */
   async onRules(rules) {
@@ -39,23 +39,31 @@ class ScreenHelp {
     if (h.state === 'offered' && !this.live && !this.asking && !this.answered.has(h.id)) await this.offer(h);
   }
 
+  /** Stop, pressed at any moment. The seconds between Allow and the first picture have no job to end yet, so whatever is starting looks at this number. */
+  cancel() { this.stops++; if (this.asking) this.closeAsk(); }
+
   async offer(h) {
+    const stops = this.stops, stopped = () => this.stops !== stops;
     this.asking = h.id; this.answered.add(h.id);
     try {
       const me = await this.who(h.id);
+      if (stopped()) { await this.tell(h.id, 'stopped_shop'); return; }
       const a = await this.ask({ id: h.id, name: h.name || 'Somebody', me: me ? me.name : null, may: !!(me && me.may), seconds: h.seconds });
+      if (stopped()) { await this.tell(h.id, 'stopped_shop'); return; }
       if (a === 'gone') return;
       const now = await this.who(h.id); // whoever is signed in when the button is pressed
       if (!a || a.allow !== true) { await this.tell(h.id, 'refused', now && now.proof); return; }
       if (!now || !now.may) { this.say('An owner or manager needs to be signed in to the POS here to allow this.'); await this.tell(h.id, 'refused', now && now.proof); return; }
-      await this.start(h, a, now.proof);
+      await this.start(h, a, now.proof, stopped);
     } finally { this.asking = null; }
   }
 
-  async start(h, a, proof) {
+  async start(h, a, proof, stopped = () => false) {
+    if (stopped()) { await this.tell(h.id, 'stopped_shop'); return; }
     const live = { id: h.id, name: h.name, what: a.what === 'screen' ? 'screen' : 'window', screen: a.screen || null, n: 0, paused: false, key: null, sent: 0, bytes: 0 };
     try { await this.computer.start('help', 'Screen help from ' + h.name, why => this.ended(live, why)); }
     catch (e) { this.say('Screen help did not start. Nobody can see this screen.'); await this.tell(h.id, 'failed'); return; }
+    if (stopped()) { this.computer.stop('Stop was pressed'); return; }
     this.live = live;
     let r = null; try { r = await this.client.call('POST', '/api/v1/desktop/help/' + h.id + '/allow', { proof, what: live.what }, true, SEND_WAIT_MS); } catch (e) { /* no internet */ }
     if (this.live !== live) return; // Stop was pressed while we waited
@@ -63,7 +71,8 @@ class ScreenHelp {
     live.key = Buffer.from(r.json.key, 'base64');
     live.until = this.now() + Math.min(1800, Number(r.json.seconds) || 0) * 1000;
     try { await this.bar.show(live.name); } catch (e) { this.computer.stop('Could not show the red bar'); return; }
-    if (this.live === live) this.loop(live);
+    if (this.live !== live) { this.bar.hide(); return; } // stopped while the bar was opening
+    this.loop(live);
   }
 
   left() { return this.live && this.live.until ? Math.max(0, Math.ceil((this.live.until - this.now()) / 1000)) : 0; }

@@ -493,7 +493,7 @@ if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminat
 \Illuminate\Support\Facades\Schedule::command('ra:computer-record-tidy')->dailyAt('03:47')->withoutOverlapping(30);
 // Screen help: ends what nobody is looking after and clears the memory. And a check of this server before it is switched on.
 \Illuminate\Support\Facades\Artisan::command('ra:screen-help-tidy', fn () => $this->info(\App\Services\Computers\ScreenHelp::tidy().' left-over picture(s) cleared.'))->purpose('Ends screen help that nobody is looking after');
-\Illuminate\Support\Facades\Schedule::command('ra:screen-help-tidy')->everyMinute()->withoutOverlapping(5)->when(fn () => \App\Services\Computers\ScreenHelp::anywhere());
+\Illuminate\Support\Facades\Schedule::command('ra:screen-help-tidy')->everyMinute()->withoutOverlapping(5); // also with the shops switched off: that is when something could be left behind
 \Illuminate\Support\Facades\Artisan::command('ra:screen-help-check', function () {
     $this->line('Pictures can be kept in memory: '.(\App\Services\Computers\Pictures::folder() ? 'yes' : 'NO, screen help will not start'));
     $this->line('Switched on for a shop: '.(\App\Services\Computers\ScreenHelp::anywhere() ? 'yes' : 'no'));

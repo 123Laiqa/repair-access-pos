@@ -40,7 +40,7 @@
 <button class="btn soft" type="submit">{{ $pickup ? 'Issue a new code' : 'Issue pickup code' }}</button>
 <p class="tiny" data-status role="status" aria-live="polite"></p>
 </form>
-<div id="pc-new" class="retail-next-step" hidden><p>Pickup code: <strong id="pc-new-code" style="font-family:monospace;font-size:20px;letter-spacing:2px"></strong></p><p class="tiny" id="pc-new-detail"></p><p class="tiny">Give this code to the collector now. It is not shown again. Issuing a new code cancels the old one.</p></div>
+<div id="pc-new" data-ra-sensitive class="retail-next-step" hidden><p>Pickup code: <strong id="pc-new-code" style="font-family:monospace;font-size:20px;letter-spacing:2px"></strong></p><p class="tiny" id="pc-new-detail"></p><p class="tiny">Give this code to the collector now. It is not shown again. Issuing a new code cancels the old one.</p></div>
 </div>
 @include('ra.partials.json_form')
 <script>raJsonForm(document.getElementById('pc-issue'), j => { document.getElementById('pc-new').hidden = false; document.getElementById('pc-new-code').textContent = j.code; document.getElementById('pc-new-detail').textContent = 'For ' + j.collector_name + ', expires ' + new Date(j.expires_at).toLocaleString('en-GB') + (j.replaced ? '. The previous code no longer works.' : '.'); document.getElementById('pc-state').textContent = 'Current code: Active · for ' + j.collector_name; });</script>
