@@ -2868,6 +2868,9 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 - **Changed for every phone trader shop, switch or not**: `PhoneReports::lines` and `backLines` read three more columns each (no change to any figure or page).
 - **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block; and six meanings to confirm (in the table file).
 - No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop. (Her guide has both from the next release of `claude/happy-lamport-jph0qx`; then both can be on.)
+
+- **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block. The six meanings read from old labels were confirmed by the owner on 31 Dec (in the table file).
+- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
 - Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite on the final code with `main` at PR 516 merged in, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`, in `RaPilotExchangeTest` and `RaBuySellCheckoutTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.
 
@@ -3087,3 +3090,25 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - 23:13 UTC: second owner logins added at shops 39 (user 67) and 42 (user 68) on the owner's request. Password link rehearsed for each, nothing sent. The first logins are unchanged. Undo: `loginoff`.
 - 23:19 UTC: approved welcome email sent once to shop 42's owner, accepted by the mail server. Its test booking walks to the last step (Pay at Store), nothing submitted.
 - Shop 39's email not sent: its test booking stops at step 3 of 7, because Pay at Store is saved for buying only, not for repairs. Nothing changed; waits for the owner.
+
+## 31 Dec 2026: old POS match, part 2: every other page of the phone trader menu (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
+
+Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (31 Dec). Page by page: `docs/qa/2026-12-31-old-pos-match.md`, "Part 2".
+
+- Same switch, `RA_PHONE_MATCH_SHOPS`. No new switch, no migration, no change with the switch off (each group's test compares the pages).
+- **Pages**: Dashboard; Stock List, the list of single phones, All IMEI Items, Non-IMEI stock, Set Rate, extra costs, stock alert, Sold vs Stock, Locations, Manufacturers, Item Models, Item Gradings; the Accounts pages and End of day; Add New Parcel, Import Parcel, Parcels View, a parcel, both bulk returns, Sales, Sale Order, Trade-in; the repair pages, reports and scans, Move Items, the logs, AI Reporting, Settings and Invoice wording.
+- **Menu**: Repairs Summary Report, Scan to Add Repair and Import Parcel have their lines; Stock Alert > IMEI opens on every model. Eva's list of old menu lines is read from the same list, so it follows.
+- **Owner's yes, 31 Dec**: the six label meanings of part 1 (Additional Payment, Credit, XR, Sales Return Discount, the two Bank rows, Sales Total).
+- Posted values, checks, defaults, owner-only pages and who sees cost are as before. A finished sale still has no Edit or Delete.
+- Not possible yet and to confirm: listed for each page in the table file, with six points for the owner at the end of Part 2.
+- Tests: 37 new in five files. Full suite on the final code with `main` at PR 519 merged in, four parts, SQLite: 3,909 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). A first run found that one page had left the matched menu, which Eva's page list reads; fixed, and the run repeated. MariaDB was not available here.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, at once. Or revert the merge.
+
+## 31 Dec 2026: old POS match, follow-up after the owner's answers (branch `claude/dreamy-thompson-xxlnp2`, after d6d6ecf, NOT released)
+
+- **Receive Payment opens on Cash** for a matched shop (owner, 31 Dec: "Yes, open on Cash"). Make a Payment and every other shop still open on Bank.
+- **Rate on a parcel** shows the one purchase price of a model, or each different price with a comma between, as the old POS does. It showed an average.
+- Three settings that keep the old name have a line of ours under them where ours reaches further.
+- Same switch, no migration, nothing with the switch off. Tests: `RaPhoneMatchTest` (6), `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite with `main` at PR 522 merged in, four parts, SQLite: 3,916 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). MariaDB was not available here.
+- Open: "Should Visit Again" as a list (days for "1 Month" not read yet; the default needs the owner's yes).
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.

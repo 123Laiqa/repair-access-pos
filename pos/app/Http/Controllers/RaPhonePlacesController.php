@@ -295,7 +295,8 @@ class RaPhonePlacesController extends RaPhoneTradeController
         $d = $r->validate(['by' => 'nullable|array|max:5', 'by.*' => 'nullable|in:'.implode(',', array_keys(PhoneReports::LEVELS + PhoneReports::MORE_LEVELS)), 'price' => 'nullable|string|max:12', 'branch' => 'nullable|integer', 'format' => 'nullable|in:buyers,full']);
         $ids = $this->ids($branches);
         if (!empty($d['branch'])) { abort_unless(in_array((int) $d['branch'], $ids, true), 403); $ids = [(int) $d['branch']]; }
-        $order = array_values(array_unique(array_filter($d['by'] ?? []))) ?: array_keys(PhoneReports::LEVELS);
+        // A shop matched to its old POS starts with that one's grouping: grade before capacity.
+        $order = array_values(array_unique(array_filter($d['by'] ?? []))) ?: (\App\Services\Phones\OldStockPages::on($r->user()) ? \App\Services\Phones\OldStockPages::GROUPING : array_keys(PhoneReports::LEVELS));
         $lists = RaPriceLists::available() ? RaPriceLists::lists($shop) : collect();
         $price = (string) ($d['price'] ?? 'own');
         if ($price !== '' && $price !== 'own' && !($price === 'trade' && PhoneNames::on()) && !$lists->contains('id', (int) $price)) abort(404);
