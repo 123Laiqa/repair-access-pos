@@ -2955,3 +2955,12 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - On the owner's words ("Use the main number"): the one branch's phone now matches the number on the shop's website. One field, through `branchphone`, which looks first and refuses anything that is not as described. The old value is in the owner's report.
 - Eva's phone trader test with saves off, once more after the old words went on at shop 24: 37 of 44 (40 before). Saves stay off.
 - Eva with the small sounds on, spoken test in the real voice service: 2 of 3, then 3 of 3 (the miss was setting a price and putting it live; she said plainly that it had not worked). Google accepts the set-up, and no sound was spelled out in words. How the sounds are heard needs a person's ear. `evatestplain` runs the same without them.
+
+## Customers' Google profiles and social pages (31 Dec, owner: "Put them in")
+
+- Checked first: the CRM had no field for them, and no website design showed the social links a shop saves in the POS (they only reached the page's search engine details). No shop has a main website address in the POS, so nothing here can reach one.
+- CRM: `crm/client-links` adds the card "Google and social pages" to a customer and the table `client_links`. Only https addresses on the right website are taken; every change is in the CRM's log. 3 tests.
+- POS: `RaSocialLinks` adds a row of plain links at the end of the footer, on `testweb.` addresses only, behind `RA_SOCIAL_LINKS_SHOPS` (`0` or `all`). It shows links that are ticked "Show" AND confirmed (`checked_at`): from the checked list, or saved by the shop itself from now on. A second branch's own test website shows none, because the pages belong to the main one. YouTube and Pinterest are new kinds in the website settings.
+- Private list in the server's control folder, never in the repo. `socialcheck`, `socialload` (old rows kept in `backups/social-links-before.json`), `socialundo`; `crmlinkscheck`, `crmlinks`, `crmlinkslook`, `crmlinksload`.
+- Tests: `RaSocialLinksTest` (4), `tests/browser/social-links.cjs` on eight live test pages at 1280 and 390 with the script added in the browser only.
+- Undo: `RA_SOCIAL_LINKS_SHOPS=0`, `socialundo`; the CRM's files from `backups/crm-links-*` (the table can stay).

@@ -236,7 +236,7 @@ final class SiteCopy
         foreach ($now as $k => $v) if ($k !== 'updated_at' && $v != ((array) $b)[$k]) { $undo['old'][$k] = ((array) $b)[$k]; $undo['new'][$k] = $v; }
         foreach (array_keys(PageReader::SOCIALS) as $c) if (in_array("social_$c", $keys, true)) {
             $url = RaWebsiteSettings::httpsUrl($d["social_$c"], "social.$c.url"); $was = DB::table('ra_shop_social_links')->where('ra_shop_id', $shop)->where('channel', $c)->first(['url', 'visible']);
-            DB::table('ra_shop_social_links')->updateOrInsert(['ra_shop_id' => $shop, 'channel' => $c], ['url' => $url, 'visible' => true, 'updated_at' => now()] + ($was ? [] : ['created_at' => now()])); $undo['social'][$c] = [$was ? (array) $was : null, $url];
+            DB::table('ra_shop_social_links')->updateOrInsert(['ra_shop_id' => $shop, 'channel' => $c], ['url' => $url, 'visible' => true, 'checked_at' => now(), 'updated_at' => now()] + ($was ? [] : ['created_at' => now()])); $undo['social'][$c] = [$was ? (array) $was : null, $url];
         }
         return $undo;
     }
