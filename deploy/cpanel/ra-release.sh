@@ -1337,6 +1337,11 @@ crmoneemailadd)
   "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
   ;;
 
+ownerlogintry)
+  # Signs in as the new owner login inside one database step and takes it back; sends nothing.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-try.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -12
+  ;;
+
 ownerloginadd)
   # Adds a second owner login to one shop from the private control file; sends nothing.
   "$PHP" "$ROOT/deploy/cpanel/owner-login-add.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -20
