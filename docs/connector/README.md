@@ -44,8 +44,8 @@ Every page and save, its group and whether Claude can do it: [pos-pages.md](pos-
 ## Tested
 
 Made-up shops only.
-- 34 tests in `pos/tests/Feature/Connector`: the four rules, roles, branches, another shop, expired and reused approvals, repeats, disconnecting, a login switched off, sign-in, both sides of the see switch, the staff app.
-- The same tests on MariaDB 10.11.
+- 35 tests in `pos/tests/Feature/Connector`: the four rules, roles, branches, another shop, expired and reused approvals, repeats, disconnecting, a login switched off, sign-in, both sides of the see switch, the staff app.
+- The first 34 of them also on MariaDB 10.11.
 - An end-to-end run with the official MCP client and a real browser: connect, ask a price, change it, book a repair, find a customer, make a sale after a tap, a return that waited and was declined, disconnect.
 - Full suite result: see the QA tracker.
 
