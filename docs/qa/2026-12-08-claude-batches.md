@@ -2966,3 +2966,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Undo: `RA_SOCIAL_LINKS_SHOPS=0`, `socialundo`; the CRM's files from `backups/crm-links-*` (the table can stay).
 - Live 31 Dec, 56d1c13e (PR 521). CRM: 108 links on 39 customers, two customers had none in the list. POS: 53 links at 21 shops; seen on eight live test websites, none on four main websites. Six more test websites could not be opened from the build machine and seven are not open yet; their links are saved. One link was held back because it differs from the page the shop's own website uses.
 - Full suite 3,878 tests, no failures, 2 skipped. Phone Labs' shop was loaded second with its own backup (`socialundomore`).
+
+## The typed trial on for the other shops (31 Dec, 05:15 UTC, owner's "Yes")
+
+- `RA_AGENT_TYPED_TRIAL_SHOPS=all`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=0` (so shop 23 gets the same 10 minutes in total). 33 of 36 shops: not shop 3 (has a plan), 44 (full use) and 25 (no active owner login).
+- Checked first: `typedtrialcheck` on live code; no free-limit refusal in the log since 30 Dec 16:35 UTC (two 400s at 22:45, the settings fault already fixed); 24 small questions in 1.5 seconds all answered, where free use refuses after 15 a minute. The project's name cannot be read from the key.
+- After: `typedrollout` reads every shop; no shop's trial was started by the checks.
+- Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=24`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=23`.
