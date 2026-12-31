@@ -13,10 +13,10 @@ use Illuminate\Validation\ValidationException;
  */
 class RaWebsiteSettings
 {
-    public const SOCIALS = ['facebook', 'instagram', 'linkedin', 'twitter', 'tiktok', 'snapchat', 'google_map'];
+    public const SOCIALS = ['facebook', 'instagram', 'linkedin', 'twitter', 'tiktok', 'youtube', 'pinterest', 'snapchat', 'google_map'];
     public const SOCIAL_HOSTS = [
         'facebook' => ['facebook.com', 'fb.com'], 'instagram' => ['instagram.com'], 'linkedin' => ['linkedin.com'],
-        'twitter' => ['twitter.com', 'x.com'], 'tiktok' => ['tiktok.com'], 'snapchat' => ['snapchat.com'],
+        'twitter' => ['twitter.com', 'x.com'], 'tiktok' => ['tiktok.com'], 'youtube' => ['youtube.com', 'youtu.be'], 'pinterest' => ['pinterest.com', 'pinterest.co.uk', 'pin.it'], 'snapchat' => ['snapchat.com'],
         'google_map' => ['google.com', 'google.co.uk', 'goo.gl', 'g.page', 'maps.app.goo.gl'],
     ];
     /** Bookings in these states no longer take up a time. */
@@ -147,7 +147,7 @@ class RaWebsiteSettings
             DB::table('ra_shops')->where('id', $shopId)->update($row);
             foreach ($socials as $ch => $s) {
                 DB::table('ra_shop_social_links')->updateOrInsert(['ra_shop_id' => $shopId, 'channel' => $ch],
-                    ['url' => $s['url'], 'visible' => $s['visible'], 'updated_at' => now(), 'created_at' => now()]);
+                    ['url' => $s['url'], 'visible' => $s['visible'], 'checked_at' => $s['url'] ? now() : null, 'updated_at' => now(), 'created_at' => now()]);
             }
             $this->audit($actor, $shopId, 'website.site_settings_saved', []);
         });

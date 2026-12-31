@@ -2917,6 +2917,74 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Saves off, missed: 2, 5, 7, 10. Saves on, missed: 5, 7, 8, 19, 22, 25, 28, 41.
 - Mostly she asks a question when the page is already clear. In 25 she said a page was open when none was.
 
+## Live 31 Dec, e5997754
+
+- Booking retry on for shop 3's test website only, from about 04:13 UTC. On the live page, with every booking stopped inside the browser: the note shows, the details survive a refresh, no page errors, 1280 and 390 wide. Two other shops' pages checked: not there. No booking or payment made.
+- `RA_PHONE_MATCH_SHOPS=24,46,47,48`: the test shop has the old menu words too, with Eva's guide to them.
+- Undo: `RA_BOOKING_RETRY_SHOPS=0`, `RA_PHONE_MATCH_SHOPS=46,47,48`, or revert the merge.
+- `chatfind`: read-only look whether a website chat arrived.
+### The plans are now Eva Lite £9.99, Eva Standard £19.99, Eva Plus £39.99 and Eva Pro £99.99 a month (same branch)
+
+- Asked on the call, 31 Dec 2026: "should the Eva plans become £9.99, £19.99, £39.99 and £99.99, or stay at £9, £19, £39 and £99?" Owner: "No, no, 9.99, 19.99, 39.99, and 99.99."
+- Migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`: data only, on the four rows in `ra_marketing_plans`. It sets the name, the price, the service ("Eva plans") and "Repair Agent" in the first line and in Pro's summary. The keys and what each plan includes stay the same.
+- **Changed by hand in Super Admin:** left alone, field by field. The audit log lists what was changed and what was left (`marketing.eva_plans`).
+- **Shops that already asked for a plan, or have one:** they keep their price, also when they pay by bank transfer and each month after. Before this, a shop that had asked at £9 would have been charged today's price. If the plan's price goes down, they pay the lower one. A plan already being paid keeps the old name on its payments.
+- `deploy/cpanel/plan-price-check.php` (read-only) now also prints how many shops are on another price (counts, no names) and what the migration left. **Run it before and after the release.** Live has not been looked at from here.
+- The new names are also in the plans page, bank transfer pages, Super Admin labels, jobs in each plan, the usage page and the app's plan name. Tier `premium` was "Repair Agent Premium" and is now Eva Plus, the plan that switches it on. The chat's own heading, the Repair Agent Pro app and its Super Admin page keep their names.
+- Single services on the plans page now show pence too; £29.99 was shown as £30.
+- **Not behind a switch:** the names and prices change for every shop that can see the plans page as soon as this is released.
+- Tests: full suite with main at beb892c1 merged: 3,811, no failures, 1 skipped. The migration was run up, down and up on MariaDB 10.11, with a price changed by hand. Looked at on phone and computer width.
+- Undo: roll back that one migration (it puts back only what it changed) and revert the commit. Older code also works with the new names, but would call a payment "Repair Agent Eva Lite, one month".
+
+## The nine items switched on, one at a time (31 Dec)
+
+- Owner's yes to the full list of nine, each only once its own checks pass. The booking fix (1) was already live.
+- Excel and CSV in the typed chat: `RA_AGENT_FILES_SHOPS=all`. `agentfilescheck` passes. Shops on the phone trader menu can read a file but not load it while `RA_EVA_PHONE_CHANGES_SHOPS=0`. Shops without the typed chat send nothing to Google: unusual headings get the template instead.
+- Bank transfer: `RA_BANK_TRANSFER_SHOPS=all`, `RA_BANK_TRANSFER_WHILE_FREE=true`, `RA_BANK_TRANSFER_CRM=true`. `banktransfercheck` passes. Nothing shows to shops until our bank details are saved in Super Admin.
+- Eva plan names and prices: this release, migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`. Up, down and up on MariaDB with a shop in it; a price changed by hand is left alone.
+
+## All nine live (31 Dec, live 003736a6, PR for the plan prices merged)
+
+- Plan prices on live: 9.99, 19.99, 39.99, 99.99, names Eva Lite to Eva Pro. None had been changed by hand and no shop had asked for a plan at an old price.
+- CRM Bank payments page installed (`crmbank`), backup in `backups/crm-bank-*`. Works for the people with the finance right, asks to sign in otherwise.
+- `RA_REPAIR_EXTRAS_SHOPS=all`: the offers draw on three shops' live test pages, nothing ticked beforehand. Shop 44 has no repairs on its website yet, so no offers.
+- `RA_TEST_SAMPLE_STOCK_SHOPS=all`: one buy, one accessory and one sell sample order at shop 43 (TEST- references, no email). Nine test websites looked at: 10 labelled samples in each empty section, none where the shop has its own stock, none on five main websites.
+- `RA_BUY_SELL_SHOPS=18,19,20,21,22,26,27,31,39,42,43,44,45`: tried at shop 19 first, one order started from buying and one from selling, pay at store, no email; both cancelled with `exchangetest` and the stock went back. It shows only where a shop has both a device in stock and a priced sell device of its own, samples do not count. The bank details words are still needed in each shop's privacy policy before real customers use it.
+- `RA_EVA_EXPRESSIONS_SHOPS=all`. `evatest` now uses the set-up of a real call, sounds included.
+- Undo: each switch back to `0` (files `24`, bank transfer `24` with the other two `false`); the CRM page from its backup; the prices by rolling back their migration.
+
+## Shop 3's branch phone (31 Dec, 04:49:39 UTC)
+
+- On the owner's words ("Use the main number"): the one branch's phone now matches the number on the shop's website. One field, through `branchphone`, which looks first and refuses anything that is not as described. The old value is in the owner's report.
+- Eva's phone trader test with saves off, once more after the old words went on at shop 24: 37 of 44 (40 before). Saves stay off.
+- Eva with the small sounds on, spoken test in the real voice service: 2 of 3, then 3 of 3 (the miss was setting a price and putting it live; she said plainly that it had not worked). Google accepts the set-up, and no sound was spelled out in words. How the sounds are heard needs a person's ear. `evatestplain` runs the same without them.
+
+## Customers' Google profiles and social pages (31 Dec, owner: "Put them in")
+
+- Checked first: the CRM had no field for them, and no website design showed the social links a shop saves in the POS (they only reached the page's search engine details). No shop has a main website address in the POS, so nothing here can reach one.
+- CRM: `crm/client-links` adds the card "Google and social pages" to a customer and the table `client_links`. Only https addresses on the right website are taken; every change is in the CRM's log. 3 tests.
+- POS: `RaSocialLinks` adds a row of plain links at the end of the footer, on `testweb.` addresses only, behind `RA_SOCIAL_LINKS_SHOPS` (`0` or `all`). It shows links that are ticked "Show" AND confirmed (`checked_at`): from the checked list, or saved by the shop itself from now on. A second branch's own test website shows none, because the pages belong to the main one. YouTube and Pinterest are new kinds in the website settings.
+- Private list in the server's control folder, never in the repo. `socialcheck`, `socialload` (old rows kept in `backups/social-links-before.json`), `socialundo`; `crmlinkscheck`, `crmlinks`, `crmlinkslook`, `crmlinksload`.
+- Tests: `RaSocialLinksTest` (4), `tests/browser/social-links.cjs` on eight live test pages at 1280 and 390 with the script added in the browser only.
+- Undo: `RA_SOCIAL_LINKS_SHOPS=0`, `socialundo`; the CRM's files from `backups/crm-links-*` (the table can stay).
+- Live 31 Dec, 56d1c13e (PR 521). CRM: 108 links on 39 customers, two customers had none in the list. POS: 53 links at 21 shops; seen on eight live test websites, none on four main websites. Six more test websites could not be opened from the build machine and seven are not open yet; their links are saved. One link was held back because it differs from the page the shop's own website uses.
+- Full suite 3,878 tests, no failures, 2 skipped. Phone Labs' shop was loaded second with its own backup (`socialundomore`).
+
+## The typed trial on for the other shops (31 Dec, 05:15 UTC, owner's "Yes")
+
+- `RA_AGENT_TYPED_TRIAL_SHOPS=all`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=0` (so shop 23 gets the same 10 minutes in total). 33 of 36 shops: not shop 3 (has a plan), 44 (full use) and 25 (no active owner login).
+- Checked first: `typedtrialcheck` on live code; no free-limit refusal in the log since 30 Dec 16:35 UTC (two 400s at 22:45, the settings fault already fixed); 24 small questions in 1.5 seconds all answered, where free use refuses after 15 a minute. The project's name cannot be read from the key.
+- After: `typedrollout` reads every shop; no shop's trial was started by the checks.
+- Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=24`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=23`.
+
+## 31 Dec 2026: all 50 typed requests in one run, and three fixes (branch `claude/friendly-lovelace-9delul`, from main 56d1c13e)
+
+- Results, faults and cost: `docs/qa/2026-12-30-typed-agent-50.md`.
+- Changed: `public/js/ra-eva-hands.js` (also used by Eva's calls) and `resources/eva/typed.md`. No migration, no switch: it reaches every shop with typed jobs, the trial or Eva's hands as soon as it is released.
+- New check without a server or Google: `node tests/browser/eva-hands.cjs`. It fails on the old file.
+- Full suite in four parts: 3,876 passed, 2 skipped. Three seller ID tests failed while the parts ran side by side, because they share one test folder with the others; that part run alone passes.
+- Undo: revert the commit.
+
 ## 31 Dec 2026: old POS match, part 2: every other page of the phone trader menu (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 
 Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (31 Dec). Page by page: `docs/qa/2026-12-31-old-pos-match.md`, "Part 2".

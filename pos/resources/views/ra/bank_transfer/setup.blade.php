@@ -2,7 +2,7 @@
 @section('title','Bank details and top-ups')
 @section('topbar','Bank payments')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">Super admin · <a href="{{ route('ra.admin.billing.bank') }}">Bank payments</a></div><h1>Bank details and top-ups</h1><p class="sub">Shops see these details when they pay for an Eva top-up or a Repair Agent plan.</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">Super admin · <a href="{{ route('ra.admin.billing.bank') }}">Bank payments</a></div><h1>Bank details and top-ups</h1><p class="sub">Shops see these details when they pay for an Eva top-up or an Eva plan.</p></div></div>
 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error">{{ $errors->first() }}</div>@endif
 @if($missing)<div class="card"><h2>Before shops can use this</h2><ul style="margin:0;padding-left:18px">@foreach($missing as $m)<li>{{ $m }}</li>@endforeach</ul></div>@endif
