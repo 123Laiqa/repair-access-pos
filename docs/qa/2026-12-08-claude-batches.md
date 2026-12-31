@@ -2949,3 +2949,8 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `RA_BUY_SELL_SHOPS=18,19,20,21,22,26,27,31,39,42,43,44,45`: tried at shop 19 first, one order started from buying and one from selling, pay at store, no email; both cancelled with `exchangetest` and the stock went back. It shows only where a shop has both a device in stock and a priced sell device of its own, samples do not count. The bank details words are still needed in each shop's privacy policy before real customers use it.
 - `RA_EVA_EXPRESSIONS_SHOPS=all`. `evatest` now uses the set-up of a real call, sounds included.
 - Undo: each switch back to `0` (files `24`, bank transfer `24` with the other two `false`); the CRM page from its backup; the prices by rolling back their migration.
+
+## Shop 3's branch phone (31 Dec, 04:49:39 UTC)
+
+- On the owner's words ("Use the main number"): the one branch's phone now matches the number on the shop's website. One field, through `branchphone`, which looks first and refuses anything that is not as described. The old value is in the owner's report.
+- Eva's phone trader test with saves off, once more after the old words went on at shop 24: 37 of 44 (40 before). Saves stay off.
