@@ -1172,6 +1172,11 @@ setuponelook|setuponerun)
   "$PHP" "$ROOT/deploy/cpanel/setup-one.php" "$L" "$CTL/setup-one" "${ACTION#setupone}" 2>&1 | tail -40
   ;;
 
+accessorytab)
+  # Read-only: does Prices > Accessories open at every shop, and are the shops' own prices, names and stock the same as before.
+  timeout 200 "$PHP" "$ROOT/deploy/cpanel/accessory-tab-check.php" "$L" 2>&1 | tail -70
+  ;;
+
 newshopslook)
   # Read-only: what is already there before shops or branches are added. The list is a private control file.
   "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
