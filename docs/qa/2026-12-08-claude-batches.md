@@ -3042,3 +3042,9 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Not proven: MariaDB (SQLite only), a real card terminal (answers faked), a real shop.
 - Known: a number saved as 07… and typed as +44… is found by search, but the existing duplicate check does not treat them as the same.
 - Undo: revert the commit. Customers added meanwhile are ordinary records and stay.
+
+## New customer at checkout: live for shop 44 only (31 Dec, 13:08 UTC, owner's yes)
+
+- PR 527, live 7d2e356d, `RA_CHECKOUT_CUSTOMERS_SHOPS=44`. Full suite no failures, 2 skipped; browser parts 1-3 passed.
+- `tillcustomercheck` on the live database, rolled back: shop 44 button, search, add 201, same person again 409, found by phone; shops 3, 19, 24 as before.
+- Undo: `RA_CHECKOUT_CUSTOMERS_SHOPS=0`, or revert the merge. The shop details correction list was tried only; nothing saved, on hold.
