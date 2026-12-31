@@ -155,7 +155,7 @@ Each page with the switch on. "Ours too" stays after the old words. Nothing that
 ### Accounts
 | Old page | State |
 |---|---|
-| "Create New Account" | Matched: all fifteen boxes in the old order, "View existing", "Create!". "Should Visit Again" is a number of days here, a list there. Ours too: Note, WhatsApp group link, Days to pay, Paperwork in |
+| "Create New Account" | Matched: all fifteen boxes in the old order, "View existing", "Create!". "Should Visit Again" is the old list of five (see the answers below). Ours too: Note, WhatsApp group link, Days to pay, Paperwork in |
 | "Accounts List" | Matched: title, "New Account", the headings. Not possible yet: City; "Export accounts for another shop" |
 | "Import Accounts" | Matched: title, "Download sample", "Preview", the preview's columns, "Import accounts". Not possible yet: "Download template", "Other side of the balances" |
 | "Receive Payment", "Make a Payment" | Matched: titles, the buttons at the top, Date, Account, Note, Currency, XR, Amount, Cash, Bank, Bank Account, "Create!". Both open on Cash (owner, 31 Dec). Ours too: Card, Branch |
@@ -208,7 +208,7 @@ Each page with the switch on. "Ours too" stays after the old words. Nothing that
 3. "AI Reporting" and "WhatsApp Log" keep the old titles. Our line "It uses no AI." stays on the page.
 4. The three settings keep the old names, and each has a line of ours under it saying where ours reaches further (every bulk sale; the accessory search on a bulk sale; the A4 repair booking paper).
 5. On a parcel, "Rate" is now the one purchase price of a model, or each different price with a comma between ("£90.00 , £112.00"), as the old POS shows it. It was an average. "Grand total" was right.
-6. "Should Visit Again" is still a number of days here. **Open:** the old list is 1 Week, 2 Weeks, 3 Weeks, 4 Weeks, 1 Month; how many days "1 Month" stores has not been read, and choosing 1 Week by itself on a new account would save something an untouched form doesn't save today, which needs the owner's yes.
+6. **"Should Visit Again" is the old list** (owner, 31 Dec: "Yeah, the way you suggested it."), in a later commit of its own that is not approved to go live yet: "1 Week" (chosen on a new account), "2 Weeks", "3 Weeks", "4 Weeks", "1 Month", saved as 7, 14, 21, 28 and 30 days. The old page's own value for "1 Month" was 56, taken to be its mistake. No saved account changes by itself: one whose number is not on the list, or that has none, shows it as the chosen line ("45 days", "Not set") and keeps it when the page is saved for another reason.
 
 ## Different on purpose, everywhere
 

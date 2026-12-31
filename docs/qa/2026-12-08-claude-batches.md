@@ -3109,6 +3109,15 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Owner, 31 Dec 23:18 UTC: "Yes, Cash there too". On a matched shop Make a Payment opens with Cash chosen, as Receive Payment does. Every other shop still opens on Bank. A journal has no way to pay.
 - **This commit is not part of what was approved at d1377de.** Release d1377de without it; this one waits for its own yes.
 - On a matched shop an untouched Make a Payment form now saves a cash payment where it saved a bank one before.
-- Same switch, no migration. Tests: `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite: being run on this code; the result is added here when it ends.
-- Open: "Should Visit Again" stays a number of days until the owner's answer.
+- Same switch, no migration. Tests: `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite: run together with the next entry.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.
+
+## 31 Dec 2026: old POS match, "Should Visit Again" as the old list (branch `claude/dreamy-thompson-xxlnp2`, after d1377de, NOT approved to go live)
+
+- Owner, 31 Dec 23:21 UTC: "Yeah, the way you suggested it." On a matched shop the box on an account is a list: "1 Week" (chosen on a new account), "2 Weeks", "3 Weeks", "4 Weeks", "1 Month", saved as 7, 14, 21, 28 and 30 days. The old page's own value for "1 Month" was 56, taken to be its mistake.
+- **A new account made on a matched shop now saves 7 days when nobody touches the list.** Before, an untouched form saved none.
+- No saved account changes by itself, and there is no migration. An account whose number is not on the list, or that has none, shows it as the chosen line ("45 days", "Not set") and keeps it when the page is saved for another reason.
+- Every other shop keeps the number box. What the server accepts is unchanged (1 to 365 days, or empty).
+- **Not part of what was approved at d1377de.** Release d1377de without this and without the Make a Payment commit before it.
+- Tests: `RaPhoneAccountPagesMatchTest` (7). Every phone test together: 207 passed. Full suite: being run on this code; the result is added here when it ends.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone. Numbers already saved stay.
