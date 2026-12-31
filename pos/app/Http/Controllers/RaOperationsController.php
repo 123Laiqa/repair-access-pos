@@ -380,9 +380,10 @@ class RaOperationsController extends Controller
             $checkoutStock[$branchId][$productId]=max(0,(int)($checkoutStock[$branchId][$productId]??0)-$held);
         }
 
-        $customers=\App\Services\RaCustomerRecords::forTill($shopId)->orderBy('name')->limit(400)->get();
+        $tillCustomers=\App\Services\RaCustomerRecords::tillOn($shopId);
+        $customers=($tillCustomers ? \App\Services\RaCustomerRecords::forTill($shopId) : DB::table('ra_customers')->where('ra_shop_id',$shopId))->orderBy('name')->limit(400)->get();
         // After an error the chosen customer must still be in the list, however many customers the shop has.
-        if (is_scalar(old('customer_id')) && (int)old('customer_id')>0 && !$customers->contains('id',(int)old('customer_id'))) {
+        if ($tillCustomers && is_scalar(old('customer_id')) && (int)old('customer_id')>0 && !$customers->contains('id',(int)old('customer_id'))) {
             $keptCustomer=DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',(int)old('customer_id'))->first();
             if ($keptCustomer) $customers->push($keptCustomer);
         }

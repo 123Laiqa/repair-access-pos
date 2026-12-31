@@ -18,6 +18,7 @@ class RaCheckoutCustomerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['ra_checkout_customers.shops' => 'all']);
         $this->a = $this->shop('a'); $this->b = $this->shop('b');
     }
 
@@ -165,5 +166,22 @@ class RaCheckoutCustomerTest extends TestCase
         $replacement = $sale(['customer_id' => $id, 'original_return_id' => $return]);
         $this->assertDatabaseHas('ra_retail_exchanges', ['ra_sale_return_id' => $return, 'replacement_sale_id' => $replacement]);
         $this->assertSame($id, (int) DB::table('ra_sales')->where('id', $replacement)->value('ra_customer_id'));
+    }
+
+    public function test_only_a_listed_shop_gets_it_and_every_other_checkout_is_as_it_was(): void
+    {
+        $this->assertSame('0', (require config_path('ra_checkout_customers.php'))['shops']);
+        $this->customer($this->b['shop'], 'Erased customer 9', ['erased_at' => now()]);
+        config(['ra_starter_menus.enabled' => true, 'ra_layouts.repair_shops' => 'all', 'ra_checkout_customers.shops' => ' '.$this->a['shop'].', 999']);
+        DB::table('ra_shops')->update(['menu_style' => 'starter_retail']);
+        $page = fn () => $this->actingAs($this->b['cashier'])->get('/pos/checkout')->assertOk()->assertDontSee('data-cust="new"', false)->assertDontSee('id="ra-cust"', false)->assertSee('Erased customer 9');
+        foreach ([true, false] as $simple) { config(['ra_layouts.simple_checkout' => $simple]); $page()->assertSee('<option value="">Walk-in / no customer</option>', false); }
+        config(['ra_layouts.simple_checkout' => true]);
+        DB::table('ra_shop_layouts')->insert(['ra_shop_id' => $this->b['shop'], 'layout' => 'till', 'edition' => 2, 'menus' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+        $page()->assertSee('<option value="">+ Add customer</option>', false);
+        $this->add($this->b['cashier'], ['name' => 'No'])->assertNotFound();
+        $this->getJson(route('ra.checkout.customers'))->assertNotFound();
+        $this->add($this->a['cashier'], ['name' => 'Yes'])->assertCreated();
+        foreach (['0', '', '9'.$this->a['shop']] as $off) { config(['ra_checkout_customers.shops' => $off]); $this->add($this->a['cashier'], ['name' => 'No'])->assertNotFound(); }
     }
 }

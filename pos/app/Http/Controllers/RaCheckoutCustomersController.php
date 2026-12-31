@@ -11,6 +11,7 @@ class RaCheckoutCustomersController extends Controller
 {
     public function index(Request $request, RaCustomerRecords $records): JsonResponse
     {
+        abort_unless(RaCustomerRecords::tillOn((int) $request->user()->ra_shop_id), 404);
         $data = $request->validate(['q' => 'nullable|string|max:100']);
         $found = $records->searchForTill($request, (string) ($data['q'] ?? ''));
 
@@ -20,6 +21,7 @@ class RaCheckoutCustomersController extends Controller
 
     public function store(Request $request, RaCustomerRecords $records): JsonResponse
     {
+        abort_unless(RaCustomerRecords::tillOn((int) $request->user()->ra_shop_id), 404);
         $data = $request->validate([
             'name' => 'required|string|max:160', 'phone' => 'nullable|string|max:40', 'email' => 'nullable|email|max:255',
             'customer_request_key' => 'required|uuid',

@@ -302,6 +302,19 @@ final class RaCustomerRecords
         return $this->saveInShop($request, (int) $branch->ra_shop_id, null, $contact);
     }
 
+    /** Find and New customer at the checkout are on for this shop. */
+    public static function tillOn(int $shop): bool
+    {
+        $shops = trim((string) config('ra_checkout_customers.shops', '0'));
+        return $shop > 0 && ($shops === 'all' || in_array((string) $shop, array_map('trim', explode(',', $shops)), true));
+    }
+
+    /** The buttons show: switched on, allowed for this person, and not an exchange tied to its original customer. */
+    public function tillButtons(Request $request, ?array $exchange): bool
+    {
+        return empty($exchange['customer_id']) && self::tillOn((int) $request->user()->ra_shop_id) && $this->canManage($request);
+    }
+
     /** Customers a till may put on a sale: this shop's, without merged, erased or the shared anonymous walk-in record. */
     public static function forTill(int $shop): Builder
     {

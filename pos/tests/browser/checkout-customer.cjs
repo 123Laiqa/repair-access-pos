@@ -6,7 +6,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const pos = path.join(__dirname, '../..'), server = path.join(__dirname, 'checkout-customer-server.php'), shots = process.argv[2];
 const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'till-customer-')), db = tmp+'/db.sqlite'; fs.writeFileSync(db, '');
 const env = {...process.env, APP_ENV: 'local', APP_DEBUG: 'true', DB_CONNECTION: 'sqlite', DB_DATABASE: db, SESSION_DRIVER: 'file', CACHE_STORE: 'file', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'log', RA_MFA_ENFORCE: 'false',
-  RA_TRADE_CREDIT: 'true', RA_STARTER_MENUS: 'true', RA_REPAIR_LAYOUTS_SHOPS: 'all', RA_FINANCIAL_ACTIONS_ENABLED: 'true', RA_MARKETING_OPTIN: 'true', PHP_CLI_SERVER_WORKERS: '4'};
+  RA_TRADE_CREDIT: 'true', RA_CHECKOUT_CUSTOMERS_SHOPS: '190', RA_STARTER_MENUS: 'true', RA_REPAIR_LAYOUTS_SHOPS: 'all', RA_FINANCIAL_ACTIONS_ENABLED: 'true', RA_MARKETING_OPTIN: 'true', PHP_CLI_SERVER_WORKERS: '4'};
 const PART = Number(process.env.PART || 0), part = k => !PART || PART === k;
 const port = Number(process.env.PORT || 8793 + PART), php = (...a) => execFileSync('php', a, {cwd: pos, env, encoding: 'utf8'}), tool = (...a) => php(server, ...a), last = () => JSON.parse(tool('last'));
 const SIZES = {phone: {width: 390, height: 844}, tablet: {width: 820, height: 1180}, computer: {width: 1366, height: 800}};

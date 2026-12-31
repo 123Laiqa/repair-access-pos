@@ -1,9 +1,10 @@
 {{-- Find or add a customer without leaving the sale. It only ever changes the customer field, the same way a person would,
      so prices, balances, points and checks follow from that field as before. --}}
-@if(empty($exchangeContext['customer_id']) && app(\App\Services\RaCustomerRecords::class)->canManage(request()))
+@if(app(\App\Services\RaCustomerRecords::class)->tillButtons(request(), $exchangeContext ?? null))
 <style>
 .ra-cust-field{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}.ra-cust-field>label{flex:1 0 100%}.ra-cust-field>select{flex:1 1 190px;width:auto;min-width:0}
 .ra-cust-acts{display:flex;gap:8px;flex:0 1 auto}.ra-cust-acts .btn{min-height:44px;justify-content:center;white-space:nowrap;margin:0}
+.ck2 .ck-cust select{color:var(--dark);border:1px solid var(--l-line);background:#fff}.ck2 .ck-cust select:has(option:not([value=""]):checked){color:var(--l-link);background:var(--l-soft)}
 @media(max-width:480px){.ra-cust-acts{flex:1 1 100%}.ra-cust-acts [data-cust=new]{flex:1}}
 #ra-cust{border:0;border-radius:16px;padding:0;width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;box-shadow:0 24px 70px rgba(15,35,60,.3);color:#122c49;background:#fff}#ra-cust::backdrop{background:rgba(15,30,50,.45)}
 #ra-cust form{padding:20px}#ra-cust [hidden]{display:none!important}#ra-cust h2{margin:0;font-size:19px}#ra-cust input{width:100%;font-size:16px;min-height:46px}#ra-cust .btn{min-height:46px;justify-content:center}

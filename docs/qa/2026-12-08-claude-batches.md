@@ -3030,7 +3030,7 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Walk-in is the default and says "Walk-in customer". "+ Add customer" is gone.
 - Search asks the server by name, phone or email, so it reaches past the 400 customers the list holds. Merged, erased and the shared walk-in record are left out of the list and the search. After an error the chosen customer stays chosen even outside the first 400.
 - An exchange with an original customer stays locked to them and has no buttons.
-- No database change, no switch. Two routes: `ra.checkout.customers`, `ra.checkout.customers.create`.
+- Switch `RA_CHECKOUT_CUSTOMERS_SHOPS`, `0` by default (`44` is House of Repairs, `all` for every shop). A shop not listed keeps exactly the checkout it had. Allowed values are in `ra-release.sh`. No database change. Two routes, 404 when off: `ra.checkout.customers`, `ra.checkout.customers.create`.
 - Tests: full suite in four parts, 3,892 tests, no failures, 2 skipped (RaSalesSiteTest needed `website/posweb/build.py` run first), then `RaCheckoutCustomerTest` 7 of 7 with its exchange test added. Browser: `tests/browser/checkout-customer.cjs`, five parts, all pass: 52 chosen layouts at 1366 and 390, whole sales on the standard, earlier and four chosen layouts, some at 820 too.
 - Not proven: MariaDB (SQLite only), a real card terminal (answers faked), a real shop.
 - Known: a number saved as 07… and typed as +44… is found by search, but the existing duplicate check does not treat them as the same.
