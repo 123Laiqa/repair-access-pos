@@ -169,7 +169,7 @@
  $('ck-keys')?.addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;if(k==='c')setMany('');else if(k==='find'){if(!many)return search.focus();search.value=many;setMany('');search.dispatchEvent(new Event('input',{bubbles:true}));$('ra-cart-search-button').click();}else if(many.length<18)setMany(many+k);});
  document.querySelector('.ck-acts')?.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(!a)return;
   if(a==='discount'){$('ck-options').open=true;const d=$('ra-promo-code');d.closest('details').open=true;d.focus();}
-  else if(a==='customer')customer.focus();
+  else if(a==='customer')(document.querySelector('[data-cust="find"]')||{click:()=>customer.focus()}).click();
   else if(a==='keep'){if(sale().length)$('ra-save-draft').click();else $('ra-cart-search-status').textContent='Add a product first.';}
   else if(a==='clear'&&sale().length&&confirm('Empty the basket?'))sale().forEach(r=>r.querySelector('.ra-remove').click());});
  const NONE=@json($ckL['products'] === 'search');let group='',many='',view='',starring=false;const FAV=@json($ckFavs);

@@ -5,6 +5,7 @@
 <div class="field"><label for="ra-tender-reference-__INDEX__">Reference (optional)</label><input name="tenders[__INDEX__][reference]" id="ra-tender-reference-__INDEX__" class="ra-tender-reference" maxlength="160" placeholder="Payment reference"></div>
 <div class="field"><label>&nbsp;</label><button class="btn soft small ra-remove-tender" type="button">Remove payment</button></div>
 </div></template>
+@include('ra.operations.partials.checkout_customer_dialog')
 @if(\App\Support\RaSimpler::on())@include('ra.simpler.checkout')@endif
 <script>
 (function(){

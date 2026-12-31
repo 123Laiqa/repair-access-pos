@@ -48,9 +48,12 @@ class RaStockWizardController extends Controller
         $product = $r->query('product') ? $this->product($shop, $r->query('product')) : null;
         $results = collect();
         if (!$product && $q !== '') {
+            // Cameras may read a 12-digit UPC as 13 digits with a 0 in front, or the other way round. Both are the same barcode.
+            $codes = [$q];
+            if (preg_match('/^0\d{12}$/', $q)) $codes[] = substr($q, 1); elseif (preg_match('/^\d{12}$/', $q)) $codes[] = '0'.$q;
             $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%';
             $results = DB::table('ra_products')->where('ra_shop_id', $shop)
-                ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('barcode', $q))
+                ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhereIn('barcode', $codes))
                 ->orderBy('name')->limit(25)->get(['id', 'name', 'sku', 'barcode', 'serialized']);
         }
         $branches = $this->branches($r);

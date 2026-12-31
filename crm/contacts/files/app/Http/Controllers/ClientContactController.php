@@ -48,7 +48,7 @@ class ClientContactController extends Controller
     {
         abort_unless($contact->client_id === $client->id, 404);
         AuditLog::record('client.contact_removed', $client, ['contact' => $contact->name]);
-        $contact->delete();
+        $contact->delete(); \App\Services\OtherEmails::forget((string) $contact->person_key);
         return back()->with('ok', $contact->name.' is no longer a contact for this client.');
     }
 

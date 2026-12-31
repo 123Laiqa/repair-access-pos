@@ -40,4 +40,24 @@ class RaCameraScanTest extends TestCase
         $this->assertStringContainsString('id="ra-cart-search" data-camera-scan="enter"', $view);
         $this->assertStringContainsString('<textarea id="ra-bulk-serials" data-camera-scan', $view);
     }
+
+    /** Owner, 31 Dec 2026: Add stock had no camera button in the phone app. */
+    public function test_add_stock_scans_the_product_and_the_imeis(): void
+    {
+        config(['ra_camera_scan.enabled' => true, 'ra_pos_tools.stock_wizard' => true]);
+        $owner = $this->owner(); $now = ['created_at' => now(), 'updated_at' => now()];
+        $other = DB::table('ra_shops')->insertGetId(['name' => 'Other', 'slug' => 'other-cs', 'contact_email' => 'x@example.test', 'status' => 'approved'] + $now);
+        $add = fn (int $shop, string $name, string $code, bool $serial = false) => DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'name' => $name, 'sku' => 'S-'.$name, 'barcode' => $code, 'price_pence' => 100, 'serialized' => $serial, 'is_active' => 1] + $now);
+        $phone = $add($owner->ra_shop_id, 'Handset', '5012345678900', true); $add($owner->ra_shop_id, 'Twelve', '012345678905'); $add($owner->ra_shop_id, 'Thirteen', '0098765432109'); $add($other, 'Elsewhere', '5012345678900');
+        $page = fn (string $q) => $this->actingAs($owner)->get('/pos/stock/add'.$q)->assertOk();
+        $page('')->assertSee('js/ra-camera-scan.js')->assertSee('id="sw-q" data-camera-scan="submit"', false);
+        $page('?product='.$phone)->assertSee('js/ra-camera-scan.js')->assertSee('<textarea id="sw-serials" data-camera-scan', false);
+        $page('?q=5012345678900')->assertSee('Handset')->assertDontSee('Twelve')->assertDontSee('Elsewhere');
+        // The same barcode with or without its leading 0.
+        $page('?q=0012345678905')->assertSee('Twelve')->assertDontSee('Handset');
+        $page('?q=098765432109')->assertSee('Thirteen')->assertDontSee('Handset');
+        $page('?q=501234567890')->assertSee('No product matches');
+        config(['ra_camera_scan.enabled' => false]);
+        $page('')->assertDontSee('js/ra-camera-scan.js');
+    }
 }

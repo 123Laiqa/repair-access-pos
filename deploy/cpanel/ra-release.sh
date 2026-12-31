@@ -34,6 +34,7 @@
 #   crmadsinvitecheck / crmadsinvite  read-only check, then invite one person to the CRM with the Google Ads setup role only
 #   crmevacheck / crmeva  read-only check, then add the Train Eva page to the CRM; backs up first, undoes itself on failure
 #   crmmobilecheck / crmmobile  read-only check, then add the CRM staff phone app's server part; backs up first, undoes itself on failure
+#   crmaccesscheck / crmaccess / crmaccessset  read-only check, then add several emails, POS logins and "Who is contacting us?" to the CRM (all off), then set their switches from crm-access-set
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   chatanswercheck  a made-up how-to answer for the ZZ test shop through the live code; everything undone
@@ -113,7 +114,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_SOCIAL_LINKS_SHOPS]='0|all' [RA_BOOKING_RETRY_SHOPS]='0|3|all' [RA_PHONE_MATCH_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_TEST_SAMPLE_STOCK_SHOPS]='0|43|26,27,31,39,42,43,44,45|all' [RA_REPAIR_EXTRAS_SHOPS]='0|24|all' [RA_EVA_EXPRESSIONS_SHOPS]='0|24|all' [RA_AGENT_FILES_SHOPS]='0|24|all' [RA_BANK_TRANSFER_WHILE_FREE]='true|false' [RA_BANK_TRANSFER_CRM]='true|false' [RA_BANK_TRANSFER_SHOPS]='0|24|all' [RA_AGENT_PRO_VOICE_LONG_SHOPS]='23,24|23|0' [RA_AGENT_TYPED_TRIAL_SHOPS]='0|24|all' [RA_EVA_SHOP_MINUTES]='none|44:200' [RA_PHONE_GRID_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_PHONE_SIGNS_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_LAYOUT_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_CHANGES_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_AGENT_TYPED_SHOPS]='0|24|44|24,44' [RA_MFA_SKIPS_ENABLED]='true|false' [RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_MOBILE_ANDROID_EVA_SHOPS]='0|24|all' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0|all' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_TYPES_SHOPS]='0|24|all' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
+declare -A SWITCH_ALLOW=([RA_AI_VIEW_FIND_SHOPS]='0|44|all' [RA_CHECKOUT_CUSTOMERS_SHOPS]='0|44|all' [RA_PLAIN_LOGO_SHOPS]='0|50' [RA_CRM_LOGINS_SHOPS]='0|24|all' [RA_LEGAL_SUPPORT_ACCESS]='true|false' [RA_LEGAL_SUPPORT_ACCESS_DATE]='20[0-9]{2}-[0-9]{2}-[0-9]{2}' [RA_SOCIAL_LINKS_SHOPS]='0|all' [RA_BOOKING_RETRY_SHOPS]='0|3|all' [RA_PHONE_MATCH_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_TEST_SAMPLE_STOCK_SHOPS]='0|43|26,27,31,39,42,43,44,45|all' [RA_REPAIR_EXTRAS_SHOPS]='0|24|all' [RA_EVA_EXPRESSIONS_SHOPS]='0|24|all' [RA_AGENT_FILES_SHOPS]='0|24|all' [RA_BANK_TRANSFER_WHILE_FREE]='true|false' [RA_BANK_TRANSFER_CRM]='true|false' [RA_BANK_TRANSFER_SHOPS]='0|24|all' [RA_AGENT_PRO_VOICE_LONG_SHOPS]='23,24|23|0' [RA_AGENT_TYPED_TRIAL_SHOPS]='0|24|all' [RA_EVA_SHOP_MINUTES]='none|44:200' [RA_PHONE_GRID_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_PHONE_SIGNS_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_LAYOUT_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_CHANGES_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_AGENT_TYPED_SHOPS]='0|24|44|24,44' [RA_MFA_SKIPS_ENABLED]='true|false' [RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_MOBILE_ANDROID_EVA_SHOPS]='0|24|all' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0|all' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_TYPES_SHOPS]='0|24|all' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
   [RA_MOBILE_BOOTH_TESTWEB]='true|false' [RA_WORKING_TESTWEB_CHECKOUT]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_BUY_SELL_SHOPS]='0|[1-9][0-9]{0,5}(,[1-9][0-9]{0,5}){0,30}'
@@ -792,6 +793,28 @@ phoneviewcheck)
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 19 25 46 47 48 2>&1 | tail -40
   ;;
 
+tillcustomertry|tillcustomercheck)
+  # New customer at checkout: tried with a made-up person, rolled back. "try" is before the switch is on.
+  M=; [ "$ACTION" = tillcustomertry ] && M=forced
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/till-customer-check.php" "$L" 44,3,19,24 $M 2>&1 | tail -20 | cut -c1-500
+  ;;
+
+aifindtry|aifindcheck)
+  # Read-only: the search box in AI view, before and after its switch.
+  M=; [ "$ACTION" = aifindtry ] && M=forced
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/ai-find-check.php" "$L" 44,3,19,24 $M 2>&1 | tail -20 | cut -c1-400
+  ;;
+
+addstocklook)
+  # Read-only: Add stock inside the Android app and its camera boxes.
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/add-stock-look.php" "$L" 44,3,19,24,31 2>&1 | tail -20 | cut -c1-300
+  ;;
+
+appcheckoutlook)
+  # Read-only: shop 44, checkout inside the Android app and its camera scan boxes. Rolled back.
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/app-checkout-look.php" "$L" 44 2>&1 | tail -40 | cut -c1-400
+  ;;
+
 phoneevacheck)
   # Read-only: opens every page of the phone app for the sample shop, the test shop and SPT, and lists any that still name Eva.
   timeout 400 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 23 2>&1 | tail -60
@@ -1227,6 +1250,26 @@ onlinepaylook)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
   ;;
 
+shopdetailslook|shopdetailstry|shopdetailsset|shopdetailsundo)
+  # Owner asked 31 Dec 2026: put right wrong or missing public shop details. Private list in the control folder.
+  "$PHP" "$ROOT/deploy/cpanel/shop-details.php" "$L" "$CTL/shop-details.json" "${ACTION#shopdetails}" "$H/backups/shop-details" 2>&1 | tail -90
+  ;;
+
+shophourslook|shophoursset|shophoursundo)
+  # Owner asked 31 Dec 2026: weekly hours and closed days for one branch without any.
+  "$PHP" "$ROOT/deploy/cpanel/shop-hours.php" "$L" "$CTL/shop-hours.json" "${ACTION#shophours}" "$H/backups/shop-hours" 2>&1 | tail -30
+  ;;
+
+shoplogolook|shoplogoset|shoplogoundo)
+  # Owner asked 31 Dec 2026: one shop's own logo into its Website settings. The private list holds the shop and the picture.
+  "$PHP" "$ROOT/deploy/cpanel/shop-logo.php" "$L" "$CTL/shop-logo.json" "${ACTION#shoplogo}" "$H/backups/shop-logo" 2>&1 | tail -20
+  ;;
+
+addresslook|addresstry|addressapply|addressundo)
+  # Owner asked 31 Dec 2026: one domain's two addresses go to the shop that owns them. look and try change nothing.
+  "$PHP" "$ROOT/deploy/cpanel/address-to-shop.php" "$L" "$CTL/address-to-shop.json" "${ACTION#address}" "$H/backups/address-to-shop" 2>&1 | tail -40
+  ;;
+
 setuponelook|setuponerun)
   # Owner asked 31 Dec 2026: one domain's pos. and testweb. addresses. look changes nothing; run is one turn of the normal setup.
   "$PHP" "$ROOT/deploy/cpanel/setup-one.php" "$L" "$CTL/setup-one" "${ACTION#setupone}" 2>&1 | tail -40
@@ -1414,6 +1457,42 @@ crmcontactscheck|crmcontacts)
   "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "CONTACTS=works" || undo "page check failed"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/clients" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
   echo "CRMCONTACTS=ok"
+  ;;
+
+crmaccesscheck|crmaccess)
+  # Several emails, POS logins and "Who is contacting us?" in the CRM (crm/contacts). Installs with every switch off. Only with the owner's yes. Backs up code and database first; goes back by itself if a check fails.
+  C=$H/soft-access-crm; A=$ROOT/crm/contacts; B=$H/backups/crm-access-$TS; M=database/migrations/2026_12_31_100000_add_other_emails_and_pos_logins.php
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmaccesscheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" app routes resources); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were (three new tables stay, unused)"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "CONTACTS=works" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/clients" "crm.phonelabsburnley.co.uk|/tickets" || undo "smoke failed"
+  echo "CRMACCESS=ok"
+  ;;
+
+crmaccesslook)
+  # Read-only: several emails and "Who is contacting us?" with the switches as they are. Everything is undone.
+  "$PHP" "$ROOT/crm/contacts/look.php" "$H/soft-access-crm" 2>&1 | tail -30
+  ;;
+
+crmaccessset)
+  # Switches of the above, one NAME=value a line in the control file crm-access-set. The CRM's settings file is kept and put back if a page fails.
+  C=$H/soft-access-crm; F=$CTL/crm-access-set; B=$H/backups/crm-env-$TS; [ -s "$F" ] || { echo "FAIL: no control file"; exit 1; }
+  grep -qvxE '(CRM_SEVERAL_EMAILS|CRM_POS_LOGINS|CRM_SUPPORT_WHO)=(true|false)|CRM_SUPPORT_MANAGERS=(limited|full)' "$F" && { echo "FAIL: a line is not allowed; nothing changed"; exit 1; }
+  cp -p "$C/.env" "$B" && chmod 600 "$B" || { echo "FAIL: no copy; nothing changed"; exit 1; }
+  BEFORE=$(caches "$C"); while IFS='=' read -r N V; do setenv "$N" "$V" "$C/.env"; echo "$N=$V"; done < "$F"
+  recache "$C" "$BEFORE"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/clients" || { cp -p "$B" "$C/.env"; recache "$C" "$BEFORE"; echo "ROLLED_BACK: smoke failed; the settings are back as they were"; exit 1; }
+  rm -f "$F"; echo "CRMACCESSSET=ok"
   ;;
 
 crmnameslook|crmnames)

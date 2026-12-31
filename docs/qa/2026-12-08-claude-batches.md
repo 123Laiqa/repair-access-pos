@@ -2984,6 +2984,103 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - New check without a server or Google: `node tests/browser/eva-hands.cjs`. It fails on the old file.
 - Full suite in four parts: 3,876 passed, 2 skipped. Three seller ID tests failed while the parts ran side by side, because they share one test folder with the others; that part run alone passes.
 - Undo: revert the commit.
+## 31 Dec 2026: people, emails and POS logins in the CRM; "Who is contacting us?" (branch `claude/kind-dirac-dcyuf8`)
+
+- Owner's call of 31 Dec. Extends `crm/contacts`. Everything is off. Not released.
+- **Several emails** for each person and each business, one marked main. The main one stays where it was.
+- **POS logins in the CRM**: name, email, shop, branches, access level. The POS sends a shop's whole list when something changes (looked at every five minutes) and once a day, so removed logins follow. Matched by email. What a person typed in the CRM is never overwritten. No passwords, codes or authenticator details. A shop the CRM does not know yet waits on the POS logins page until a person links it.
+- **Who is contacting us?**: on the ticket, on its own page and in the phone menu. Owners and directors: everything about their own shops. Managers and staff: limited help. Payment contact: what is due as well. Removed login or stranger: nothing. A login's email counts only for its own shop, because the shop types it.
+- **Legal words**: `docs/specs/support-access-words-draft.md`. A solicitor should check them.
+- Switches, CRM: `CRM_SEVERAL_EMAILS`, `CRM_POS_LOGINS`, `CRM_SUPPORT_WHO` (all false), `CRM_SUPPORT_MANAGERS=limited`. POS: `RA_CRM_LOGINS_SHOPS=0`, `RA_LEGAL_SUPPORT_ACCESS=false`, `RA_LEGAL_SUPPORT_ACCESS_DATE` (as 2027-01-15).
+- Database: POS `2026_12_31_190000_create_ra_crm_login_sends` (one table). CRM `2026_12_31_100000_add_other_emails_and_pos_logins` (three tables). Nothing existing is altered. POS one tried up, down and up on SQLite; neither tried on MariaDB.
+- Release: `crmaccesscheck` (read-only), `crmaccess` (backs up, installs, checks, goes back by itself if a check fails), then `crmaccessset`. Order: code with switches off, legal words, `CRM_POS_LOGINS`, then `RA_CRM_LOGINS_SHOPS=24` before `all`.
+- Tests: full suite in four parts, 3,778 passed, 1 skipped, 0 failed (3 of them first failed because the sales pages were not built on that machine; passed once built). CRM: 17 passed on a stand-in CRM (`crm/contacts/standin`), and `check.php` says CONTACTS=works. The real POS command was run against the stand-in over HTTP: sent, matched, removed login followed.
+- Not proven: the CRM's own code is not in this repo, so its ticket page, models and `routes/api.php` were stood in for. `crmaccesscheck` shows whether the installer fits before anything changes. `check.php` skips the ticket page when there is no ticket. The new release actions have not been run.
+- Undo: POS `RA_CRM_LOGINS_SHOPS=0` and `RA_LEGAL_SUPPORT_ACCESS=false`; CRM switches to false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`. The tables can stay.
+
+## Typed chat fix live, and two CRM parts live (31 Dec, owner's yes to both)
+
+- **Typed chat** (PR 522, aca6313b): full suite, no failures, 2 skipped; `eva-hands.cjs` passes. With Google's real answers on a made-up shop: two sales completed with stock and receipt, a product price in its own row, a customer's phone changed. Same code as live, but not in a real shop's browser, and no spoken call with the changed file. `evatest` 2 of 3: the price question was answered with "type it" because shop 24 is a phone trader and `RA_EVA_PHONE_CHANGES_SHOPS=0`. Small thing left: "cash" with no amount presses Complete sale too early; the till refuses it and nothing is sold. Undo: revert the merge.
+- **CRM**: `crmaccesscheck` CHECK=ok, `crmaccess` ok with every check (a real ticket page too), then `CRM_SEVERAL_EMAILS=true`, `CRM_SUPPORT_WHO=true`, `CRM_SUPPORT_MANAGERS=limited`. `CRM_POS_LOGINS` stays false. `crmaccesslook`: 44 of 44 client pages open, 31 of 31 contacts with an email recognised, nothing saved. Tables tried up and down on MariaDB; CrmPeopleTest 17 OK on the CRM's own code.
+- 17 of those contacts have no role yet, so they count as staff (limited help) until someone chooses one.
+- The POS half (`RaCrmLogins`, the draft legal words) is merged on the branch, off, and not released.
+- Undo CRM: both switches false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`; the tables can stay.
+
+## Shop 50 has its own two addresses (31 Dec, 10:29 UTC, owner's card)
+
+- The pos. and testweb. addresses of setup 16 were on shop 18, branch 58, since 30 Dec. They now belong to shop 50, branch 56, its own shop with one owner login. Changed: two rows of `ra_frontend_sites` and the setup row. Nothing deleted; shop 18, its two addresses and branch 58 are as they were. No records were tied to branch 58.
+- `addresstry` first (taken back), then `addressapply`. After: shop 18's owner gets 403 on that POS address, shop 50's owner 200; the website shows only shop 50; browser walk at 1280 and 390, no errors.
+- Signing keys were not changed: they belong to the address, not the shop, and are only on the server and that hosting account.
+- Undo: `addressundo` (copy in `backups/address-to-shop/`).
+
+### Shop 50: 31 repair prices (31 Dec, 10:35 UTC, owner "Add Ripon's prices")
+
+- Each of the 31 checked the same minute on the shop's own website: model page and the repair's booking summary, same model, repair and total. 31 of 31 match.
+- `oldsitepreview` then `oldsiteload`: 16 models (all linked to our catalogue), 31 repairs, all on the test website. Other shops unchanged. Test website walked in a browser: 31 of 31 prices the same.
+- Booking stops at the time step because the shop has no opening hours. Nothing was sent.
+- Undo: `oldsiteundo`.
+
+## Card fields under the picked option (31 Dec, 10:52 UTC, PR 524, owner's request)
+
+- Checkout on the test websites: card fields open directly under "Card or wallet" and the page moves to them. "Retry secure payment" and the old "Continue" button were meant to be hidden but showed; fixed.
+- Full suite no failures, 2 skipped; 14 checkout journeys at 390 and 1440. Live look with writes and Stripe faked: nothing booked or charged.
+- Undo: revert merge 7724fc97.
+
+## Shop 50: logo, hours, phone and five more prices (31 Dec, 12:08-12:14 UTC, owner's yes)
+
+- Logo (`shoplogoset`, same file as on the shop's own website, margins cut) and PR 526 to show it on the standard design; `RA_PLAIN_LOGO_SHOPS=50`.
+- Hours (`shophoursset`): Mon-Sat 09:00-17:00, Sunday closed, 1 January 2027 closed. Phone filled in on branch 56 and the public contact.
+- Five prices, each checked again the same minute: now 17 models, 36 repairs. Other shops unchanged.
+- Browser, 390 and 1280: a booking runs to the last step, no times on 1 and 3 January, times on the other days. Nothing sent.
+- Full suite no failures, 2 skipped. Undo: `RA_PLAIN_LOGO_SHOPS=0`, `shoplogoundo`, `shophoursundo`; `oldsiteundo` takes out ALL 36 prices and the phone number.
+## New customer at checkout (31 Dec, a shop's report, not released)
+
+- Every checkout layout has **Find** and **+ New customer** beside the customer field. Both open a small window over the sale; saving or choosing only changes the customer field, so prices, account, points and checks follow as before.
+- Saved through `RaCustomerRecords` (same roles, shop scope, history). A phone or email already on file in that shop offers that customer and saves nothing. A separate record for the same contact still needs the review on the Customers page.
+- Walk-in is the default and says "Walk-in customer". "+ Add customer" is gone.
+- Search asks the server by name, phone or email, so it reaches past the 400 customers the list holds. Merged, erased and the shared walk-in record are left out of the list and the search. After an error the chosen customer stays chosen even outside the first 400.
+- An exchange with an original customer stays locked to them and has no buttons.
+- Switch `RA_CHECKOUT_CUSTOMERS_SHOPS`, `0` by default (`44` is House of Repairs, `all` for every shop). A shop not listed keeps exactly the checkout it had. Allowed values are in `ra-release.sh`. No database change. Two routes, 404 when off: `ra.checkout.customers`, `ra.checkout.customers.create`.
+- Tests: full suite in four parts, 3,894 tests, no failures, 2 skipped (RaSalesSiteTest needed `website/posweb/build.py` run first), including `RaCheckoutCustomerTest` 8 of 8. Browser: `tests/browser/checkout-customer.cjs`, five parts, all pass: 52 chosen layouts at 1366 and 390, whole sales on the standard, earlier and four chosen layouts, some at 820 too.
+- Not proven: MariaDB (SQLite only), a real card terminal (answers faked), a real shop.
+- Known: a number saved as 07… and typed as +44… is found by search, but the existing duplicate check does not treat them as the same.
+- Undo: revert the commit. Customers added meanwhile are ordinary records and stay.
+
+## New customer at checkout: live for shop 44 only (31 Dec, 13:08 UTC, owner's yes)
+
+- PR 527, live 7d2e356d, `RA_CHECKOUT_CUSTOMERS_SHOPS=44`. Full suite no failures, 2 skipped; browser parts 1-3 passed.
+- `tillcustomercheck` on the live database, rolled back: shop 44 button, search, add 201, same person again 409, found by phone; shops 3, 19, 24 as before.
+- Undo: `RA_CHECKOUT_CUSTOMERS_SHOPS=0`, or revert the merge. The shop details correction list was tried only; nothing saved, on hold.
+## Find a page in AI view (31 Dec, owner's request, not released)
+
+- A search box under the shop name in AI view. It finds menus, pages and features with the same list and word matching as "Find a page" in Classic view, so a person only sees what their role may open. It does not search customers, repairs or stock.
+- Results replace the side menu while something is typed; Escape or opening one brings it back. A result opens beside the chat, and what was typed to the assistant stays. Arrow keys and Enter work. A lost connection says so and typing again retries.
+- Switch `RA_AI_VIEW_FIND_SHOPS`, `0` by default (`44` is House of Repairs, `all` for every shop). Allowed values are in `ra-release.sh`. No database change, no new route. Separate from `RA_CHECKOUT_CUSTOMERS_SHOPS`.
+- Tests: full suite in four parts, 3,895 tests, no failures, 2 skipped, with the sales pages built first; includes `RaAiViewFindTest`. Browser: `tests/browser/ai-view-find.cjs` passes at computer, tablet and phone sizes in Chromium.
+- Not proven: a real shop, Safari or Firefox, the release script beyond a syntax check.
+- Undo: set the switch to `0`, or revert the commit.
+
+## Find a page in AI view: live for shop 44 only (31 Dec, 13:22 UTC, owner's request)
+
+- PR 528, live 6234df64, `RA_AI_VIEW_FIND_SHOPS=44`. Full suite no failures, 2 skipped; browser check passed at three sizes.
+- `aifindcheck` on live, rolled back: shop 44 has the box and 288 entries; shops 3, 19, 24 have no box. New customer still works.
+- Seen, not changed: one plugin name in the list (Classic view too) carries another shop's name.
+- Undo: `RA_AI_VIEW_FIND_SHOPS=0`, or revert the merge.
+
+## Camera on Add stock: live for every shop (31 Dec, 13:30 UTC, owner's request)
+
+- PR 529, live 9c6bac83. "Scan with camera" on the product search and the IMEI box. Full suite no failures, 2 skipped; browser check with a pretend camera passed.
+- `addstocklook` on live opens the page as the owner inside the app, rolled back. Not tried: a real phone's camera.
+- Not released: the app's own Add stock button on the Stock page (95a0b84), which needs a new app build.
+- Undo: revert the merge.
+
+## Shop details corrected (31 Dec, 21:49 UTC, owner's request)
+
+- 12 saved public details at shops 3, 27, 39 and 50, each checked against that shop's own main website. The hours line for shop 50 was left out on request. No code, prices, payments, logins or main websites changed.
+- Test websites opened at 390 and 1280: numbers, address, terms, privacy and social links show; both policy pages of shop 50 open. Shop 50's booking walks to the last step at both sizes, nothing sent.
+- Seen: the map link saved for shop 39 is not shown by the website design.
+- Undo: `shopdetailsundo`.
+- 21:57 UTC: the hours line for shop 50 added on the owner's request, shown at both sizes; bookings unchanged. `shopdetailsundo` now takes out only this line; the 12 above are in the older `before-*.json` beside it.
 
 ## 31 Dec 2026: old POS match, part 2: every other page of the phone trader menu (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 

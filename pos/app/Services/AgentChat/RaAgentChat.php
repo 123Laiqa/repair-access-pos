@@ -334,6 +334,13 @@ final class RaAgentChat
         return array_values($out);
     }
 
+    /** The "Find a page" box in AI view is on for this shop. */
+    public static function finds(int $shop): bool
+    {
+        $s = trim((string) config('ra_agent_chat.find_shops', '0'));
+        return $shop > 0 && ($s === 'all' || in_array((string) $shop, array_map('trim', explode(',', $s)), true));
+    }
+
     /** Everything the page and the corner window need to start. */
     public static function boot(User $u, bool $full = true): array
     {

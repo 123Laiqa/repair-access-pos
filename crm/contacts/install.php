@@ -1,5 +1,5 @@
 <?php
-// Adds contact roles, payment order and shared people to a CRM folder. Safe to run again. Usage: install.php <crm folder> [--check]
+// Adds contact roles, payment order and shared people to a CRM folder, and (each off until switched on, config/crm_people.php) several emails, POS logins and "Who is contacting us?". Safe to run again. Usage: install.php <crm folder> [--check]
 // Stops before changing anything if an existing file isn't as expected.
 $crm = rtrim($argv[1] ?? '', '/'); $check = ($argv[2] ?? '') === '--check'; $from = __DIR__.'/files';
 if (!is_file("$crm/artisan") || !is_file("$crm/app/Models/PosInstallation.php")) { echo "FAIL: not the CRM folder\n"; exit(1); }
@@ -32,6 +32,12 @@ X],
   @unless($client->exists)<div class="field"><label for="branches">
 X]]],
     'routes/web.php' => ['client_contacts.php', null],
+    'routes/api.php' => ['pos_logins_api.php', null],
+    'resources/views/layout.blade.php' => ["route('who')", [
+        ["    @if(\\App\\Services\\FreeChat::enabled())<a href=\"{{ route('chat') }}\"", "    @if(\\App\\Services\\SupportWho::on())<a href=\"{{ route('who') }}\" class=\"{{ request()->routeIs('who*') ? 'on' : '' }}\">Who is contacting us?</a>@endif\n    @if(\\App\\Services\\FreeChat::enabled())<a href=\"{{ route('chat') }}\""],
+        ["      @if(\$u->can_('admin.users'))<a href=\"{{ route('sounds.admin') }}\"", "      @if(\$u->can_('admin.integrations') && \\App\\Services\\PosLogins::on())<a href=\"{{ route('pos-logins') }}\" class=\"{{ request()->routeIs('pos-logins') ? 'on' : '' }}\">POS logins</a>@endif\n      @if(\$u->can_('admin.users'))<a href=\"{{ route('sounds.admin') }}\""],
+    ]],
+    'resources/views/tickets/show.blade.php' => ['support._ticket', [["@section('content')\n", "@section('content')\n@include('support._ticket')\n"]]],
     'resources/views/clients/show.blade.php' => ['clients._contacts', [
         ['    <dt>Account owner</dt>', <<<'X'
     @if($client->phone)<dt>Phone</dt><dd><a href="tel:{{ preg_replace('/[^0-9+]/', '', $client->phone) }}">{{ $client->phone }}</a></dd>@endif
@@ -43,11 +49,13 @@ X],
         ['<div class="card"><h2>Services</h2>', "@if(\$client->notes)<div class=\"card\"><h2>Notes</h2><div style=\"white-space:pre-line;overflow-wrap:anywhere\">{{ \$client->notes }}</div></div>@endif\n<div class=\"card\"><h2>Services</h2>"],
     ]],
 ];
+// The phone menu is there only where crm/phone is installed.
+if (is_file("$crm/app/Services/PhoneScreens.php")) $edits['app/Services/PhoneScreens.php'] = ["'who'", [["[true, 'New ticket', 'tickets.create', 'plus'],", "[true, 'New ticket', 'tickets.create', 'plus'], [(bool) config('crm_people.who'), 'Who is contacting us?', 'who', 'person'],"]]];
 $write = [];
 foreach ($edits as $file => [$mark, $list]) {
     $s = @file_get_contents("$crm/$file"); if ($s === false) $fail("$file missing");
     if (str_contains($s, $mark)) { echo "already in: $file\n"; continue; }
-    if ($list === null) { if (str_ends_with(rtrim($s), '?>')) $fail("$file ends with a closing tag"); $s = rtrim($s)."\n\nrequire __DIR__.'/client_contacts.php';\n"; }
+    if ($list === null) { if (str_ends_with(rtrim($s), '?>')) $fail("$file ends with a closing tag"); $s = rtrim($s)."\n\nrequire __DIR__.'/$mark';\n"; }
     foreach ($list ?? [] as [$a, $b]) { if (substr_count($s, $a) !== 1) $fail("$file is not as expected"); $s = str_replace($a, $b, $s); }
     if ($mark === 'clients._contacts') { // the whole old Contacts card goes; everything around it stays
         $i = strpos($s, '  <div class="card"><h2>Contacts</h2>'); $j = $i === false ? false : strpos($s, "\n  </div>\n", $i);
