@@ -3119,5 +3119,5 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - No saved account changes by itself, and there is no migration. An account whose number is not on the list, or that has none, shows it as the chosen line ("45 days", "Not set") and keeps it when the page is saved for another reason.
 - Every other shop keeps the number box. What the server accepts is unchanged (1 to 365 days, or empty).
 - **Not part of what was approved at d1377de.** Release d1377de without this and without the Make a Payment commit before it.
-- Tests: `RaPhoneAccountPagesMatchTest` (7). Every phone test together: 207 passed. Full suite: being run on this code; the result is added here when it ends.
+- Tests: `RaPhoneAccountPagesMatchTest` (7). Every phone test together: 207 passed. Full suite on this commit with `main` at PR 530 merged in, four parts, SQLite: 3,936 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). It covers the Make a Payment commit before it too. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone. Numbers already saved stay.
