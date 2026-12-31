@@ -31,10 +31,28 @@ function ask(string $name, int $type, string $server): array
 }
 $d = trim((string) @file_get_contents($argv[2])); if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) exit("FAIL: no domain\n");
 $rows = DB::table('ra_hosting_setups')->where('domain', $d)->get(); if ($rows->count() !== 1) exit("FAIL: {$rows->count()} setups for this domain\n");
-$s = $rows[0]; $hosting = app(RaHostingAutoSetup::class); $cp = $hosting->driver(); $p = new App\Services\Hosting\PublicNetProbe();
+$s = $rows[0]; $hosting = app(RaHostingAutoSetup::class); $cp = $hosting->driver(); $old = new App\Services\Hosting\PublicNetProbe();
+// The same outside checks, with names taken from public DNS: the hosting can remember a moved domain's old name servers for up to two days.
+$p = new class($old) implements App\Services\Hosting\RaNetProbe {
+    public function __construct(private App\Services\Hosting\PublicNetProbe $own) {}
+    public function txt(string $name): array { return $this->own->txt($name); }
+    public function a(string $name): array { return ask($name, 1, '1.1.1.1') ?: ask($name, 1, '8.8.8.8'); }
+    public function mx(string $name): array { return $this->own->mx($name); }
+    public function https(string $url): array
+    {
+        $h = parse_url($url, PHP_URL_HOST); if (!$ip = $this->a($h)[0] ?? null) return ['ok' => false, 'status' => 0, 'error' => 'no public address', 'body' => ''];
+        $c = curl_init($url); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_RESOLVE => ["$h:443:$ip"], CURLOPT_USERAGENT => 'RepairAccess-SetupCheck/1.0']);
+        $b = curl_exec($c); $r = ['ok' => $b !== false, 'status' => (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE), 'error' => $b === false ? curl_error($c) : null, 'body' => substr((string) $b, 0, 200000)]; curl_close($c);
+        return $r;
+    }
+};
+app()->instance(App\Services\Hosting\RaNetProbe::class, $p);
 echo "setup $s->id shop $s->ra_shop_id: $s->status, checked by the timer ".(RaHostingAutoSetup::enabled() ? 'yes' : 'no').", tries $s->attempts\n";
 if (($argv[3] ?? '') === 'run') {
-    if ($s->status === 'done') exit("already done\n");
+    if (!in_array($s->status, ['queued', 'waiting_for_operator', 'needs_review'], true)) exit("nothing to run: $s->status\n");
+    // The owner moved the domain's names since the first record was made: record the main site's address as it is now, so "unchanged" means by this setup.
+    $snap = json_decode((string) $s->main_snapshot, true);
+    if (is_array($snap)) { echo 'recorded main address '.implode(',', $snap['a']).' -> '.implode(',', $p->a($d))."\n"; $snap['a'] = $p->a($d); DB::table('ra_hosting_setups')->where('id', $s->id)->update(['main_snapshot' => json_encode($snap)]); }
     $r = $hosting->run((int) $s->id); echo "now: $r->status; $r->last_message\n"; $s = $r;
 }
 foreach (RaExistingDomainSetup::steps($s) as $k => $v) echo "  $k: ".($v['status'] ?? '').' '.($v['message'] ?? '')."\n";
