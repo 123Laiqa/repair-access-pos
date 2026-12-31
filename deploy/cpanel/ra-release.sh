@@ -793,6 +793,12 @@ phoneviewcheck)
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 19 25 46 47 48 2>&1 | tail -40
   ;;
 
+tillcustomertry|tillcustomercheck)
+  # New customer at checkout: tried with a made-up person, rolled back. "try" is before the switch is on.
+  M=; [ "$ACTION" = tillcustomertry ] && M=forced
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/till-customer-check.php" "$L" 44,3,19,24 $M 2>&1 | tail -20 | cut -c1-500
+  ;;
+
 appcheckoutlook)
   # Read-only: shop 44, checkout inside the Android app and its camera scan boxes. Rolled back.
   timeout 90 "$PHP" "$ROOT/deploy/cpanel/app-checkout-look.php" "$L" 44 2>&1 | tail -40 | cut -c1-400
