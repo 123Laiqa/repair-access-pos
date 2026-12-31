@@ -2927,5 +2927,5 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - **Owner's yes, 31 Dec**: the six label meanings of part 1 (Additional Payment, Credit, XR, Sales Return Discount, the two Bank rows, Sales Total).
 - Posted values, checks, defaults, owner-only pages and who sees cost are as before. A finished sale still has no Edit or Delete.
 - Not possible yet and to confirm: listed for each page in the table file, with six points for the owner at the end of Part 2.
-- Tests: 37 new in five files. Full suite: being run on this code; the result is added here when it ends.
+- Tests: 37 new in five files. Full suite on the final code with `main` at PR 519 merged in, four parts, SQLite: 3,909 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). A first run found that one page had left the matched menu, which Eva's page list reads; fixed, and the run repeated. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, at once. Or revert the merge.

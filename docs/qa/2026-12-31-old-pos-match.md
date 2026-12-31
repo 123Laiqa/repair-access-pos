@@ -224,7 +224,7 @@ Each page with the switch on. "Ours too" stays after the old words. Nothing that
   `RaPhoneRepairPagesMatchTest` (6). For each group: switch off, our words and none of the old; switch on, the old words in the old order; the forms
   post the same names and values; a save stores the same with and without the switch; another trader keeps our words; a cashier is refused.
 - Browser, made-up records, 1440 and 390 px, every page named above: no page or console errors, no sideways scroll of the page.
-- Full suite: see the QA tracker's entry for part 2.
+- Full suite on the final code, four parts, SQLite: 3,909 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`).
 - Not tried: MariaDB, the Spanish pages with the switch on, a real printer, email or WhatsApp.
 
 ## Undo
