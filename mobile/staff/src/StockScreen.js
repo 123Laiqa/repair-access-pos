@@ -8,7 +8,7 @@ import { c, card, money } from './theme';
 import { Button, Field, Muted, Notice, Pill } from './ui';
 import { DamagedForm, DamagedList } from './DamagedStock';
 
-export default function StockScreen({ onError, canPhoto, canPrint, canDamaged }) {
+export default function StockScreen({ onError, canPhoto, canPrint, canDamaged, onAdd }) {
   const [note, setNote] = useState(null);
   const [damaged, setDamaged] = useState(null); // null, 'list', or the product being logged
   // "Take photo" on an item (owners and managers): the photo goes to the shop's image storage for the till and website.
@@ -37,6 +37,7 @@ export default function StockScreen({ onError, canPhoto, canPrint, canDamaged })
   if (damaged) return <DamagedForm product={damaged} onError={onError} onCancel={() => setDamaged(null)} onDone={text => { setDamaged(null); setErr(null); setNote(text); if (q.trim().length > 1) search(); }} />;
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      {onAdd ? <Button title="+ Add stock" onPress={onAdd} style={{ marginBottom: 12 }} /> : null}
       {canDamaged ? <Button small kind="light" title="Damaged stock list" onPress={() => setDamaged('list')} style={{ alignSelf: 'flex-end', marginBottom: 12 }} /> : null}
       <Field placeholder="Item name, SKU or barcode" value={q} onChangeText={setQ} onSubmitEditing={() => search()} returnKeyType="search" autoCapitalize="none" />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>

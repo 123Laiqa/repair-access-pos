@@ -152,7 +152,7 @@ function Shop(props) {
   // The everyday pages that already work with the POS, inside the dashboard's app.
   const pages = [
     app.sales && ['sale', 'New sale', 'cart', () => <SellScreen onError={handle} canPrint={!!app.printing} canCard={!!app.card_payments} shopName={ctx.shop.name} />],
-    ['stock', 'Products and stock', 'box', () => <StockScreen onError={handle} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={boss} canPrint={!!app.printing} />],
+    ['stock', 'Products and stock', 'box', (back, extra) => <StockScreen onError={handle} onAdd={extra && extra.addStock} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={boss} canPrint={!!app.printing} />],
     setup.kind.rep && ['repairs', 'Repairs', 'tool', () => <RepairPages onError={handle} />],
     app.page_help && ['pages', 'Requests from our team', 'horn', back => <PageHelpScreen onBack={back} onError={handle} />],
     ['account', 'My account and phones', 'user', () => <Account {...props} />],

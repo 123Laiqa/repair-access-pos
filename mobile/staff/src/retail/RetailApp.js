@@ -44,7 +44,7 @@ export default function RetailApp({ ctx, setCtx, setup, pages, onError, onSignOu
   let title = setup.shop, body;
   const mine = own(at.p);
   if (at.p === 'web') { title = at.t; body = <PosPage key={at.to + ctx.active_branch_id} to={at.to} onBack={root ? null : back} onError={onError} />; }
-  else if (mine) { title = mine[1]; body = <View style={{ flex: 1 }}>{mine[3](back)}</View>; }
+  else if (mine) { title = mine[1]; body = <View style={{ flex: 1 }}>{mine[3](back, { addStock: can('ra.stock-wizard') ? () => open('ra.stock-wizard') : null })}</View>; }
   else if (at.p === 'home') body = <Home {...{ ctx, setup, onError, open, go, can, deal, list, err, load, onEva, own }} />;
   else {
     let in_;
