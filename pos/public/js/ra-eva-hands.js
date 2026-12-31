@@ -9,7 +9,7 @@ const SECRET = /pass(word|code|phrase)|secret|token|api.?key|otp|cvv|cvc|card.?n
 
 // o: csrf, labels (address), routine, handsOff, spoken and everyday (path patterns), tells (box names), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url), step(text), did()}
 window.RaEvaHands = o => {
-  const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', writes = [], moved = 0, agreed = '', pass = null, refused = null, flying = 0;
+  const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', writes = [], moved = 0, agreed = '', pass = null, refused = null, flying = 0, filled = [];
   const win = () => frame.contentWindow, doc = () => { try { return frame.contentDocument; } catch (e) { return null; } };
   const main = () => { const d = doc(); if (!d || !d.body) return null; const open = [...d.querySelectorAll('dialog[open],[role=dialog]:not([hidden]),[aria-modal=true]')].filter(seen).pop(); return open || d.querySelector('main') || d.body; };
   const seen = e => e.checkVisibility ? e.checkVisibility({visibilityProperty: true, checkVisibilityCSS: true}) : !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length) && win().getComputedStyle(e).visibility !== 'hidden';
@@ -25,6 +25,7 @@ window.RaEvaHands = o => {
     return texts.map(t => t.replace(/\s+/g, ' ').trim()).filter(t => known.get(t));
   }
   const text = e => (e.getAttribute('aria-label') || e.innerText || e.value || e.title || '').replace(/\s+/g, ' ').trim();
+  const plain = e => text(e).replace(/ · £[\d.,]+$/, ''); // "Complete sale · £7.99" is the button "Complete sale"
   const turned = b => { const v = b.getAttribute('aria-checked') || (b.getAttribute('role') === 'switch' ? b.getAttribute('aria-pressed') || 'false' : null); return v === null ? null : v === 'true'; };
   function label(f) {
     const by = f.getAttribute('aria-labelledby'), d = f.ownerDocument, l = f.labels && f.labels[0]; let t = f.getAttribute('aria-label') || (by && by.split(' ').map(i => (d.getElementById(i) || {}).textContent || '').join(' ')) || '';
@@ -97,13 +98,13 @@ window.RaEvaHands = o => {
     const every = fields(), fs = every.filter(f => !f.closest('tbody tr') || every.length < 25).concat(every.filter(f => f.closest('tbody tr') && every.length >= 25)).slice(0, 120), bs = presses(), heads = [...m.querySelectorAll('h1,h2,h3,legend,th')].filter(seen).map(text).slice(0, 25);
     const notes = [...m.querySelectorAll('[role=alert],[role=status],.alert,.error,.flash,.toast,.invalid-feedback')].filter(seen).map(text).filter(Boolean).slice(0, 6);
     const names = fs.map(label), opts = fs.map(f => f.localName === 'select' && f.options.length <= 15 ? [...f.options].map(x => x.text.trim()) : []);
-    const ok = new Set(await allowed([...heads, ...fs.map(column), ...notes, ...names, ...opts.flat(), ...bs.map(text)])), clean = t => ok.has(t.replace(/\s+/g, ' ').trim());
+    const ok = new Set(await allowed([...heads, ...fs.map(column), ...notes, ...names, ...opts.flat(), ...bs.map(text), ...bs.map(plain)])), clean = t => ok.has(t.replace(/\s+/g, ' ').trim());
     if (name === 'POS page') { const h = [...m.querySelectorAll('h1,h2')].filter(seen).map(text).find(clean); if (h) o.on.title(name = h); }
     const out = {...extra, page: name, headings: [...new Set(heads.filter(clean))]};
     const once = new Set(), row = f => !!f.closest('tbody tr');
     out.fields = fs.map((f, i) => { const n = called(f, every.indexOf(f)); if (private_(f) || (row(f) && (once.has(n) || /^field \d/.test(n)))) return null; once.add(n); return {field: n, ...(row(f) ? {on_each_row: true} : {}), kind: f.localName === 'select' ? 'choice' : f.type, ...(/radio|checkbox/.test(f.type) ? {ticked: f.checked} : {filled: !!f.value}), ...(f.required ? {needed: true} : {}), ...(opts[i].filter(clean).length ? {choices: opts[i].filter(clean)} : {}), ...(f.validity && f.value && !/radio|checkbox/.test(f.type) && !f.validity.valid ? {problem: true} : {})}; }).filter(Boolean).slice(0, 45);
     if (fs.some(private_)) out.typed_by_person_only = 'Some boxes here are private. The person types those.';
-    out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
+    out.buttons = [...new Set(bs.map(b => clean(text(b)) ? text(b) : plain(b)).filter(clean))].slice(0, 60);
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
     const res = m.matches('[data-result]') ? m : m.querySelector('[data-result]'); if (res) out.result = res.dataset.result;
     Object.assign(out, next(), prices(), booking(), basket()); if (repairs().length) out.repairs_on_the_sheet = repairs(); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
@@ -128,10 +129,12 @@ window.RaEvaHands = o => {
   }
   // Its own name first, then the right row: a row can hold several buttons, and the closest one is not always the one meant.
   const beside = (list, want, get, near) => rank(near ? nearby(list.filter(x => rank([x], want, get).length), near) : list, want, get);
+  // Everything written in a row, with a gap between its parts: "USB-C cable 1m" and "CABLE-C" below it are not one word.
+  const words_ = e => { const w = e.ownerDocument.createTreeWalker(e, 4); let t = ''; while (w.nextNode()) t += ' ' + w.currentNode.data; return t; };
   // A box in a price sheet names its own model and repair. It is picked only when one box fits exactly: "iPhone 14" is never "iPhone 14 Pro".
   function cell(list, near) {
     const split = t => norm(String(t).replace(/(\d)(gb|tb)\b/gi, '$1 $2')).split(' '), w = split(near), has = (l, k) => l.some(t => t === k || (k.length > 3 && t.startsWith(k)));
-    const all = list.map(f => { const own = label(f).split(/,\s/).slice(1).join(' '); return [f, split(own || (f.closest('tr') || f).textContent), !!own]; }).filter(x => w.every(k => has(x[1], k)));
+    const all = list.map(f => { const own = label(f).replace(/\([^)]*\)/g, '').split(/,\s/).slice(1).join(' '); return [f, split(own || words_(f.closest('tr') || f)), !!own]; }).filter(x => w.every(k => has(x[1], k)));
     const exact = all.filter(x => x[2] && x[1].every(t => w.includes(t))); return (exact.length ? exact : all).map(x => x[0]);
   }
   // Phone prices has the price, its button and the trade price on each line, and near names the line.
@@ -168,7 +171,7 @@ window.RaEvaHands = o => {
   }
   let ask = '', pressed = '';
   function wire() {
-    const w = win(), d = doc(); if (!d || w.raEvaWired) return; w.raEvaWired = true; unmark(); moved++; pass = refused = null; agreed = ''; name = titled(d); o.on.title(name);
+    const w = win(), d = doc(); if (!d || w.raEvaWired) return; w.raEvaWired = true; unmark(); moved++; filled = []; pass = refused = null; agreed = ''; name = titled(d); o.on.title(name);
     ['pointerdown', 'keydown'].forEach(n => w.addEventListener(n, e => { if (e.isTrusted) eva = false; }, true));
     const F = w.fetch.bind(w), P = w.HTMLFormElement.prototype, S = P.submit, X = w.XMLHttpRequest.prototype, xo = X.open, xs = X.send, C = w.confirm.bind(w), A = w.alert.bind(w), O = w.open.bind(w);
     const safe = m => /^(GET|HEAD|OPTIONS)$/i.test(m || 'GET');
@@ -278,7 +281,7 @@ window.RaEvaHands = o => {
         else if (f.localName === 'select') { const c = rank([...f.options], v, q => q.text); if (!c.length) { (out.no_such_choice ||= []).push(x.field); continue; } f.value = c[0].value; f.dispatchEvent(new (win().Event)('input', {bubbles: true})); f.dispatchEvent(new (win().Event)('change', {bubbles: true})); }
         else { f.focus(); Object.getOwnPropertyDescriptor(win()[f.localName === 'textarea' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value').set.call(f, v); ['input', 'keyup', 'change'].forEach(k => f.dispatchEvent(k === 'keyup' ? new (win().KeyboardEvent)(k, {bubbles: true}) : new (win().Event)(k, {bubbles: true}))); if (!f.value && v) { (out.wrong_kind ||= []).push(x.field); continue; } }
         if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { at = label(f); let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); if (!f.form || SHEET.test(win().location.pathname)) out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
-        out.set.push(x.field); o.on.step('Fill in ' + (label(f) || x.field)); if (moved !== was) break;
+        filled.push(f); out.set.push(x.field); o.on.step('Fill in ' + (label(f) || x.field)); if (moved !== was) break;
       }
       if (!out.not_found.length) delete out.not_found; if (found && out.set.some(f => /search/i.test(f))) await searched(old); if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
     },
@@ -303,6 +306,9 @@ window.RaEvaHands = o => {
       if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
       const found_ = hit.length > 1 ? hit.filter(b => b.closest('#ra-cart-search-results')) : []; if (found_.length === 1) hit = found_; // the till shows one product twice: as a result and as a tile
       if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }
+      const go_ = hit[0].closest('a[href]'), form_ = hit[0].form;
+      if (go_ && !/^#/.test(go_.getAttribute('href')) && basket().in_the_basket) return look({error: 'Nothing was pressed: that opens another page and would empty the basket. To finish the sale press Complete sale. If they want to leave it, use open_page.'});
+      if (form_ && hit[0].type === 'submit' && /^(save|update)\b/i.test(text(hit[0])) && !filled.some(f => f.form === form_) && filled.some(f => f.isConnected && f.form && /post/i.test(f.form.getAttribute('method') || ''))) return look({error: 'Nothing was pressed: the boxes you filled are in another form on this page, so this button would not save them. Fill them again with near, such as the product name, then press the button.'});
       const b = hit[0]; eva = true; ask = said = ''; agreed = String(a.agreed || '').trim(); refused = null; if (!flying && pass && performance.now() - pass.at > 1500) pass = null; // a new press is a new question
       const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});
       const link_ = b.closest('a[href]'); if (link_ && /^https?:/.test(link_.href) && new URL(link_.href).origin !== location.origin) { leave(link_.href); return done(was); }
