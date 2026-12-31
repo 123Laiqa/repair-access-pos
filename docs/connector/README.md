@@ -28,7 +28,7 @@ Every page and save, its group and whether Claude can do it: [pos-pages.md](pos-
 - **One shared address** for all shops, on the staff POS address. The login says which shop it is. An address per shop would need its own sign-in set-up, and shop-branded addresses go through a forwarder that can drop the sign-in header. One address also suits a later public listing.
 - **Sign-in:** OAuth with PKCE S256, dynamic client registration, protected resource metadata, 60-minute keys, renewal keys that change each time. Only hashes are stored. A client ID metadata document is not offered; Claude accepts either.
 - **Ends at once** on Disconnect, a changed password or role, a login switched off, a suspended shop, or the owner's switch.
-- **What Claude is told:** "Let Claude see customer details and sales" is off by default. Off: selling prices and the POS's own wording only. On: what that person can see. Keys and private links are removed either way.
+- **What Claude is told:** "Let Claude see customer details and sales" starts on when an owner first turns Claude on (owner's answer, 31 Dec 2026: "Yes, let Claude see them"). The page says so beside Turn on, before the owner presses it. The owner can turn it off, before or after, and that choice stays when the connector goes off and on. For ChatGPT it starts off. Off: selling prices and the POS's own wording only. On: what that person can see. Keys and private links are removed either way.
 - **Log:** person, tool, page and outcome. No customer details, prices or words typed.
 - **ChatGPT:** the same tools, rules, cards and log. Dot's part is `assistants.chatgpt` in `config/ra_connector.php` (its callback address is empty) and `RA_CHATGPT_CONNECTOR_SHOPS`.
 

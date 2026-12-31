@@ -9,11 +9,12 @@ return [
     'url' => (string) env('RA_CONNECTOR_URL', ''),
 
     // The thin part for each assistant. 'shops' is ids, 'all', or blank for nobody. Only these addresses may receive a sign-in.
+    // 'sees' is how "Let it see customer details and sales" starts when an owner first turns the assistant on. After that the owner's own choice stays.
     'assistants' => [
-        'claude' => ['name' => 'Claude', 'shops' => (string) env('RA_CLAUDE_CONNECTOR_SHOPS', ''),
+        'claude' => ['name' => 'Claude', 'shops' => (string) env('RA_CLAUDE_CONNECTOR_SHOPS', ''), 'sees' => true, // owner, 31 Dec 2026: "Yes, let Claude see them"
             'redirects' => ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback']],
         // For Dot: add ChatGPT's published callback address here and name the shops. Tools, rules, cards, log and sign-in are shared already.
-        'chatgpt' => ['name' => 'ChatGPT', 'shops' => (string) env('RA_CHATGPT_CONNECTOR_SHOPS', ''), 'redirects' => []],
+        'chatgpt' => ['name' => 'ChatGPT', 'shops' => (string) env('RA_CHATGPT_CONNECTOR_SHOPS', ''), 'sees' => false, 'redirects' => []],
     ],
     // Lets a program on the person's own computer connect (Claude Code, a test client). Off: only the addresses above.
     'loopback' => (bool) env('RA_CONNECTOR_LOOPBACK', false),

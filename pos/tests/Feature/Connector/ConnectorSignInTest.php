@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Connector;
 
+use App\Services\Connector\Connector;
 use App\Services\RaTotp;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,27 @@ class ConnectorSignInTest extends ConnectorCase
         $this->actingAs($this->owner);
         foreach (['/pos/connected-apps', '/pos/connected-apps/authorize', '/pos/connected-apps/waiting', '/pos/connected-apps/yes/AAAA-BBBB'] as $p) $this->get($p)->assertNotFound();
         $this->get(route('ra.features.shop'))->assertOk()->assertDontSee('Connect Claude');
+    }
+
+    public function test_seeing_starts_on_for_claude_is_said_first_and_the_owners_choice_stays(): void
+    {
+        $c = require config_path('ra_connector.php'); $this->assertSame([true, false], [$c['assistants']['claude']['sees'], $c['assistants']['chatgpt']['sees']]);
+        config(['ra_connector.assistants.chatgpt.shops' => (string) $this->shop->id]); DB::table('ra_connector_shops')->where('ra_shop_id', $this->shop->id)->delete();
+        $id = $this->shop->id; $press = fn ($a, $what, $to) => $this->actingAs($this->owner)->post('/pos/connected-apps/switch', ['assistant' => $a, 'what' => $what, 'to' => $to])->assertRedirect();
+        $said = 'When you turn it on, Claude will see customers, stock, costs and sales. Each person\'s Claude sees only what their own POS login can see. These details are sent to Claude to answer.';
+        // Said before the button, and nothing is seen or saved until it is pressed.
+        $this->actingAs($this->owner)->get('/pos/connected-apps')->assertOk()->assertSeeInOrder([$said, 'Turn on'])->assertSee('When you turn it on, ChatGPT will not see');
+        $this->assertFalse(Connector::sees($id, 'claude')); $this->assertSame(0, DB::table('ra_connector_shops')->where('ra_shop_id', $id)->count());
+        $press('claude', 'enabled', '1'); $press('chatgpt', 'enabled', '1');
+        $this->assertSame([true, false], [Connector::sees($id, 'claude'), Connector::sees($id, 'chatgpt')]);
+        // Turned off by the owner: it stays off through off and on, and the page says that instead.
+        $press('claude', 'see_data', '0'); $press('claude', 'enabled', '0');
+        $this->get('/pos/connected-apps')->assertDontSee($said)->assertSee('When you turn it on, Claude will not see');
+        $press('claude', 'enabled', '1'); $this->assertFalse(Connector::sees($id, 'claude'));
+        $press('claude', 'see_data', '1'); $press('claude', 'enabled', '0'); $this->assertFalse(Connector::sees($id, 'claude')); $press('claude', 'enabled', '1'); $this->assertTrue(Connector::sees($id, 'claude'));
+        // Stopped before the first Turn on counts too, and the shop next door keeps its own choice.
+        DB::table('ra_connector_shops')->where('ra_shop_id', $id)->delete(); $press('claude', 'see_data', '0'); $this->assertFalse(Connector::on($id, 'claude'));
+        $press('claude', 'enabled', '1'); $this->assertSame([true, false, false], [Connector::on($id, 'claude'), Connector::sees($id, 'claude'), Connector::sees($this->two->id, 'claude')]);
     }
 
     public function test_the_shipped_switch_is_empty(): void

@@ -12,7 +12,7 @@
 <ul style="padding-left:18px;line-height:1.5;margin:0 0 16px">
 <li>It asks before it saves.</li>
 <li>Payments, refunds, deletes and messages to customers wait for your tap in the POS.</li>
-<li>{{ $see ? 'It can see customer details and sales. The owner allowed that.' : 'It can’t see customer details, stock counts or sales. The owner can change that.' }}</li>
+<li>{{ $see ? 'It can see the customers, stock, costs and sales that your login can see. They are sent to '.$name.' to answer. The owner can turn that off.' : 'It can’t see customer details, stock counts or sales. The owner can change that.' }}</li>
 <li>You can disconnect at any time in Plugins.</li>
 </ul>
 <form method="POST" action="{{ route('ra.connector.allow') }}">@csrf<input type="hidden" name="ask" value="{{ $ask }}">

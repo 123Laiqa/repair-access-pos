@@ -41,9 +41,15 @@ final class Connector
         return $u && $u->ra_shop_id ? array_values(array_filter(array_keys(self::assistants()), fn ($a) => self::offered((int) $u->ra_shop_id, $a))) : [];
     }
 
+    /** What the owner chose, or how it starts for a shop that has not chosen yet. */
     public static function settings(int $shop, string $assistant): object
     {
-        return DB::table('ra_connector_shops')->where('ra_shop_id', $shop)->where('assistant', $assistant)->first() ?? (object) ['enabled' => false, 'see_data' => false];
+        return DB::table('ra_connector_shops')->where('ra_shop_id', $shop)->where('assistant', $assistant)->first() ?? (object) ['enabled' => false, 'see_data' => self::startsSeeing($assistant)];
+    }
+
+    private static function startsSeeing(string $assistant): bool
+    {
+        return (bool) (self::assistants()[$assistant]['sees'] ?? false);
     }
 
     public static function on(int $shop, string $assistant): bool
@@ -51,10 +57,11 @@ final class Connector
         return self::offered($shop, $assistant) && (bool) self::settings($shop, $assistant)->enabled;
     }
 
-    /** May the assistant be told customer details, stock, costs and sales? The owner's switch, off until they turn it on. */
+    /** May the assistant be told customer details, stock, costs and sales? The owner's switch, and never while the assistant itself is off. */
     public static function sees(int $shop, string $assistant): bool
     {
-        return (bool) self::settings($shop, $assistant)->see_data;
+        $s = self::settings($shop, $assistant);
+        return $s->enabled && $s->see_data;
     }
 
     /** One of the owner's two switches. Turning the connector off ends every connection at once. */
@@ -62,7 +69,7 @@ final class Connector
     {
         abort_unless($owner->ra_role === 'owner' && self::offered((int) $owner->ra_shop_id, $assistant) && in_array($what, ['enabled', 'see_data'], true), 403);
         DB::transaction(function () use ($owner, $assistant, $what, $to) {
-            DB::table('ra_connector_shops')->insertOrIgnore(['ra_shop_id' => $owner->ra_shop_id, 'assistant' => $assistant, 'enabled' => false, 'see_data' => false, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('ra_connector_shops')->insertOrIgnore(['ra_shop_id' => $owner->ra_shop_id, 'assistant' => $assistant, 'enabled' => false, 'see_data' => self::startsSeeing($assistant), 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ra_connector_shops')->where('ra_shop_id', $owner->ra_shop_id)->where('assistant', $assistant)->update([$what => $to, 'changed_by' => $owner->id, 'updated_at' => now()]);
             if ($what === 'enabled' && !$to) Links::end(DB::table('ra_connector_links')->where('ra_shop_id', $owner->ra_shop_id)->where('assistant', $assistant), 'switched_off');
             self::audit($owner, 'connector.'.($what === 'enabled' ? 'switch' : 'see_data').($to ? '_on' : '_off'), ['assistant' => $assistant]);
