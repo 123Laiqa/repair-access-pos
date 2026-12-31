@@ -24,11 +24,13 @@ class RaCheckoutCustomersController extends Controller
         abort_unless(RaCustomerRecords::tillOn((int) $request->user()->ra_shop_id), 404);
         $data = $request->validate([
             'name' => 'required|string|max:160', 'phone' => 'nullable|string|max:40', 'email' => 'nullable|email|max:255',
+            'notes' => 'nullable|string|max:2000', 'address' => 'nullable|string|max:2000',
             'customer_request_key' => 'required|uuid',
             // A second record for the same contact needs the full review on the Customers page.
             'duplicate_review' => 'prohibited', 'duplicate_confirmed' => 'prohibited',
         ], ['name.required' => 'Enter the customer’s name.', 'email.email' => 'Check the email address.']);
-        $result = $records->createForTill($request, array_intersect_key($data, array_flip(['name', 'phone', 'email'])));
+        // How they heard about the shop (customer_source) is read, checked and saved by RaCustomerRecords, as on the Customers page.
+        $result = $records->createForTill($request, array_intersect_key($data, array_flip(['name', 'phone', 'email', 'notes', 'address'])));
         if ($result['matches'] !== null) {
             $message = $result['matches'] ? 'You already have a customer with these details.'
                 : 'These details are already used by another record. Check them on the Customers page.';

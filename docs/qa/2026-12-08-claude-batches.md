@@ -3063,3 +3063,18 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `aifindcheck` on live, rolled back: shop 44 has the box and 288 entries; shops 3, 19, 24 have no box. New customer still works.
 - Seen, not changed: one plugin name in the list (Classic view too) carries another shop's name.
 - Undo: `RA_AI_VIEW_FIND_SHOPS=0`, or revert the merge.
+
+## Camera on Add stock: live for every shop (31 Dec, 13:30 UTC, owner's request)
+
+- PR 529, live 9c6bac83. "Scan with camera" on the product search and the IMEI box. Full suite no failures, 2 skipped; browser check with a pretend camera passed.
+- `addstocklook` on live opens the page as the owner inside the app, rolled back. Not tried: a real phone's camera.
+- Not released: the app's own Add stock button on the Stock page (95a0b84), which needs a new app build.
+- Undo: revert the merge.
+
+## Shop details corrected (31 Dec, 21:49 UTC, owner's request)
+
+- 12 saved public details at shops 3, 27, 39 and 50, each checked against that shop's own main website. The hours line for shop 50 was left out on request. No code, prices, payments, logins or main websites changed.
+- Test websites opened at 390 and 1280: numbers, address, terms, privacy and social links show; both policy pages of shop 50 open. Shop 50's booking walks to the last step at both sizes, nothing sent.
+- Seen: the map link saved for shop 39 is not shown by the website design.
+- Undo: `shopdetailsundo`.
+- 21:57 UTC: the hours line for shop 50 added on the owner's request, shown at both sizes; bookings unchanged. `shopdetailsundo` now takes out only this line; the 12 above are in the older `before-*.json` beside it.
