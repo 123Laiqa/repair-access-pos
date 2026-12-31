@@ -1106,6 +1106,10 @@ exchangetest)
   # Our own practice Buy and Sell orders (made-up address): look, or cancel so their stock goes back.
   "$PHP" "$ROOT/deploy/cpanel/exchange-test-cancel.php" "$L" "$CTL/exchange-test.json" 2>&1 | tail -20
   ;;
+branchphone)
+  # One branch phone, from the private control file: looks, or sets that one field.
+  "$PHP" "$ROOT/deploy/cpanel/branch-phone.php" "$L" "$CTL/branch-phone.json" 2>&1 | tail -20
+  ;;
 chatfind)
   "$PHP" "$ROOT/deploy/cpanel/chat-find.php" "$L" "$CTL/chat-find.json" 2>&1 | tail -40
   ;;
