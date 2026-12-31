@@ -106,6 +106,7 @@ final class RaDedicatedStorefrontController extends Controller
         $html = \App\Services\RaTestSamples::page($html, $shop, $nonce);
         $html = \App\Services\RaBookingRetry::page($html, $shop, $nonce);
         $html = \App\Services\RaSocialLinks::page($html, $shop, $nonce);
+        $html = \App\Services\RaPlainLogo::page($html, $shop);
         return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')
