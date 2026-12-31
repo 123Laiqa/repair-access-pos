@@ -9,5 +9,8 @@ foreach (DB::table('ra_live_chat_threads')->where('visitor_name', $d['name'])->w
     echo "chat $t->id | shop $t->ra_shop_id branch $t->ra_branch_id | from $t->origin_host | $t->status, $t->mode, waiting $t->waiting, unread $t->staff_unread | made $t->created_at UTC\n";
     foreach (DB::table('ra_live_chat_messages')->where('thread_id', $t->id)->orderBy('id')->get() as $m) echo "   $m->created_at $m->sender: ".($m->sender === 'visitor' ? mb_substr($m->body, 0, 60) : '('.mb_strlen($m->body).' characters)')."\n";
 }
-foreach (User::where('ra_shop_id', $shop)->where('ra_status', 'active')->get() as $u) echo "login $u->id $u->ra_role: may read chats ".(RaLiveChat::staff($u) ? 'yes' : 'no').', sees '.($all->isEmpty() ? '-' : (RaLiveChat::staff($u) ? app(RaLiveChat::class)->inbox($u)->where('visitor_name', $d['name'])->pluck('id')->implode(',') : '') ?: 'none').', counter '.RaLiveChat::unreadCount($u)."\n";
+foreach (User::where('ra_shop_id', $shop)->where('ra_status', 'active')->get() as $u) {
+    $may = RaLiveChat::staff($u); $sees = $may ? app(RaLiveChat::class)->inbox($u)->where('visitor_name', $d['name'])->pluck('id')->implode(',') : '';
+    echo "login $u->id $u->ra_role: may read chats ".($may ? 'yes' : 'no').', sees '.($sees ?: 'none').', counter '.RaLiveChat::unreadCount($u)."\n";
+}
 $s = DB::table('ra_live_chat_settings')->where('ra_shop_id', $shop)->first(); echo 'chat on for the shop: '.($s && $s->enabled ? 'yes' : 'no').", chat on at all: ".(RaLiveChat::enabled() ? 'yes' : 'no')."\nCHATFIND=ok\n";
