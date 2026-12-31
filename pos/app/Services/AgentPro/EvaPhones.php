@@ -3,7 +3,7 @@
 namespace App\Services\AgentPro;
 
 use App\Http\Controllers\RaPhoneGridController;
-use App\Services\Phones\{GridPhones, PhoneMenu, PhoneRules};
+use App\Services\Phones\{GridPhones, OldWords, PhoneMenu, PhoneRules};
 use Illuminate\Support\Facades\{DB, Route};
 
 /**
@@ -131,7 +131,26 @@ final class EvaPhones
     public static function guide(object $u): string
     {
         $read = fn (string $f) => "\n\n".trim((string) file_get_contents(resource_path("eva/shops/$f.md")));
-        return (self::knows($u) ? $read('phone-trader').(self::grid($u) ? '' : $read('phone-trader-no-grid')) : '').(self::waits($u) ? $read('phone-trader-asks') : '');
+        return (self::knows($u) ? $read('phone-trader').(self::grid($u) ? '' : $read('phone-trader-no-grid')).self::oldWords($u) : '').(self::waits($u) ? $read('phone-trader-asks') : '');
+    }
+
+    /** Where the shop's screens use the words of its old POS: which of her page names each one is. Read from the same list as the menu. */
+    private static function oldWords(object $u): string
+    {
+        if (!OldWords::for($u)) return '';
+        $at = fn (string $url) => parse_url($url, PHP_URL_PATH).(($q = parse_url($url, PHP_URL_QUERY)) ? "?$q" : '');
+        $pages = []; foreach (EvaVoice::pages($u) as $name => $p) $pages[$at($p['url'])] ??= $name;
+        $out = [];
+        foreach (OldWords::all()['menu'] as [$group, $items]) {
+            $head = $group;
+            foreach ($items as $i) {
+                if (is_string($i)) { $head = "$group, $i"; continue; }
+                if ($i[0] === null || !Route::has($i[1])) continue;
+                $url = $at(route($i[1], $i[2] ?? [])); $name = $pages[$url] ?? $pages[strtok($url, '?')] ?? null;
+                if ($name !== null && $name !== $i[0]) $out["$head: $i[0]"] = "- $head, \"$i[0]\": $name";
+            }
+        }
+        return $out ? "\n\n# The words on this shop's screens\nThe menu and headings here use the words of the shop's old POS, and the staff use them too. On the left is the menu and what it says there, on the right your page name. In open_page use your page name; when you speak, use their word. A box or heading can have another name here too: use the one the page gives you.\n".implode("\n", $out) : '';
     }
 
     /** The search box of open_page works on these pages too. */

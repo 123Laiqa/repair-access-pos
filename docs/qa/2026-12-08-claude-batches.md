@@ -2867,7 +2867,7 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 - **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
 - **Changed for every phone trader shop, switch or not**: `PhoneReports::lines` and `backLines` read three more columns each (no change to any figure or page).
 - **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block; and six meanings to confirm (in the table file).
-- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
+- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop. (Her guide has both from the next release of `claude/happy-lamport-jph0qx`; then both can be on.)
 - Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite on the final code with `main` at PR 516 merged in, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`, in `RaPilotExchangeTest` and `RaBuySellCheckoutTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.
 
@@ -2878,7 +2878,8 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 - New shops' set-up asked for certificates with a call our hosting key may not use, and stopped. It now uses the account's own certificate button.
 - A domain that moved to new name servers can look unconnected to the hosting for up to two days. `setuponelook` / `setuponerun` take the addresses from public DNS for one named domain.
 - Undo: `RA_PHONE_MATCH_SHOPS=0`; the rest by reverting the merge. No migration.
-## 30 Dec 2026: Eva on the phone trader menu, after her first real test (on a branch, NOT released)
+
+## 30 Dec 2026: Eva on the phone trader menu, after her first real test (in `main` with PR 518; the old POS words part is on the branch)
 
 Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44 with them on. She did not pass, so `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`. No migration and no new switch.
 
@@ -2895,7 +2896,8 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Practice with a small AI stand-in, last runs 44 of 44 with saves off and 43 of 44 with them on. The one miss: on Sell prices the grades have other names, so she asked which grade,
   which is right, but did not say the amount again. This is not the real voice model, so it doesn't show that she passes.
 - Browser with made-up phones: the question, the wrong place, the trade price, a price saved after a tap, and the grid going live.
-- Tests: `RaEvaPhoneTraderTest` (10). Full suite with `main` at PR 516, in eight parts: 3,850 tests, 2 skipped. One failed, in main too: a Google Drive test took a month
-  off the 31st and stayed in the same month. The POS counts from the 1st and was right; the test is corrected and its part run again with no failures.
+- Where the screens use the words of the shop's old POS (`RA_PHONE_MATCH_SHOPS`, from PR 517), her guide now lists the old menu lines beside her page names,
+  read from the same list as the menu. Her page names and the test set stay the same.
+- Tests: `RaEvaPhoneTraderTest` (11). Full suite with `main` at PR 517, in eight parts: 3,870 tests, no failures, 2 skipped.
 - To do on the server: `php artisan ra:eva-exam {user}` and again with `--changes`, on a shop with a price grid and on one without. Saves stay off until she passes and the owner says yes.
 - Undo: revert the merge.
