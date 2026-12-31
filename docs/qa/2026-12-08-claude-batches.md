@@ -3044,3 +3044,12 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Tests: full suite in four parts, 3,895 tests, no failures, 2 skipped, with the sales pages built first; includes `RaAiViewFindTest`. Browser: `tests/browser/ai-view-find.cjs` passes at computer, tablet and phone sizes in Chromium.
 - Not proven: a real shop, Safari or Firefox, the release script beyond a syntax check.
 - Undo: set the switch to `0`, or revert the commit.
+
+## Add stock with the phone camera (31 Dec, owner's report from the phone app, not released)
+
+- **POS page:** Add stock now has "Scan with camera" on "Which product are you adding?" and on the IMEI/serial box. A scanned product barcode searches straight away; each IMEI goes on its own line and the same one twice counts once. The page's boxes had never been marked for the camera. It follows the existing `RA_CAMERA_SCAN` switch; no new switch, no database change.
+- A 12-digit barcode is also found when the camera reads it as 13 digits with a 0 in front, or the other way round.
+- **Phone app, separate commit, needs a new app build:** the Stock button's page has "+ Add stock", which opens the POS's Add stock page. Shown only when that page is open to the person. The version number is not raised yet.
+- Tests: full suite in four parts, 3,896 tests, no failures, 2 skipped. Browser with a pretend camera: `tests/browser/add-stock-camera.cjs` goes from the barcode to two saved IMEIs at phone and computer sizes, and shows a message when the camera is not available. App, as a web build: `mobile/staff/test/add-stock-button.cjs`. The page commit also applies cleanly to `main` at 7d2e356 on its own.
+- Not proven: a real phone camera, the camera inside the Android app itself, a real box label, MariaDB. A phone box with several barcodes side by side may give the wrong one first, so staff should check the number before saving.
+- Undo: revert the commit. Stock already added stays.
