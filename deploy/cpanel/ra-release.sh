@@ -805,6 +805,11 @@ aifindtry|aifindcheck)
   timeout 90 "$PHP" "$ROOT/deploy/cpanel/ai-find-check.php" "$L" 44,3,19,24 $M 2>&1 | tail -20 | cut -c1-400
   ;;
 
+addstocklook)
+  # Read-only: Add stock inside the Android app and its camera boxes.
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/add-stock-look.php" "$L" 44,3,19,24,31 2>&1 | tail -20 | cut -c1-300
+  ;;
+
 appcheckoutlook)
   # Read-only: shop 44, checkout inside the Android app and its camera scan boxes. Rolled back.
   timeout 90 "$PHP" "$ROOT/deploy/cpanel/app-checkout-look.php" "$L" 44 2>&1 | tail -40 | cut -c1-400
