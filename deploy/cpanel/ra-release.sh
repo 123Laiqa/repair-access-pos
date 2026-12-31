@@ -1228,6 +1228,11 @@ onlinepaylook)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
   ;;
 
+shopdetailslook|shopdetailstry|shopdetailsset|shopdetailsundo)
+  # Owner asked 31 Dec 2026: put right wrong or missing public shop details. Private list in the control folder.
+  "$PHP" "$ROOT/deploy/cpanel/shop-details.php" "$L" "$CTL/shop-details.json" "${ACTION#shopdetails}" "$H/backups/shop-details" 2>&1 | tail -90
+  ;;
+
 shophourslook|shophoursset|shophoursundo)
   # Owner asked 31 Dec 2026: weekly hours and closed days for one branch without any.
   "$PHP" "$ROOT/deploy/cpanel/shop-hours.php" "$L" "$CTL/shop-hours.json" "${ACTION#shophours}" "$H/backups/shop-hours" 2>&1 | tail -30
