@@ -2913,3 +2913,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Real voice model, shop 24, live f55ac9e1: 40 of 44 with her saves off (was 32), 36 of 44 with them on (was 30). `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`.
 - Saves off, missed: 2, 5, 7, 10. Saves on, missed: 5, 7, 8, 19, 22, 25, 28, 41.
 - Mostly she asks a question when the page is already clear. In 25 she said a page was open when none was.
+
+## Live 31 Dec, e5997754
+
+- Booking retry on for shop 3's test website only, from about 04:13 UTC. On the live page, with every booking stopped inside the browser: the note shows, the details survive a refresh, no page errors, 1280 and 390 wide. Two other shops' pages checked: not there. No booking or payment made.
+- `RA_PHONE_MATCH_SHOPS=24,46,47,48`: the test shop has the old menu words too, with Eva's guide to them.
+- Undo: `RA_BOOKING_RETRY_SHOPS=0`, `RA_PHONE_MATCH_SHOPS=46,47,48`, or revert the merge.
+- `chatfind`: read-only look whether a website chat arrived.
