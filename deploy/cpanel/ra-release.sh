@@ -1259,6 +1259,11 @@ onlinepaypausecheck|onlinepaypause)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
   ;;
 
+typedrollout|typedrolloutkey)
+  # Read-only: is Eva's key on paid use, and what each shop would get from the typed trial. No trial is started.
+  timeout 150 "$PHP" "$ROOT/deploy/cpanel/typed-rollout-check.php" "$L" "$([ "$ACTION" = typedrolloutkey ] && echo key)" 2>&1 | tail -90
+  ;;
+
 typedtrialcheck)
   # The typed chat trial rehearsed on the test shop: settings changed in the script only, everything taken back.
   timeout 150 "$PHP" "$ROOT/deploy/cpanel/typed-trial-check.php" "$L" 2>&1 | tail -90
