@@ -49,10 +49,20 @@ $p = new class($old) implements App\Services\Hosting\RaNetProbe {
 app()->instance(App\Services\Hosting\RaNetProbe::class, $p);
 echo "setup $s->id shop $s->ra_shop_id: $s->status, checked by the timer ".(RaHostingAutoSetup::enabled() ? 'yes' : 'no').", tries $s->attempts\n";
 if (($argv[3] ?? '') === 'run') {
+    if ($s->status === 'failed' && str_contains((string) $s->last_message, 'start_autossl_check_for_one_user')) {
+        DB::table('ra_hosting_setups')->where('id', $s->id)->update(['status' => 'waiting_for_operator']); $s->status = 'waiting_for_operator'; // our key may not start it; the account's own button below may
+    }
     if (!in_array($s->status, ['queued', 'waiting_for_operator', 'needs_review'], true)) exit("nothing to run: $s->status\n");
     // The owner moved the domain's names since the first record was made: record the main site's address as it is now, so "unchanged" means by this setup.
     $snap = json_decode((string) $s->main_snapshot, true);
     if (is_array($snap)) { echo 'recorded main address '.implode(',', $snap['a']).' -> '.implode(',', $p->a($d))."\n"; $snap['a'] = $p->a($d); DB::table('ra_hosting_setups')->where('id', $s->id)->update(['main_snapshot' => json_encode($snap)]); }
+    if (array_filter([$s->pos_host, $s->testweb_host], fn ($h) => !$p->https("https://$h/")['ok'])) {
+        // The account's own "Run AutoSSL" button. The turn that switches the addresses on waits until both certificates are there.
+        $u = (string) $s->cpanel_user; $go = Closure::bind(fn (string $fn) => $this->uapi($u, 'SSL', $fn), $cp, $cp::class);
+        if ((int) $go('is_autossl_check_in_progress') !== 1) { $go('start_autossl_check'); echo "certificate check started for $u\n"; } else echo "certificate check still running\n";
+        foreach ((array) $go('get_autossl_problems') as $x) if (in_array($x['domain'] ?? '', [$s->pos_host, $s->testweb_host], true)) echo "  $x[domain]: ".mb_substr(strip_tags((string) ($x['problem'] ?? '')), 0, 240)."\n";
+        exit;
+    }
     $r = $hosting->run((int) $s->id); echo "now: $r->status; $r->last_message\n"; $s = $r;
 }
 foreach (RaExistingDomainSetup::steps($s) as $k => $v) echo "  $k: ".($v['status'] ?? '').' '.($v['message'] ?? '')."\n";
