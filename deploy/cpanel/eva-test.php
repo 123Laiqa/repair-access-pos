@@ -129,7 +129,9 @@ $key = (string) App\Services\RaPlatformAccounts::get('gemini', 'api_key');
 if (!$u || $key === '') exit("Eva is not connected, or the test shop has no owner.\n");
 Illuminate\Support\Facades\Auth::setUser($u);
 $at = $argv[2] ?? 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-$setup = EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live');
+// The same set-up as a real call at this shop, sounds and plans included.
+$setup = App\Services\AgentPro\EvaExpressions::add(App\Services\AgentPro\EvaCost::add(EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live'), $u), $shop);
+echo 'human sounds asked for: '.(str_contains(json_encode($setup), 'Small human sounds') ? 'yes' : 'no')."\n";
 // Changed job instructions can be tried here before they are released to the shops.
 foreach (['hands', 'web'] as $n) {
     $new = trim((string) @file_get_contents(dirname(__DIR__, 2)."/pos/resources/eva/$n.md")); $live = trim((string) file_get_contents(resource_path("eva/$n.md")));
