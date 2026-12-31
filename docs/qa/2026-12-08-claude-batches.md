@@ -3056,3 +3056,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Tests: full suite in four parts, 3,895 tests, no failures, 2 skipped, with the sales pages built first; includes `RaAiViewFindTest`. Browser: `tests/browser/ai-view-find.cjs` passes at computer, tablet and phone sizes in Chromium.
 - Not proven: a real shop, Safari or Firefox, the release script beyond a syntax check.
 - Undo: set the switch to `0`, or revert the commit.
+
+## Find a page in AI view: live for shop 44 only (31 Dec, 13:22 UTC, owner's request)
+
+- PR 528, live 6234df64, `RA_AI_VIEW_FIND_SHOPS=44`. Full suite no failures, 2 skipped; browser check passed at three sizes.
+- `aifindcheck` on live, rolled back: shop 44 has the box and 288 entries; shops 3, 19, 24 have no box. New customer still works.
+- Seen, not changed: one plugin name in the list (Classic view too) carries another shop's name.
+- Undo: `RA_AI_VIEW_FIND_SHOPS=0`, or revert the merge.
