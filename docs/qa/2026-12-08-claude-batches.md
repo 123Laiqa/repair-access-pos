@@ -2848,14 +2848,14 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Tests: full suite clean (2 skipped); the skipped browser journeys were run on their own and passed (22 tests); sample journeys at 1280 and 390 px. Both new tables created on MariaDB; only the sample orders one was also rolled back and put back there.
 - Undo: both switches to `0`, or revert the merge. Finish or cancel open exchanges first.
 
-## A booking the website did not answer: built, NOT released
+## A booking the website did not answer: on for shop 3's test website only (31 Dec)
 
-- Owner, 31 Dec: "Build and test it". **Nothing goes live until a separate yes.** Do not include this in another release.
+- Owner: "Build and test it", then "Put it live" (30 Dec, 23:50 UTC) for shop 3's test website only. Other shops need their own yes.
 - Found: shop 3's failed booking on 30 Dec never reached its website. The page showed a short message that went away, and a refresh lost everything.
 - Now, on the shop's own signed test website only: a message that stays, the details kept through a refresh (this browser tab only, 30 minutes at most, removed once booked), and Try again.
 - The same details tried again use the same key, so the POS gives back the same booking or payment. If something was changed, the page first asks whether the first one arrived (`request_state`, by the tab's secret key) and does not send a second.
-- Switch `RA_BOOKING_RETRY_SHOPS` (`0`, `3` or `all`), off. No migration.
-- Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 146 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
+- Switch `RA_BOOKING_RETRY_SHOPS=3` (`0`, `3` or `all`). No migration.
+- Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 192 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
 - Undo: the switch to `0`, or revert the commit.
 ## 31 Dec 2026: phone trader screens matched to the old POS, words and order (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 
@@ -2874,7 +2874,7 @@ Owner: "screen by screen matching, word by word matching, and the sequence shoul
 ## Phone trader screens in the old order and words released; new shops' certificates (31 Dec)
 
 - From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: on for the three test copies only (31 Dec). The test shop waits: Eva's test runs there, and her guide to that menu still uses our names.
-- The booking fix above is NOT in this release: its commit f8110f3 is taken out until its own yes (`git cherry-pick f8110f3` puts it back).
+- The booking fix above was not in this release; it came in the next one, after its own yes.
 - New shops' set-up asked for certificates with a call our hosting key may not use, and stopped. It now uses the account's own certificate button.
 - A domain that moved to new name servers can look unconnected to the hosting for up to two days. `setuponelook` / `setuponerun` take the addresses from public DNS for one named domain.
 - Undo: `RA_PHONE_MATCH_SHOPS=0`; the rest by reverting the merge. No migration.
