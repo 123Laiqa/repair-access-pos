@@ -63,6 +63,31 @@ class RaPhoneAccountPagesMatchTest extends TestCase
     }
 
     /** A page as this person gets it. */
+    public function test_should_visit_again_is_the_old_list_and_no_saved_number_changes_by_itself(): void
+    {
+        // A new account: the five old choices in order, the first chosen. Another trader keeps the number box.
+        $new = $this->html($this->owner, '/pos/accounts/new');
+        preg_match('/<select id="f-vd" name="visit_days">(.*?)<\/select>/s', $new, $m);
+        preg_match_all('/<option value="(\d*)"\s*(selected)?\s*>([^<]+)</', $m[1] ?? '', $o);
+        $this->assertSame([['7', '14', '21', '28', '30'], ['1 Week', '2 Weeks', '3 Weeks', '4 Weeks', '1 Month'], ['selected', '', '', '', '']], [$o[1], $o[3], $o[2]]);
+        $this->assertMatchesRegularExpression('/<input id="f-vd" name="visit_days" type="number"/', $this->html($this->other, '/pos/accounts/new'));
+        // What the list sends is saved as days.
+        $month = $this->account($this->owner, 'Month Buyer', 'customer', ['visit_days' => 30]);
+        $this->assertSame(30, (int) DB::table('ra_trade_accounts')->where('id', $month)->value('visit_days'));
+        $this->assertMatchesRegularExpression('/<option value="30"\s+selected\s*>1 Month</', $this->html($this->owner, '/pos/accounts/'.$month));
+        // An account saved with a number that is not on the list, and one with none: each keeps its own as the chosen line,
+        // so saving the page for another reason sends it back unchanged.
+        $odd = $this->account($this->owner, 'Odd Buyer', 'customer', ['visit_days' => 45]);
+        $none = $this->account($this->owner, 'Plain Buyer');
+        $this->assertNull(DB::table('ra_trade_accounts')->where('id', $none)->value('visit_days'), 'nothing is saved by itself');
+        $this->assertMatchesRegularExpression('/<option value="45"\s+selected\s*>45 days<\/option>\s*<option value="7"\s*>1 Week</', $this->html($this->owner, '/pos/accounts/'.$odd));
+        $this->assertMatchesRegularExpression('/<option value=""\s+selected\s*>Not set<\/option>\s*<option value="7"\s*>1 Week</', $this->html($this->owner, '/pos/accounts/'.$none));
+        $this->actingAs($this->owner)->post('/pos/accounts/'.$odd, ['name' => 'Odd Buyer', 'contact' => 'Kim', 'visit_days' => '45'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post('/pos/accounts/'.$none, ['name' => 'Plain Buyer', 'contact' => 'Lee', 'visit_days' => ''])->assertSessionHasNoErrors();
+        $this->assertSame([45, null, 'Kim', 'Lee'], [(int) DB::table('ra_trade_accounts')->where('id', $odd)->value('visit_days'), DB::table('ra_trade_accounts')->where('id', $none)->value('visit_days'),
+            DB::table('ra_trade_accounts')->where('id', $odd)->value('contact'), DB::table('ra_trade_accounts')->where('id', $none)->value('contact')]);
+    }
+
     private function html(User $u, string $url): string
     {
         return $this->actingAs($u)->get($url)->assertOk()->getContent();
@@ -202,11 +227,15 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         // The titles in the bar at the top and of the browser tab follow.
         $this->actingAs($this->owner)->get('/pos/accounts/pay?way=out')->assertSee('<title>Make a Payment', false);
         $this->get('/pos/accounts/trial-balance')->assertSee('<title>Trial Balance', false);
-        // Receive Payment opens on Cash, as in the old POS (owner, 31 Dec: "Yes, open on Cash"). Make a Payment keeps Bank, and so does another shop.
+        // Receive Payment and Make a Payment open on Cash, as in the old POS (owner, 31 Dec: "Yes, open on Cash", then "Yes, Cash there too"). Another shop keeps Bank.
         $html = $this->html($this->owner, '/pos/accounts/pay?way=in');
         $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="cash"\s+checked/', $html);
         $this->assertDoesNotMatchRegularExpression('/name="method" value="bank"\s+checked/', $html);
-        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="bank"\s+checked/', $this->html($this->owner, '/pos/accounts/pay?way=out'));
+        $out = $this->html($this->owner, '/pos/accounts/pay?way=out');
+        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="cash"\s+checked/', $out);
+        $this->assertDoesNotMatchRegularExpression('/name="method" value="bank"\s+checked/', $out);
+        $this->assertStringNotContainsString('name="method"', $this->html($this->owner, '/pos/accounts/pay?way=journal')); // a journal has no way to pay
+        $this->assertMatchesRegularExpression('/<option value="bank"\s+selected/', $this->html($this->other, '/pos/accounts/pay?way=out'));
         $this->assertMatchesRegularExpression('/<option value="bank"\s+selected/', $this->html($this->other, '/pos/accounts/pay?way=in'));
         $this->assertStringContainsString('title="Create a new account"', $html);
         $this->assertMatchesRegularExpression('/type="radio" name="by" value="year"\s+checked/', $this->html($this->owner, '/pos/accounts/profit?by=year'));
@@ -283,7 +312,9 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         foreach ([$this->owner, $this->other] as $u) $ids[] = [$this->account($u, 'Buyer One'), $this->account($u, 'Till Bank', 'bank')];
         // What the forms can post: the same names and the same choices, whatever the words and the order.
         foreach (['/pos/accounts/new', '/pos/accounts/import', '/pos/accounts/pay?way=in', '/pos/accounts/pay?way=out', '/pos/accounts/pay?way=journal', '/pos/accounts/dashboard', '/pos/accounts/ledger', '/pos/accounts/profit', '/pos/accounts/trial-balance', '/pos/phones/end-of-day'] as $url) {
-            $this->assertSame($this->posted($this->html($this->other, $url)), $this->posted($this->html($this->owner, $url)), $url);
+            // One difference on purpose: "Should Visit Again" is the old list of days for the matched shop, a number box for the other (its own test is above).
+            $but = function (array $p) { foreach ($p as $k => $x) if (is_array($x)) unset($p[$k]['visit_days']); return $p; };
+            $this->assertSame($but($this->posted($this->html($this->other, $url))), $but($this->posted($this->html($this->owner, $url))), $url);
         }
         // The month box is the one box added: it asks for the month the page already takes in its address.
         [$n, $v] = $this->posted($this->html($this->other, '/pos/accounts/monthly')); [$n2, $v2] = $this->posted($this->html($this->owner, '/pos/accounts/monthly'));

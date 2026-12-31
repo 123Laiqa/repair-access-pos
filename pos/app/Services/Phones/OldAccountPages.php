@@ -51,6 +51,12 @@ final class OldAccountPages
     ];
 
     /** Old words for a thing that has no words of ours on the page: small texts, headings over a group of boxes, the name a button shows when the pointer is on it, a link to another page of ours. */
+    /**
+     * "Should Visit Again" on an account: the old list, in its order, with the days each one saves. The first is chosen on a new account
+     * (owner, 31 Dec 2026). "1 Month" saves 30: the old page's own value for it was 56, taken to be its mistake.
+     */
+    public const VISIT = [7 => '1 Week', 14 => '2 Weeks', 21 => '3 Weeks', 28 => '4 Weeks', 30 => '1 Month'];
+
     public const MORE = [
         'import' => ['list' => 'View existing', 'head' => 'Import existing accounts', 'in' => 'Owes us', 'out' => 'We owe'],
         'pay' => ['date' => "Leave empty for today's date.", 'account' => 'Create a new account', 'ledger' => 'Ledger'],
