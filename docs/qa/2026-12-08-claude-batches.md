@@ -3084,3 +3084,4 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - PR 530, live e3561c6a, commit 60452236 picked on its own (the app's Add stock button stays out). Full suite no failures, 2 skipped; browser check, all five parts, passed.
 - `tillcustomercheck` on live, rolled back: shop 44 has More, and notes, address and source are saved; shops 3, 19, 24 have no New customer window.
 - Undo: revert the merge, or `RA_CHECKOUT_CUSTOMERS_SHOPS=0`.
+- 23:13 UTC: second owner logins added at shops 39 (user 67) and 42 (user 68) on the owner's request. Password link rehearsed for each, nothing sent. The first logins are unchanged. Undo: `loginoff`.
