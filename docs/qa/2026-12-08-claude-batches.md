@@ -2939,3 +2939,28 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Excel and CSV in the typed chat: `RA_AGENT_FILES_SHOPS=all`. `agentfilescheck` passes. Shops on the phone trader menu can read a file but not load it while `RA_EVA_PHONE_CHANGES_SHOPS=0`. Shops without the typed chat send nothing to Google: unusual headings get the template instead.
 - Bank transfer: `RA_BANK_TRANSFER_SHOPS=all`, `RA_BANK_TRANSFER_WHILE_FREE=true`, `RA_BANK_TRANSFER_CRM=true`. `banktransfercheck` passes. Nothing shows to shops until our bank details are saved in Super Admin.
 - Eva plan names and prices: this release, migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`. Up, down and up on MariaDB with a shop in it; a price changed by hand is left alone.
+
+## All nine live (31 Dec, live 003736a6, PR for the plan prices merged)
+
+- Plan prices on live: 9.99, 19.99, 39.99, 99.99, names Eva Lite to Eva Pro. None had been changed by hand and no shop had asked for a plan at an old price.
+- CRM Bank payments page installed (`crmbank`), backup in `backups/crm-bank-*`. Works for the people with the finance right, asks to sign in otherwise.
+- `RA_REPAIR_EXTRAS_SHOPS=all`: the offers draw on three shops' live test pages, nothing ticked beforehand. Shop 44 has no repairs on its website yet, so no offers.
+- `RA_TEST_SAMPLE_STOCK_SHOPS=all`: one buy, one accessory and one sell sample order at shop 43 (TEST- references, no email). Nine test websites looked at: 10 labelled samples in each empty section, none where the shop has its own stock, none on five main websites.
+- `RA_BUY_SELL_SHOPS=18,19,20,21,22,26,27,31,39,42,43,44,45`: tried at shop 19 first, one order started from buying and one from selling, pay at store, no email; both cancelled with `exchangetest` and the stock went back. It shows only where a shop has both a device in stock and a priced sell device of its own, samples do not count. The bank details words are still needed in each shop's privacy policy before real customers use it.
+- `RA_EVA_EXPRESSIONS_SHOPS=all`. `evatest` now uses the set-up of a real call, sounds included.
+- Undo: each switch back to `0` (files `24`, bank transfer `24` with the other two `false`); the CRM page from its backup; the prices by rolling back their migration.
+
+## Shop 3's branch phone (31 Dec, 04:49:39 UTC)
+
+- On the owner's words ("Use the main number"): the one branch's phone now matches the number on the shop's website. One field, through `branchphone`, which looks first and refuses anything that is not as described. The old value is in the owner's report.
+- Eva's phone trader test with saves off, once more after the old words went on at shop 24: 37 of 44 (40 before). Saves stay off.
+- Eva with the small sounds on, spoken test in the real voice service: 2 of 3, then 3 of 3 (the miss was setting a price and putting it live; she said plainly that it had not worked). Google accepts the set-up, and no sound was spelled out in words. How the sounds are heard needs a person's ear. `evatestplain` runs the same without them.
+
+## Customers' Google profiles and social pages (31 Dec, owner: "Put them in")
+
+- Checked first: the CRM had no field for them, and no website design showed the social links a shop saves in the POS (they only reached the page's search engine details). No shop has a main website address in the POS, so nothing here can reach one.
+- CRM: `crm/client-links` adds the card "Google and social pages" to a customer and the table `client_links`. Only https addresses on the right website are taken; every change is in the CRM's log. 3 tests.
+- POS: `RaSocialLinks` adds a row of plain links at the end of the footer, on `testweb.` addresses only, behind `RA_SOCIAL_LINKS_SHOPS` (`0` or `all`). It shows links that are ticked "Show" AND confirmed (`checked_at`): from the checked list, or saved by the shop itself from now on. A second branch's own test website shows none, because the pages belong to the main one. YouTube and Pinterest are new kinds in the website settings.
+- Private list in the server's control folder, never in the repo. `socialcheck`, `socialload` (old rows kept in `backups/social-links-before.json`), `socialundo`; `crmlinkscheck`, `crmlinks`, `crmlinkslook`, `crmlinksload`.
+- Tests: `RaSocialLinksTest` (4), `tests/browser/social-links.cjs` on eight live test pages at 1280 and 390 with the script added in the browser only.
+- Undo: `RA_SOCIAL_LINKS_SHOPS=0`, `socialundo`; the CRM's files from `backups/crm-links-*` (the table can stay).
