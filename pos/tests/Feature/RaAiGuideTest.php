@@ -67,7 +67,7 @@ final class RaAiGuideTest extends TestCase
         $use = fn (int $shop, int $m, int $v) => DB::table('ra_agent_pro_use')->insert(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'messages' => $m, 'voice_seconds' => $v, 'created_at' => now(), 'updated_at' => now()]);
         $use($this->shop, 12, 300);
         $use($this->u['two-owner']->ra_shop_id, 25, 0);
-        $this->as('one-owner')->get(route('ra.ai-usage'))->assertOk()->assertSee('Repair Agent Standard')->assertSee('38 left')->assertSee('12 of 50 messages used today')
+        $this->as('one-owner')->get(route('ra.ai-usage'))->assertOk()->assertSee('Eva Standard')->assertSee('38 left')->assertSee('12 of 50 messages used today')
             ->assertSee('25 left')->assertSee('5 of 30 minutes used this month')->assertSee('up to 1 more minute today')->assertDontSee('20 of 20');
         $this->as('two-owner')->get(route('ra.ai-usage'))->assertOk()->assertSee('0 left')->assertSee('20 of 20 messages')->assertSee('starts again tomorrow')->assertSee('Answers from your own POS still work');
         DB::table('ra_agent_pro_use')->where('ra_shop_id', $this->shop)->update(['cost_micropence' => 5000 * 1_000_000]);

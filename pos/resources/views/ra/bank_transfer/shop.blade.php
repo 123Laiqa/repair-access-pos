@@ -13,7 +13,7 @@
 <div class="bt-packs">@foreach($packs as $k)<form method="POST" action="{{ route('ra.billing.bank.pay') }}">@csrf<input type="hidden" name="kind" value="topup"><input type="hidden" name="item" value="{{ $k->id }}"><input type="hidden" name="token" value="{{ \Illuminate\Support\Str::uuid() }}">
 <b>{{ $B::money((int) $k->price_pence) }}@if($vat) <small style="font-size:14px;font-weight:500">plus VAT</small>@endif</b><span>{{ number_format($k->minutes) }} minutes with Eva</span><button class="btn">Pay by bank transfer</button></form>@endforeach</div></div>
 @elseif($left > 0)<div class="card"><p>You have {{ intdiv($left, 60) }} topped-up minutes with Eva left.</p></div>@endif
-@if($plans)<div class="card"><h2>Repair Agent plans</h2><p class="muted">Pick a plan, then pay for its first month. You get a new reference for each month.</p><p style="margin:0"><a class="btn light" href="{{ route('ra.marketing.plans') }}">See plans and prices</a></p></div>@endif
+@if($plans)<div class="card"><h2>Eva plans</h2><p class="muted">Pick a plan, then pay for its first month. You get a new reference for each month.</p><p style="margin:0"><a class="btn light" href="{{ route('ra.marketing.plans') }}">See plans and prices</a></p></div>@endif
 <div class="card"><h2>Your payments</h2>
 @if($payments->isEmpty())<p class="muted">None yet.</p>@else
 <table class="bt-table"><thead><tr><th>For</th><th>Amount</th><th>Reference</th><th>Date</th><th></th></tr></thead><tbody>

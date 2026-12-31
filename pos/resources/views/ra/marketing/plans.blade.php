@@ -3,7 +3,7 @@
 @section('topbar','Marketing Studio')
 @section('content')
 <div class="page-head"><div><div class="eyebrow">MARKETING</div><h1>Marketing plans</h1>
-<p class="muted">Prices are per shop per month. @if($bank)Pay for a Repair Agent plan by bank transfer and it starts once we have your payment. For other services, Repair Access contacts you first. @else Choosing doesn’t charge you: Repair Access contacts you first, then switches your plan on.@endif</p></div></div>
+<p class="muted">Prices are per shop per month. @if($bank)Pay for an Eva plan by bank transfer and it starts once we have your payment. For other services, Repair Access contacts you first. @else Choosing doesn’t charge you: Repair Access contacts you first, then switches your plan on.@endif</p></div></div>
 @include('ra.marketing._tabs')
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 @if($plans->isEmpty())<div class="card"><p>No plans yet. Repair Access will add them here soon.</p></div>
@@ -16,13 +16,13 @@
 .ag-plans ul{margin:0;padding-left:18px;display:grid;gap:7px;font-size:14px;line-height:1.4}.ag-plans .go{margin-top:auto;padding-top:6px}.ag-plans .go .btn{width:100%}
 @media(max-width:1180px){.ag-plans{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ag-plans{grid-template-columns:1fr}}
 </style>
-<section data-agent-plans><h2>Repair Agent plans</h2>
+<section data-agent-plans><h2>Eva plans</h2>
 <p class="muted">AI help for your shop, with marketing included. @if(!$bank && \App\Services\RaKeepFree::on())<b>Free for now: nothing is charged.</b> @endif Some parts are still being built. We switch each one on when it’s ready.</p>
 <div class="ag-plans">
 @foreach($agent as $p)
 @php $req = $open->get($p->id); @endphp
 <div class="card" data-plan="{{ $p->key }}"><h3>{{ $p->name }}</h3>
-<div class="p">@if($p->price_pence !== null){{ $gbp($p->price_pence) }} <small>a month</small>@else<small>Price to be confirmed</small>@endif</div>
+<div class="p">@if($p->price_pence !== null){{ $gbp(\App\Services\RaBankTransfer::priceFor($p, $req)) }} <small>a month</small>@else<small>Price to be confirmed</small>@endif</div>
 @if($p->summary)<p class="muted" style="margin:0">{{ $p->summary }}</p>@endif
 <ul>@foreach(preg_split('/\r?\n/', (string) $p->features) as $f)@if(trim($f) !== '')<li>{{ trim($f) }}</li>@endif @endforeach @foreach($jobsIn[$p->key] ?? [] as $job)<li>{{ \App\Services\ShopJobs\ShopJobs::JOBS[$job][0] }}</li>@endforeach</ul>
 <div class="go">@if($pay = $req && $req->status === 'requested' ? $due->get($p->id) : null)<p style="margin:0 0 8px"><span class="badge">Waiting for your payment</span></p><a class="btn light" href="{{ route('ra.billing.bank.show', $pay->id) }}">See how to pay</a>
@@ -49,7 +49,7 @@
   @foreach($options as $p)
   @php $req = $open->get($p->id); @endphp
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #eef0f3;padding-top:6px" data-plan="{{ $p->key }}">
-    <div><b>{{ $p->delivery ?: $p->name }}</b><br>@if($p->price_pence !== null)<span style="font-weight:800">£{{ number_format($p->price_pence / 100, 0) }}</span> <span class="muted">a month</span>@else<span class="muted">Price to be confirmed</span>@endif</div>
+    <div><b>{{ $p->delivery ?: $p->name }}</b><br>@if($p->price_pence !== null)<span style="font-weight:800">{{ \App\Services\RaSalesSite::price((int) $p->price_pence) }}</span> <span class="muted">a month</span>@else<span class="muted">Price to be confirmed</span>@endif</div>
     <div>
     @if($req)<span class="badge">{{ $req->status === 'subscribed' ? 'Your plan' : 'Chosen' }}</span>
     @elseif(!$isOwner)
