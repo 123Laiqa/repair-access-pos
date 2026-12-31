@@ -3085,3 +3085,5 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `tillcustomercheck` on live, rolled back: shop 44 has More, and notes, address and source are saved; shops 3, 19, 24 have no New customer window.
 - Undo: revert the merge, or `RA_CHECKOUT_CUSTOMERS_SHOPS=0`.
 - 23:13 UTC: second owner logins added at shops 39 (user 67) and 42 (user 68) on the owner's request. Password link rehearsed for each, nothing sent. The first logins are unchanged. Undo: `loginoff`.
+- 23:19 UTC: approved welcome email sent once to shop 42's owner, accepted by the mail server. Its test booking walks to the last step (Pay at Store), nothing submitted.
+- Shop 39's email not sent: its test booking stops at step 3 of 7, because Pay at Store is saved for buying only, not for repairs. Nothing changed; waits for the owner.
