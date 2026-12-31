@@ -158,7 +158,7 @@ Each page with the switch on. "Ours too" stays after the old words. Nothing that
 | "Create New Account" | Matched: all fifteen boxes in the old order, "View existing", "Create!". "Should Visit Again" is a number of days here, a list there. Ours too: Note, WhatsApp group link, Days to pay, Paperwork in |
 | "Accounts List" | Matched: title, "New Account", the headings. Not possible yet: City; "Export accounts for another shop" |
 | "Import Accounts" | Matched: title, "Download sample", "Preview", the preview's columns, "Import accounts". Not possible yet: "Download template", "Other side of the balances" |
-| "Receive Payment", "Make a Payment" | Matched: titles, the buttons at the top, Date, Account, Note, Currency, XR, Amount, Cash, Bank, Bank Account, "Create!". Ours too: Card, Branch. Different on purpose: ours still opens with Bank chosen, the old one with Cash |
+| "Receive Payment", "Make a Payment" | Matched: titles, the buttons at the top, Date, Account, Note, Currency, XR, Amount, Cash, Bank, Bank Account, "Create!". Receive Payment opens on Cash (owner, 31 Dec). Ours too: Card, Branch |
 | "Journal Voucher" | Title, Date, Account, Note, Amount and "Create!" matched. Different page: theirs has many lines with Debit and Credit; ours moves one amount between two accounts |
 | "Accounts Dashboard" | Matched: title, "Period", "Show", the five quick periods, Account type, Month, Total. Not the same figures, so left: Debit, Credit and Net movement, the five cards, "Is the business growing?" |
 | "Monthly Expenses" | Title and a month box. The rest of the old page can't be told from the list, so it is ours |
@@ -201,13 +201,14 @@ Each page with the switch on. "Ours too" stays after the old words. Nothing that
 | "Settings" | Matched: title, "Save Settings", and the nine settings both have, first and in the old order. On Invoice wording: "About", "Notes & Terms", "Bank Account Details", "Trade-ins" with twelve boxes in the old order. Not possible yet: the fifteen tabs and about a hundred settings we don't have |
 | "Create New User", "Users List" | Different on purpose: the Staff page is shared by every shop |
 
-### For the owner to confirm (part 2)
-1. "Bought" on the trade-ins list is our "You gave"; our typed reason on a return is the old "Note".
-2. "Receive Payment" opens with Cash chosen in the old POS and Bank here. Changing it changes what an untouched form saves.
-3. The page titles "AI Reporting" and "WhatsApp Log" on pages that use no AI and that list emails too.
-4. Three settings whose reach differs a little: "Require a note on sales with a device" (ours: every bulk sale), "Do an exact match on Non-IMEI search" (ours: the search on a bulk sale), "Receipt printer repair terms" (ours: the A4 booking paper).
-5. On a parcel: "Rate" shows the average purchase of a model and "Grand total" the delivery's stored cost.
-6. "Should Visit Again": a list from 1 Week to 1 Month there, a number of days here.
+### Answers to the six open points of part 2 (31 Dec, follow-up commit)
+
+1. "Bought" on the trade-ins list is our "You gave", and a return's typed reason is the old "Note": checked against the old POS by the chat that reads it. No change.
+2. **"Receive Payment" opens on Cash.** Owner, 31 Dec: "Yes, open on Cash". Built for matched shops only. "Make a Payment" still opens on Bank: the answer was about receiving.
+3. "AI Reporting" and "WhatsApp Log" keep the old titles. Our line "It uses no AI." stays on the page.
+4. The three settings keep the old names, and each has a line of ours under it saying where ours reaches further (every bulk sale; the accessory search on a bulk sale; the A4 repair booking paper).
+5. On a parcel, "Rate" is now the one purchase price of a model, or each different price with a comma between ("£90.00 , £112.00"), as the old POS shows it. It was an average. "Grand total" was right.
+6. "Should Visit Again" is still a number of days here. **Open:** the old list is 1 Week, 2 Weeks, 3 Weeks, 4 Weeks, 1 Month; how many days "1 Month" stores has not been read, and choosing 1 Week by itself on a new account would save something an untouched form doesn't save today, which needs the owner's yes.
 
 ## Different on purpose, everywhere
 

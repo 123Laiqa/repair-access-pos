@@ -23,7 +23,7 @@ $raFirst = true;
 @if($k === 'logo')@if($logo)<p><img src="{{ $logo }}" alt="Your logo" style="max-height:70px;max-width:260px;border:1px solid var(--stroke);border-radius:8px;padding:6px;background:#fff"></p>@endif
 @if($o)<div class="field"><label for="w-logo">{{ $w('Logo') }}</label><input id="w-logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp"></div>@if($logo)<label class="ph-check" style="margin-bottom:14px"><input type="checkbox" name="no_logo" value="1"> Take the logo off</label>@endif @endif
 @elseif($k === 'invoice_title')<div class="field"><label for="w-invoice_title">{{ $w('Title on an invoice') }}</label><input id="w-invoice_title" name="invoice_title" maxlength="60" placeholder="Invoice" value="{{ old('invoice_title', $rules['invoice_title']) }}" @readonly(!$o)></div>
-@else<div class="field"><label for="w-{{ $k }}">{{ $w($F[$k][0]) }}</label><textarea id="w-{{ $k }}" name="{{ $k }}" maxlength="{{ $F[$k][1] }}" rows="{{ $F[$k][2] }}" placeholder="{{ $F[$k][3] }}" @readonly(!$o)>{{ old($k, $F[$k][4]) }}</textarea></div>
+@else<div class="field"><label for="w-{{ $k }}">{{ $w($F[$k][0]) }}</label><textarea id="w-{{ $k }}" name="{{ $k }}" maxlength="{{ $F[$k][1] }}" rows="{{ $F[$k][2] }}" placeholder="{{ $F[$k][3] }}" @readonly(!$o)>{{ old($k, $F[$k][4]) }}</textarea>@if($k === 'repair_terms')<small class="tiny" style="display:block">Here these print on the A4 repair booking paper.</small>@endif</div>
 @endif
 @endforeach
 @endforeach

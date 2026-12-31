@@ -202,9 +202,12 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         // The titles in the bar at the top and of the browser tab follow.
         $this->actingAs($this->owner)->get('/pos/accounts/pay?way=out')->assertSee('<title>Make a Payment', false);
         $this->get('/pos/accounts/trial-balance')->assertSee('<title>Trial Balance', false);
-        // The round choices keep the choice that was made, and ours stays the one chosen at first.
+        // Receive Payment opens on Cash, as in the old POS (owner, 31 Dec: "Yes, open on Cash"). Make a Payment keeps Bank, and so does another shop.
         $html = $this->html($this->owner, '/pos/accounts/pay?way=in');
-        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="bank"\s+checked/', $html);
+        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="cash"\s+checked/', $html);
+        $this->assertDoesNotMatchRegularExpression('/name="method" value="bank"\s+checked/', $html);
+        $this->assertMatchesRegularExpression('/<input type="radio" name="method" value="bank"\s+checked/', $this->html($this->owner, '/pos/accounts/pay?way=out'));
+        $this->assertMatchesRegularExpression('/<option value="bank"\s+selected/', $this->html($this->other, '/pos/accounts/pay?way=in'));
         $this->assertStringContainsString('title="Create a new account"', $html);
         $this->assertMatchesRegularExpression('/type="radio" name="by" value="year"\s+checked/', $this->html($this->owner, '/pos/accounts/profit?by=year'));
         // The list of everyone keeps our title: the old one says who is on the list.

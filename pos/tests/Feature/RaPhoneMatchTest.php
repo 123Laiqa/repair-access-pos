@@ -185,6 +185,23 @@ class RaPhoneMatchTest extends TestCase
         $this->assertSame(['at' => ['Added']], OldWords::columns(null, 'extra-costs', ['at' => ['Added']]));
     }
 
+    public function test_a_parcels_rate_and_the_small_texts_where_a_setting_reaches_further(): void
+    {
+        // "Rate" on a parcel is the one purchase price, or each different price, never an average. The average is "Avg Cost".
+        $batch = PhoneStock::save($this->shop, (int) $this->branch->id, (int) $this->owner->id, [
+            ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 13', 'capacity' => '128', 'grade' => 'A', 'colour' => 'Black', 'imei' => $this->imei(1), 'purchase' => '90', 'sale' => '150'],
+            ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 13', 'capacity' => '128', 'grade' => 'A', 'colour' => 'Black', 'imei' => $this->imei(2), 'purchase' => '112', 'sale' => '150'],
+            ['type' => 'Phone', 'make' => 'Apple', 'model' => 'iPhone 14', 'capacity' => '128', 'grade' => 'A', 'colour' => 'Black', 'imei' => $this->imei(3), 'purchase' => '200', 'sale' => '300'],
+        ], ['new_supplier' => 'North Supply', 'reference' => 'D1', 'received_on' => now()->toDateString(), 'request_key' => (string) Str::uuid()]);
+        $id = (int) DB::table('ra_phone_batches')->where('ra_shop_id', $this->shop)->max('id');
+        $this->actingAs($this->owner)->get('/pos/phones/deliveries/'.$id)->assertOk()->assertSeeInOrder(['Rate', 'Avg Cost', '£90.00 , £112.00', '£202.00', '£101.00']); // each price under Rate, their sum under Amount, the average under Avg Cost
+        // Three settings keep the old name, with a line of ours where ours reaches further.
+        $this->get('/pos/phones/settings')->assertOk()->assertSeeInOrder(['Require a note on sales with a device', 'on every bulk sale'])->assertSeeInOrder(['Do an exact match on Non-IMEI search', 'accessory search on a bulk sale']);
+        $this->get('/pos/accounts/wording')->assertOk()->assertSeeInOrder(['Receipt printer repair terms', 'A4 repair booking paper']);
+        // Another trader sees none of it.
+        $this->actingAs($this->other)->get('/pos/phones/settings')->assertOk()->assertDontSee('on every bulk sale')->assertDontSee('Require a note on sales with a device');
+    }
+
     public function test_the_price_pages_show_a_traders_own_phones_and_prices(): void
     {
         config(['ra_phone_layout.match' => '0']); // this part doesn't hang on the words

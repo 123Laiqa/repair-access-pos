@@ -2929,3 +2929,12 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Not possible yet and to confirm: listed for each page in the table file, with six points for the owner at the end of Part 2.
 - Tests: 37 new in five files. Full suite on the final code with `main` at PR 519 merged in, four parts, SQLite: 3,909 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). A first run found that one page had left the matched menu, which Eva's page list reads; fixed, and the run repeated. MariaDB was not available here.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, at once. Or revert the merge.
+
+## 31 Dec 2026: old POS match, follow-up after the owner's answers (branch `claude/dreamy-thompson-xxlnp2`, after d6d6ecf, NOT released)
+
+- **Receive Payment opens on Cash** for a matched shop (owner, 31 Dec: "Yes, open on Cash"). Make a Payment and every other shop still open on Bank.
+- **Rate on a parcel** shows the one purchase price of a model, or each different price with a comma between, as the old POS does. It showed an average.
+- Three settings that keep the old name have a line of ours under them where ours reaches further.
+- Same switch, no migration, nothing with the switch off. Tests: `RaPhoneMatchTest` (6), `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite: being run on this code; the result is added here when it ends.
+- Open: "Should Visit Again" as a list (days for "1 Month" not read yet; the default needs the owner's yes).
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.
