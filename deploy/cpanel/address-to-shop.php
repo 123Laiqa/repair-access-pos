@@ -44,4 +44,5 @@ if ($mode === 'try') { DB::beginTransaction(); try { $move(); $pages('after the 
 if ($mode !== 'apply') exit("FAIL: look, try, apply or undo\n");
 umask(0077); @mkdir($keep, 0700, true); $copy = json_encode(['sites' => DB::table(F::TABLE)->whereIn('host', $hosts)->get(), 'setups' => DB::table('ra_hosting_setups')->where('domain', $d)->get()]);
 if (!file_put_contents("$keep/last.json", $copy) || !file_put_contents("$keep/$d-".gmdate('Ymd-His').'.json', $copy)) exit("FAIL: no copy kept; nothing changed\n");
-DB::transaction($move); $pages('after the move'); echo "ADDRESS=moved\n";
+DB::transaction($move); if ($j['unseen'] ?? []) echo '  last seen cleared: '.DB::table(F::TABLE)->whereIn('host', $j['unseen'])->where('last_seen_at', '>=', '2026-12-31 10:28:00')->where('last_seen_at', '<', '2026-12-31 10:29:00')->update(['last_seen_at' => null])."\n"; // an earlier look of ours had set it
+$pages('after the move'); echo "ADDRESS=moved\n";
