@@ -15,6 +15,7 @@
 @endforeach
 </div></div>
 <div id="pl-groups">
+@include('ra.connector._plugin')
 @foreach($cards as $group => $items)
 <section class="pl-group" data-pl-group><h2>{{ $group }}</h2><div class="pl-grid">
 @foreach($items as $c)

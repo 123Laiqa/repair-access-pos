@@ -1,6 +1,7 @@
 <?php
 
 // Eva works the POS during a call (owner, 25 Dec 2026). Blank means nobody. Address patterns are matched whole.
+// The Claude and ChatGPT connectors follow the same lists (owner, 31 Dec 2026), read through App\Services\AgentPro\HandsRules. A change here changes all of them.
 return [
     'shops' => (string) env('RA_EVA_HANDS_SHOPS', ''),
 
@@ -17,6 +18,9 @@ return [
         '/pos/notifications/read-all', '/pos/repair-notifications/[^/]+/read', '/pos/customer-complaint-notifications/read',
         '/pos/reports/view/[^/]+/star', '/pos/dashboard/layout',
     ],
+
+    // The addresses above that save one price. Eva hears the price said, so she saves it; an assistant that types (Claude, ChatGPT) asks for a yes first.
+    'one_price' => ['/pos/grids/repairs/cell', '/pos/grids/devices/(price|cell)', '/pos/grids/accessories/price', '/pos/price-grid/cell', '/pos/prices/[a-z0-9]+/cell'],
 
     // Prices and products: she says what will be saved, and the person's spoken go-ahead is enough (owner, 26 Dec 2026). One go-ahead covers the
     // whole job. Deleting never counts. An old dashboard App price tells every app user, so she always asks once before it (owner, 26 Dec 2026, for SPT).
@@ -43,6 +47,7 @@ return [
         '/pos/staff/[^/]+/(reset-two-step|permanent)', '/pos/staff/rules/two-step', '/pos/customers/[^/]+/erase', '/pos/customer-service-access/.*',
         '/pos/settings/plan/.*', '/pos/subscriptions/.*', '/pos/billing/.*', '/pos/wallet/.*', '/pos/support-access/.*',
         '/pos/settings/(stripe|paypal|pay-later/.*|card-terminals.*)', '/pos/stripe-settings/.*', '/pos/integrations/.*',
+        '/pos/connected-apps(/.*)?', // who is connected to Claude or ChatGPT, and the Yes cards for them: no assistant may answer its own card
         '/pos/shop-jobs/.*', '/pos/logins/.*', '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/close-or-reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva(/(?!alerts$|reminders$|remembers$).*)?', '/pos/agent/.*', '/pos/my-emails/(eva|[0-9]+/send)', '/pos/marketing/sell/eva', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
         // Old dashboard: these message every app user, turn someone away or can't be undone. Editing (with an id) needs the tap only.
         '/pos/app-management/spt/do/((brand|device|model|product|category)-delete/.*|product-save|broadcast|reorder|customer-status/.*|device-reject/.*)',

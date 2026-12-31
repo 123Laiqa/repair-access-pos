@@ -48,6 +48,8 @@ class RaRequireMfa
             }
             return $next($request);
         }
+        // Connecting an assistant, or opening its Yes card, carries on by itself after the code.
+        if (in_array($route, ['ra.connector.authorize', 'ra.connector.card'], true) && $request->isMethod('GET')) $session->put('url.intended', $request->fullUrl());
         // Approved seven-day setup window for new shop accounts: everything except sensitive actions until the deadline.
         if (!$u->hasMfa() && ($window = app(\App\Services\RaMfaDeferral::class)->active($u))) {
             if (\App\Services\RaMfaDeferral::protectedRoute($route)) return $this->setupFirst($request);
