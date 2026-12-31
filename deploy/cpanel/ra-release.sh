@@ -1111,6 +1111,11 @@ exchangetest)
   # Our own practice Buy and Sell orders (made-up address): look, or cancel so their stock goes back.
   "$PHP" "$ROOT/deploy/cpanel/exchange-test-cancel.php" "$L" "$CTL/exchange-test.json" 2>&1 | tail -20
   ;;
+sociallook)
+  # Read-only: addresses and kinds of social link per shop, then the CRM clients.
+  "$PHP" "$ROOT/deploy/cpanel/social-look.php" "$L" 3 18 19 20 21 22 23 26 27 28 29 30 31 32 33 36 37 38 39 40 41 42 43 44 45 49 2>&1 | tail -40
+  "$PHP" "$ROOT/crm/contacts/company-look.php" "$H/soft-access-crm" 2>&1 | tail -80 | cut -c1-150
+  ;;
 branchphone)
   # One branch phone, from the private control file: looks, or sets that one field.
   "$PHP" "$ROOT/deploy/cpanel/branch-phone.php" "$L" "$CTL/branch-phone.json" 2>&1 | tail -20
