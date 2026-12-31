@@ -129,6 +129,7 @@ $key = (string) App\Services\RaPlatformAccounts::get('gemini', 'api_key');
 if (!$u || $key === '') exit("Eva is not connected, or the test shop has no owner.\n");
 Illuminate\Support\Facades\Auth::setUser($u);
 $at = $argv[2] ?? 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+if (getenv('EVA_PLAIN')) config(['ra_eva_expressions.shops' => '0']);
 // The same set-up as a real call at this shop, sounds and plans included.
 $setup = App\Services\AgentPro\EvaExpressions::add(App\Services\AgentPro\EvaCost::add(EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live'), $u), $shop);
 echo 'human sounds asked for: '.(str_contains(json_encode($setup), 'Small human sounds') ? 'yes' : 'no')."\n";

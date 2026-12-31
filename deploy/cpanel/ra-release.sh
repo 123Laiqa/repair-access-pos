@@ -913,6 +913,11 @@ chatsnow)
   (cd "$L" && "$PHP" artisan ra:eva-folders --no-ansi && "$PHP" artisan ra:sales-site --no-ansi) 2>&1 | tail -40
   ;;
 
+evatestplain)
+  # As evatest, without the small human sounds, to compare. In that run only.
+  RA_EVA_EXPRESSIONS_SHOPS=0 EVA_PLAIN=1 timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
+  ;;
+
 evatest)
   # Asks the real voice service sample questions with Eva's training. Sample questions only; no shop records; never prints the key.
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
