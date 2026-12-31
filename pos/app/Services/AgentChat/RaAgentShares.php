@@ -3,7 +3,7 @@
 namespace App\Services\AgentChat;
 
 use App\Models\User;
-use App\Services\AgentPro\{AgentProSettings, EvaVoice};
+use App\Services\AgentPro\{AgentProSettings, EvaTopups, EvaVoice};
 use App\Services\RaSupportChat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,11 +22,12 @@ final class RaAgentShares
     {
         $tier = AgentProSettings::ready() ? AgentProSettings::tier($shop) : null;
         $voice = EvaVoice::on($shop) && EvaVoice::hasKey();
-        $own = EvaVoice::testing() ? null : $tier; // while testing, the daily limit replaces the plan's minutes
+        $own = EvaVoice::testing($shop) ? null : $tier; // while testing, the daily limit replaces the plan's minutes
+        $trial = $voice && RaAgentTrial::seconds($shop) !== null ? [(int) config('ra_agent_typed.trial_eva_minutes'), 'trial'] : null; // one pot for both ways of talking
         return [
             'messages' => [$tier ? $tier['messages'] : (int) config('ra_agent_chat.day_messages'), 'day'],
-            'ptt' => !$voice ? [0, 'day'] : ($own && $own['ptt'] > 0 ? [$own['ptt'], 'month'] : [EvaVoice::dayMinutes($shop, 'ptt'), 'day']),
-            'live' => !$voice ? [0, 'day'] : ($own ? [$own['voice'], 'month'] : [EvaVoice::dayMinutes($shop, 'live'), 'day']),
+            'ptt' => !$voice ? [0, 'day'] : $trial ?? ($own && $own['ptt'] > 0 ? [$own['ptt'], 'month'] : [EvaVoice::dayMinutes($shop, 'ptt'), 'day']),
+            'live' => !$voice ? [0, 'day'] : $trial ?? ($own ? [$own['voice'], 'month'] : [EvaVoice::dayMinutes($shop, 'live'), 'day']),
         ];
     }
 
@@ -54,7 +55,7 @@ final class RaAgentShares
         if ($u->ra_role === 'owner') {
             [$all, $given] = [self::plan($shop)[$kind][0], (int) $staff->sum($kind)];
             // Minutes given out from a plan's month can add up to more than one test day: the owner is not shut out by that.
-            return $kind !== 'messages' && $given >= $all && EvaVoice::testing() ? $all : max(0, $all - $given);
+            return $kind !== 'messages' && $given >= $all && EvaVoice::testing($shop) ? $all : max(0, $all - $given);
         }
         return (int) ($staff->firstWhere('id', (int) $u->id)->$kind ?? 0);
     }
@@ -64,7 +65,7 @@ final class RaAgentShares
     {
         $shop = (int) $u->ra_shop_id;
         if (!$limit = self::limit($u, $kind)) return 0;
-        $since = self::plan($shop)[$kind][1] === 'month' ? now()->startOfMonth()->toDateString() : now()->toDateString();
+        $since = match (self::plan($shop)[$kind][1]) { 'month' => now()->startOfMonth()->toDateString(), 'trial' => RaAgentTrial::since($shop), default => now()->toDateString() };
         $who = $u->ra_role === 'owner' ? User::query()->where('ra_shop_id', $shop)->where('ra_role', 'owner')->pluck('id') : [$u->id];
         $used = (int) DB::table('ra_agent_people_use')->where('ra_shop_id', $shop)->whereIn('user_id', $who)->where('day', '>=', $since)->sum(self::KINDS[$kind]);
         $mine = $limit * ($kind === 'messages' ? 1 : 60) - $used;
@@ -76,13 +77,14 @@ final class RaAgentShares
     /** For the message box: which buttons to show, and what to say when one is used up. */
     public static function buttons(User $u): array
     {
-        $out = ['messages' => self::left($u, 'messages')];
+        $out = ['messages' => self::left($u, 'messages')]; $extra = EvaTopups::forPerson($u);
         foreach (['ptt', 'live'] as $k) {
             $limit = self::limit($u, $k);
-            $left = $limit ? self::left($u, $k) : 0;
+            $left = ($limit ? self::left($u, $k) : 0) + $extra;
             // A new month only helps when the month itself is used up; until then more comes back tomorrow.
-            $month = self::plan((int) $u->ra_shop_id)[$k][1] === 'month' && $limit && self::monthGone($u, $k, $limit);
-            $out[$k] = ['on' => $limit > 0, 'seconds' => $left, 'back' => $month ? 'next month' : 'tomorrow'];
+            $per = self::plan((int) $u->ra_shop_id)[$k][1];
+            $month = $per === 'month' && $limit && self::monthGone($u, $k, $limit);
+            $out[$k] = ['on' => $limit > 0 || $extra > 0, 'seconds' => $left, 'back' => $per === 'trial' ? 'when you upgrade' : ($month ? 'next month' : 'tomorrow')];
         }
         return $out;
     }

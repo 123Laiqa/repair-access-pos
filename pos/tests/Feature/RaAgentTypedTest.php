@@ -184,6 +184,8 @@ class RaAgentTypedTest extends TestCase
     public function test_stock_of_a_product_is_set_or_added_with_a_tap(): void
     {
         foreach ([['USB-C cable 1m', $this->shop->id, 40], ['USB-C cable 2m', $this->shop->id, 4], ['Tempered glass iPhone 14', $this->shop->id, 30], ['Lightning cable', $this->other->ra_shop_id, 8]] as [$n, $s, $q]) { $id = DB::table('ra_products')->insertGetId(['ra_shop_id' => $s, 'sku' => md5($n), 'name' => $n, 'category' => 'Accessories', 'price_pence' => 799, 'cost_pence' => 0, 'vat_bps' => 2000, 'serialized' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]); if ($s === $this->shop->id) DB::table('ra_stocks')->insert(['ra_shop_id' => $s, 'ra_branch_id' => $this->a->id, 'ra_product_id' => $id, 'quantity' => $q, 'created_at' => now(), 'updated_at' => now()]); }
+        $this->say($this->till, 'sell a usb c cabel', null, [], [['check_products', ['names' => ['USB C cable', 'lightning cable']]]], 'Which one?');
+        $this->assertStringContainsString('USB-C cable 1m', $this->told()); $this->assertStringContainsString('£7.99', $this->told()); $this->assertStringContainsString('Not in the shop', $this->told()); $this->assertStringNotContainsString('40', $this->told()); // no count
         $job = fn ($p, $n, $more) => [['stock_job', ['items' => [['product' => $p, 'count' => $n, 'more' => $more]]]]];
         $r = $this->say($this->manager, 'add 20 usb c cables', null, [], $job('USB-C cables', 20, true), 'Which one?');
         $this->assertStringContainsString('USB-C cable 1m, USB-C cable 2m', $this->told());
@@ -193,6 +195,8 @@ class RaAgentTypedTest extends TestCase
         $card = collect($r->json('messages'))->last()['data'];
         $this->assertSame([[60, 40], [25, 30]], array_map(fn ($x) => [$x['stock'], $x['had']], $card['rows']));
         $r = $this->say($this->manager, 'yes', $r->json('chat'), [], [['price_job', ['agreed' => 'yes']]], 'All added.');
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+        $r = $this->say($this->manager, 'ok', $r->json('chat'), [], "That's saved. Anything else?"); // without even trying
         $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
         $this->assertContains("USB-C cable 1m 40 @{$this->a->id}", $this->stock());
         $this->postJson("/pos/agent/jobs/{$card['id']}", ['answer' => 'yes', 'chat' => $r->json('chat')])->assertOk();
@@ -222,6 +226,15 @@ class RaAgentTypedTest extends TestCase
         $this->get("/pos/repairs/fast/new?add=$id")->assertOk();
     }
 
+    public function test_two_repairs_in_one_message_go_on_one_booking(): void
+    {
+        $this->model('Apple', 'iPhone 13', ['Screen replacement' => '90.00', 'Battery replacement' => '45.00', 'Back glass' => '65.00']);
+        $r = $this->say($this->owner, 'book ip13 screen and battery', null, [], [['check_models', ['models' => [['model' => 'iPhone 13', 'brand' => 'Apple']], 'repair' => 'screen, battery']]], [['book_repair', ['model' => 'iPhone 13', 'repair' => 'screen and battery']]]);
+        $this->assertStringContainsString('£90', $this->told()); $this->assertStringContainsString('£45', $this->told()); $this->assertStringNotContainsString('£65', $this->told());
+        $ids = DB::table('ra_repair_services')->where('ra_shop_id', $this->shop->id)->pluck('id', 'repair_name');
+        $this->assertSame('/pos/repairs/fast/new?add='.$ids['Screen replacement'].','.$ids['Battery replacement'], urldecode($r->json('do.calls.0.a.url')));
+    }
+
     public function test_it_never_says_a_price_nobody_gave_it(): void
     {
         $page = ['page' => 'Book Repair', 'on_the_booking' => ['device' => 'Apple iPhone 14', 'repairs' => [['repair' => 'Screen', 'price' => '£81.00']], 'total' => '£81.00']];
@@ -234,6 +247,48 @@ class RaAgentTypedTest extends TestCase
         $this->assertSame('Apple iPhone 14, Screen £81.00. Shall I book it in?', collect($r->json('messages'))->last()['text']);
         $r = $this->say($this->owner, 'how much is an s23 screen', $r->json('chat'), [], 'It is £77.50. Anything else?', 'It is £77.50. Anything else?');
         $this->assertStringNotContainsString('£', collect($r->json('messages'))->last()['text']);
+        // Change is worked out from two amounts it knows. "Sold" is a claim like any other.
+        $r = $this->say($this->owner, 'cable is 7.99, they gave 10', $r->json('chat'), [], 'That is £2.01 change. Shall I complete the sale?');
+        $this->assertStringContainsString('£2.01', collect($r->json('messages'))->last()['text']);
+        $turn = $this->say($this->owner, 'yes', $r->json('chat'), [], [['press', ['button' => 'Complete sale', 'agreed' => 'yes']]])->json('do.turn');
+        $r = $this->step($this->owner, ['turn' => $turn, 'results' => [['waiting' => 'Nothing is saved yet.']]], 'Sold.');
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+    }
+
+    public function test_it_never_says_sold_saved_or_booked_unless_the_pos_did_it(): void
+    {
+        $claims = new \ReflectionMethod(RaAgentTyped::class, 'claims'); $claims->setAccessible(true);
+        foreach (["I've completed the sale with £10 cash.", 'I have completed the sale, anything else?', 'The sale is completed.', 'Sold.', 'Sale complete!', 'All booked in.', "That's sold for £7.99.", 'OK, booked.', 'The booking has been completed.', 'You have sold one cable.', 'Payment taken.', "It's all done."] as $x) $this->assertNotNull($claims->invoke(null, $x), $x);
+        foreach (["I've saved that.", 'The price has been updated.', 'Saved.', "I've added the customer.", 'I have set the price to £50.', 'That’s now saved.', 'Stock updated.', "I've changed it to £60."] as $x) $this->assertSame('save', $claims->invoke(null, $x), $x);
+        foreach (['Shall I complete the sale?', 'Is it booked in?', "I've added the cable to the basket.", "I've filled in £10.", 'Nothing is saved yet.', "It isn't booked yet.", 'Tap Yes and the sale is completed.', 'Once it is saved, I can book it.', 'Your completed sales are on the screen.', "I've opened Reports.", 'You can see repairs due today.', "I've set up the booking.", 'The screen repair is £81.', 'Which repairs are done?', 'Press Save when it is ready.'] as $x) $this->assertNull($claims->invoke(null, $x), $x);
+        $end = fn ($r) => collect($r->json('messages'))->last()['text'];
+
+        // What went wrong on 30 December: the cash typed while the card waits, a look, and then "completed".
+        $chat = $this->say($this->owner, 'sell a usb c cable cash', null, [], [['press', ['button' => 'Complete sale']]]);
+        $r = $this->step($this->owner, ['turn' => $chat->json('do.turn'), 'results' => [['waiting' => 'Nothing is saved yet.']]], 'Please tap Yes on the card.');
+        $wait = ['page' => '/pos/checkout', 'waiting' => true];
+        $r = $this->say($this->owner, 'they gave a tenner', $chat->json('chat'), $wait, [['look']]);
+        $this->assertStringContainsString('call fill with just that box', $this->told());
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Checkout']]], "I've completed the sale with £10 cash.");
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', $end($r));
+        $turn = $r->json('do.turn'); $this->assertNotNull($turn); // kept, so the tap is heard
+        // The tap, refused by the POS and then accepted.
+        $r = $this->step($this->owner, ['turn' => $turn, 'told' => 'The person tapped yes, but the POS did not accept it, so it is not saved.'], 'The sale is completed.');
+        $this->assertStringStartsWith("That isn't saved yet.", $end($r));
+        $r = $this->say($this->owner, 'try again', $chat->json('chat'), $wait, 'Tap Yes on the card.');
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'told' => 'The person tapped yes and the POS has carried it out.'], 'The sale is completed.');
+        $this->assertSame('The sale is completed.', $end($r));
+        // Later it may say so again when asked, but a new sale needs its own.
+        $this->assertSame("Yes, it's sold.", $end($this->say($this->owner, 'did it go through', $chat->json('chat'), [], "Yes, it's sold.")));
+        $this->assertStringNotContainsString('sold', $end($this->say($this->owner, 'now sell a charger 14.99', $chat->json('chat'), [], "I've sold the charger.")));
+        // An earlier save in the same job doesn't make a later step done, however many looks come between.
+        $r = $this->say($this->owner, 'do both', $chat->json('chat'), [], [['press', ['button' => 'Save']]]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['saved' => 'The POS has carried it out.']]], [['press', ['button' => 'Next']]]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['pressed' => true]]], [['look']]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Book Repair']]], "I've saved the price. The repair is booked.");
+        $this->assertStringNotContainsString('booked', $end($r));
+        // With no step at all, nothing was done.
+        $this->assertStringNotContainsString('completed', $end($this->say($this->manager, 'sell a cable', null, [], "I've completed the sale.")));
     }
 
     public function test_roles_are_kept(): void
@@ -300,6 +355,17 @@ class RaAgentTypedTest extends TestCase
         $r = $this->say($this->owner, 'yes', $r->json('chat'), [], [['press', ['button' => 'Add to stock', 'agreed' => 'yes']]]);
         $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['waiting' => 'Nothing is saved yet.']]], 'That has been added to stock.');
         $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+        // A yes to the booking also answers "Book without it?", and nothing else.
+        $r = $this->say($this->owner, 'shall we', $r->json('chat'), [], 'Shall I book it in?');
+        $r = $this->say($this->owner, 'yes', $r->json('chat'), [], [['press', ['button' => 'Confirm booking', 'agreed' => 'yes']]]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['pressed' => true, 'buttons' => ['Add IMEI', 'Book without it']]]], [['press', ['button' => 'Book without it']], ['press', ['button' => 'Send text']]]);
+        $this->assertStringContainsString('gave no IMEI', $this->told());
+        $this->assertSame(['yes', null], [$r->json('do.calls.0.a.agreed'), $r->json('do.calls.1.a.agreed')]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['waiting' => 'Nothing is saved yet.'], ['error' => 'No.']]], 'I have booked it in. Anything else?');
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+        $r = $this->say($this->owner, 'sell a cable', $r->json('chat'), [], [['open_page', ['page' => 'Checkout', 'search' => 'cable']]]);
+        $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Checkout']]], 'One moment.');
+        $this->assertStringContainsString('search_not_done', $this->told());
         // A press that only moved the page on is never reported as done.
         $r = $this->say($this->owner, 'book it in', $r->json('chat'), [], [['press', ['button' => 'Next']]]);
         $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['pressed' => true]]], 'One more step.');
@@ -315,7 +381,9 @@ class RaAgentTypedTest extends TestCase
             $this->assertStringStartsWith('/pos/prices', $r->json('go'));
         }
         $this->assertSame('/pos/repairs/fast/new', parse_url($this->say($this->owner, 'book iphone 14 repair', null, [], 503, 503, 503)->json('go'), PHP_URL_PATH));
-        foreach (['s22 chargin port 60 now not 55' => '/pos/prices', 'tecno spark 20 scren 55 pounds add plz' => '/pos/prices', 'add custmer ali' => '/pos/customers', 'custmer wants money back for case' => '/pos/returns', 'add 20 usb c cables to stock' => '/pos/stock/add'] as $x => $to)
+        $this->model('Apple', 'iPhone 13', ['Screen replacement' => '90.00']);
+        $r = $this->say($this->owner, 'book nokia 3310 repair', null, [], 429); $this->assertStringContainsString('You can add it on that page', $r->json('messages.1.text')); $this->assertStringNotContainsString("can't find", $r->json('messages.1.text'));
+        foreach (['new repair iphone 15 pro screen customer jo bloggs' => '/pos/repairs/fast/new', 's22 chargin port 60 now not 55' => '/pos/prices', 'tecno spark 20 scren 55 pounds add plz' => '/pos/prices', 'add custmer ali' => '/pos/customers', 'custmer wants money back for case' => '/pos/returns', 'add 20 usb c cables to stock' => '/pos/stock/add'] as $x => $to)
             if ($to !== '/pos/stock/add' || config('ra_pos_tools.stock_wizard')) $this->assertSame($to, parse_url((string) $this->say($this->owner, $x, null, [], 429)->json('go'), PHP_URL_PATH), $x);
         $this->assertSame('Here.', collect($this->say($this->owner, 'open stock', null, [], 503, 503, 'Here.')->json('messages'))->last()['text']); // busy for a moment only
         config(['ra_eva_hands.shops' => '0']);
@@ -345,5 +413,68 @@ class RaAgentTypedTest extends TestCase
         DB::table('ra_support_chat_messages')->insert(['thread_id' => $r->json('chat'), 'sender' => 'support', 'body' => 'Hello, I can help.', 'created_at' => now()]);
         $this->say($this->owner, 'thanks, the printer is stuck', $r->json('chat'))->assertOk();
         $this->assertSame([], $this->sent);
+    }
+
+    public function test_the_trial_is_limited_by_day_and_by_days_and_a_plan_ends_it(): void
+    {
+        $end = fn ($r) => collect($r->json('messages'))->last()['text']; $id = $this->shop->id;
+        config(['ra_agent_typed.shops' => '', 'ra_agent_typed.trial_shops' => '', 'ra_eva_hands.shops' => '0']);
+        $this->say($this->owner, 'how much is an s23 screen', null, [], 'Hello.')->assertOk()->assertJsonPath('trial', null); $this->assertSame([], $this->sent); // off
+        // On: Google answers, and the shop's calls do not get her hands with it. Full use wins over the trial.
+        config(['ra_agent_typed.trial_shops' => (string) $id, 'ra_agent_typed.trial_messages' => 3]);
+        $this->assertFalse(\App\Services\AgentPro\EvaHands::on($this->owner));
+        $this->actingAs($this->owner)->get('/pos/agent')->assertOk()->assertSee('rc-trial', false)->assertSee('ra-eva-hands.js', false);
+        $this->say($this->owner, 'hi', null, [], 503, 503, 503)->assertJsonPath('trial.left', 3); // no answer, no charge
+        $r = $this->say($this->owner, 'open stock', null, [], [['open_page', ['page' => 'Stock']]])->assertJsonPath('trial.left', 2); $this->assertNotNull($r->json('do.turn'));
+        $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Stock']]], 'Here it is.')->assertOk()->assertJsonPath('trial.left', 2);
+        $this->assertFalse(\App\Services\AgentPro\EvaHands::on($this->owner));
+        $this->actingAs($this->owner)->postJson('/pos/eva/labels', ['texts' => ['Save']])->assertOk();
+        // One count for the whole shop. The neighbour is not in it.
+        $this->say($this->till, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 1);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 0);
+        $r = $this->say($this->owner, 'i want to add iphone 15 lcd repair prices', null, [], 'No.')->assertOk(); $this->assertSame([], $this->sent);
+        $this->assertStringContainsString("Today's 3 trial messages are used up. More come tomorrow, or you can upgrade at any time", $end($r)); $this->assertStringStartsWith('/pos/prices', $r->json('go'));
+        $this->assertStringNotContainsString('few minutes', $end($r));
+        $this->say($this->other, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertSame([], $this->sent);
+        // Upgrade works when nothing is left, asks the team and changes nothing.
+        $this->assertStringContainsString('answer here with the plans', $end($this->say($this->owner, 'Upgrade'))); $this->assertStringContainsString('Only the shop owner', $end($this->say($this->till, 'can i upgrade please')));
+        $this->assertSame(0, DB::table('ra_agent_pro_shops')->where('ra_shop_id', $id)->count()); $this->assertSame([], $this->sent);
+        // Fresh the next day, over after the fourteenth.
+        $this->travel(1)->days(); $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 2);
+        $this->travel(12)->days(); $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 2)->assertJsonPath('trial.over', false);
+        $this->travel(1)->days(); $r = $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.over', true); $this->assertSame([], $this->sent); $this->assertStringContainsString('trial of the full Repair Agent chat has ended', $end($r));
+        // A plan, or full use, has no trial limit.
+        DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $id, 'tier' => 'standard', 'created_at' => now(), 'updated_at' => now()]);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);
+        DB::table('ra_agent_pro_shops')->delete(); config(['ra_agent_typed.shops' => (string) $id, 'ra_eva_hands.shops' => (string) $id]);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);
+    }
+
+    public function test_the_trial_has_ten_minutes_of_eva_in_total_for_the_whole_shop(): void
+    {
+        $this->freezeTime(); $id = $this->shop->id; Http::fake(['*auth_tokens*' => Http::response(['name' => 'auth_tokens/sample'])]);
+        config(['ra_agent_typed.shops' => '', 'ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => '0', 'ra_agent_pro.voice_shop_minutes' => '']);
+        $left = fn (string $m = 'live') => \App\Services\AgentPro\EvaVoice::personLeft($this->owner, $m);
+        $this->assertSame([600, 600], [$left(), $left('ptt')]); // off: ten a day each, as before
+        config(['ra_agent_typed.trial_shops' => 'all']);
+        $talk = function (int $s, string $mode = 'live') {
+            $c = $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => $mode])->assertOk()->json('call'); $this->travel($s)->seconds();
+            $this->postJson('/pos/eva/end', ['call' => $c, 'talked' => $s])->assertOk();
+        };
+        $talk(240); $this->assertSame([360, 360], [$left(), $left('ptt')]); // one pot
+        $this->travel(1)->days(); $this->assertSame(360, $left()); // no more the next day
+        $talk(60, 'ptt'); $talk(290); $this->assertSame([10, 10], [$left(), $left('ptt')]);
+        $this->postJson('/pos/eva/start')->assertStatus(429)->assertJsonPath('message', 'Your trial minutes with Eva are used up. You can upgrade at any time.');
+        $b = \App\Services\AgentChat\RaAgentShares::buttons($this->owner); $this->assertTrue($b['live']['on']); $this->assertSame('when you upgrade', $b['live']['back']);
+        $this->actingAs($this->owner)->get('/pos/agent/usage')->assertOk()->assertSee('10 minutes in the trial', false);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 9)->assertJsonPath('trial.eva', 10); // typing is counted apart; the call began the days
+        $this->assertSame(now()->subDay()->toDateString(), substr((string) DB::table('ra_agent_shops')->where('ra_shop_id', $id)->value('typed_from'), 0, 10));
+        // The neighbour has a pot of its own. Shops with their own or longer minutes, and full use, keep what they have.
+        $this->assertSame(600, \App\Services\AgentPro\EvaVoice::secondsLeft((int) $this->other->ra_shop_id));
+        config(['ra_agent_pro.voice_shop_minutes' => "$id:20"]); $this->assertGreaterThan(600, $left());
+        config(['ra_agent_pro.voice_shop_minutes' => '', 'ra_agent_typed.shops' => (string) $id]); $this->travel(1)->days(); $this->assertSame([600, 600], [$left(), $left('ptt')]);
+        config(['ra_agent_typed.shops' => '']);
+        DB::table('ra_agent_pro_use')->where('ra_shop_id', $this->other->ra_shop_id)->delete(); DB::table('ra_agent_shops')->updateOrInsert(['ra_shop_id' => $this->other->ra_shop_id], ['typed_from' => now()->subDays(14)->toDateString()]);
+        $this->assertSame(0, \App\Services\AgentPro\EvaVoice::secondsLeft((int) $this->other->ra_shop_id)); // over after fourteen days
     }
 }

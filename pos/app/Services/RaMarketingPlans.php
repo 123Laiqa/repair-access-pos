@@ -81,14 +81,20 @@ final class RaMarketingPlans
         return (string) (($plan->service ?? null) ?: $plan->name);
     }
 
+    /** The plans a shop picks one of. */
+    public static function sameService(object $plan): array
+    {
+        return DB::table('ra_marketing_plans')->get()->filter(fn ($p) => self::serviceOf($p) === self::serviceOf($plan))->pluck('id')->all();
+    }
+
     /** Saves the shop's choice of a plan. Nothing is charged here. */
     public static function choose(int $shop, object $plan, int $actor): void
     {
         DB::transaction(function () use ($shop, $plan, $actor) {
             // Shops can combine services: a new choice only replaces a pending choice for the same service.
-            $sameService = DB::table('ra_marketing_plans')->get()->filter(fn ($p) => self::serviceOf($p) === self::serviceOf($plan))->pluck('id');
-            DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'requested')->whereIn('plan_id', $sameService)
-                ->update(['status' => 'cancelled', 'updated_at' => now()]);
+            $old = DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'requested')->whereIn('plan_id', self::sameService($plan))->pluck('id')->all();
+            DB::table('ra_marketing_plan_requests')->whereIn('id', $old)->update(['status' => 'cancelled', 'updated_at' => now()]);
+            RaBankTransfer::drop($old, $actor);
             DB::table('ra_marketing_plan_requests')->insert(['ra_shop_id' => $shop, 'plan_id' => $plan->id, 'requested_by' => $actor, 'status' => 'requested',
                 'price_pence' => $plan->price_pence, 'created_at' => now(), 'updated_at' => now()]);
         });

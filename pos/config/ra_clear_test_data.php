@@ -21,7 +21,7 @@ return [
         'ra_stripe_stock_reservations' => null, 'ra_gift_cards' => null, 'ra_gift_card_entries' => null, 'ra_loyalty_entries' => null, 'ra_loyalty_balances' => null, 'ra_staff_commission_lines' => null,
         'ra_cash_sessions' => null, 'ra_cash_entries' => null, 'ra_cash_counts' => null, 'ra_estimates' => null, 'ra_estimate_lines' => ['ra_estimate_id', 'ra_estimates'],
         // Website and trade website orders, bookings and enquiries
-        'ra_storefront_requests' => null, 'ra_storefront_order_reads' => null, 'ra_storefront_dispatch_notices' => null, 'ra_storefront_invoice_notices' => null, 'ra_storefront_refund_notices' => null, 'ra_website_enquiries' => null,
+        'ra_storefront_requests' => null, 'ra_sample_orders' => null, 'ra_storefront_order_reads' => null, 'ra_storefront_dispatch_notices' => null, 'ra_storefront_invoice_notices' => null, 'ra_storefront_refund_notices' => null, 'ra_exchange_payouts' => null, 'ra_website_enquiries' => null,
         'ra_trade_web_orders' => null, 'ra_trade_web_order_lines' => null, 'ra_public_repair_requests' => null, 'ra_w123_booking_idempotency' => null, 'ra_appointment_reminders' => null,
         'ra_google_calendar_events' => ['ra_public_repair_request_id', 'ra_public_repair_requests'], 'ra_booking_copy_deliveries' => null,
         // Devices bought from people
@@ -59,7 +59,7 @@ return [
         'ra_trade_orders' => 'also belongs to the other shop', 'ra_trade_order_lines' => 'also belongs to the other shop', 'ra_trade_jobs' => 'also belongs to the other shop',
         'ra_supplier_catalogue_items' => 'the supplier\'s own list', 'ra_marketing_contacts' => 'people, not orders', 'ra_sms_preferences' => 'the customer\'s own choice', 'ra_spt_part_views' => 'numbers of views on the other system\'s website, not orders', 'ra_spt_sync_state' => 'the other system\'s record of the copy',
         'ra_stripe_webhook_events' => 'the payment company\'s own log', 'ra_website_fulfilment' => 'a delivery setting', 'ra_customers' => 'customers are kept',
-        'ra_expenses' => 'the shop\'s own expenses', 'ra_sms_credit_ledger' => 'text messages paid for',
+        'ra_expenses' => 'the shop\'s own expenses', 'ra_sms_credit_ledger' => 'text messages paid for', 'ra_bank_transfer_events' => 'money paid to us, not a shop order', 'ra_bank_transfer_pictures' => 'screenshots of money paid to us', 'ra_eva_topup_seconds' => 'minutes with Eva the shop has paid for',
         'ra_wholesale_buyer_reviews' => 'wholesale market, not this shop\'s stock', 'ra_wholesale_cart_items' => 'wholesale market', 'ra_wholesale_grn_links' => 'also belongs to the other shop', 'ra_wholesale_intake_drafts' => 'also belongs to the other shop',
         'ra_wholesale_listing_visibility_audits' => 'wholesale market', 'ra_wholesale_order_requests' => 'also belongs to the other shop', 'ra_wholesale_product_images' => 'wholesale market', 'ra_wholesale_stock_revisions' => 'wholesale market',
     ],

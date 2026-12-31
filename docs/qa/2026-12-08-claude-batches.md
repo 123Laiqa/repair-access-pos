@@ -2652,6 +2652,195 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Migration `2026_12_31_170000` tried up, down and up on MariaDB. `RA_HELP_GUIDES` was not touched. Live check: `phonepages`.
 - Undo: revert the merge. The columns and table can stay.
 
+## 30 Dec 2026: typed chat, second part: tried on the test shop first, HELD
+
+- Owner's yes was test shop first, then shop 44, and to leave shop 44 alone if anything fails. Suite passed. Tried before release with Google's real answers.
+- Pass: the two-model price message with stock, as the test shop's owner on a private copy of the code (`typednext`, taken back). The test shop has no cable, so selling was tried in a browser on a sample shop (`typedrelay`).
+- Selling: finds the cable, fills the basket, waits for the tap. **Fail:** with "they gave a tenner" next, it started over, never pressed Complete sale again, and wrote "I've completed the sale with £10 cash." No sale was recorded.
+- Cause: `RaAgentTyped::honest()` looks only at the newest answer from the page. A `look` after a press that saved nothing carries no `nothing_saved`, so the claim goes through. Live has the same gap. Also: an amount typed while the sale card waits should fill Cash tendered and press Complete sale once, not build the basket again.
+- To release after a fix: revert 47f5baf on this branch first, or git will leave the held changes out.
+
+## 30 Dec 2026: typed Repair Agent chat, second part (branch `claude/friendly-lovelace-9delul`)
+
+- Fixes on top of PR 504. The 50 requests: `docs/qa/2026-12-30-typed-agent-50.md`.
+- Fixed: two repairs in one message go on one booking; a cashier may add a missing price for a booking; the customer already picked is no longer lost when the booking page is opened again, or typed in twice; one yes books it without asking about the IMEI again; the till is searched with the shop's exact product name (`check_products`); the search result and the tile of one product no longer count as two; it can't say saved, booked or sold while a card still waits; a new product gets a stock code.
+- Shared file: `public/js/ra-eva-hands.js`, one line in `press` (the till shows a product twice). Eva on a call gains the same.
+- Switch: `RA_AGENT_TYPED_SHOPS`, as before. No new switch. No database change.
+- Needs Google on paid use for real shops: a free key stops at 15 requests a minute and 500 a day, and a booking takes about 8 to 16.
+- Not tried: the POS's own Google address with a real key from this branch, and all 50 in one run on the final code.
+- Full suite on this code: 3,751 passed, 1 skipped, 0 failed.
+- Undo: revert the merge, or `RA_AGENT_TYPED_SHOPS=0`.
+
+## 30 Dec 2026: typed chat, false "I've completed the sale" fixed (branch `claude/friendly-lovelace-9delul`)
+
+- Found by the Main chat before release: with "they gave a tenner" typed while the sale's card waited, the chat started over and wrote that the sale was completed. Nothing was recorded. Live at shop 44 has the same gap.
+- Now it says saved, sold, booked, paid or done only when the POS has said so in that job. The record is kept on the server, so a look or a new page in between changes nothing. Any other such sentence is taken out and the person is told that it isn't saved.
+- Something typed while a card waits: the old card is put away unsaved, the box is filled, and the same button brings a new card. The tap on Yes is still theirs.
+- The till is not opened again with things in the basket, and the chat is told what is in it.
+- After a tap, an error on the page now counts as not saved. This one is in the shared `ra-eva-hands.js`, so Eva on a call gets it too.
+- Checked in a browser with scripted answers (Google's free key was used up): the wrong steps of that day no longer claim a sale; the right ones sell on the tap, stock 40 to 39. Not yet tried with Google's real answers.
+- Full suite in four parts: 3,770 passed, 1 skipped, 0 failed. No database change, no new switch.
+
+### 30 Dec 2026: typed Repair Agent chat, second part, released (PR 508, live 1b3fefe)
+
+- The held fault is fixed: the chat says a thing is saved, sold, booked or paid only when the POS has said so.
+- Tests: full suite clean (1 skipped), 134 extra tests OK.
+- Google's real answers, sample shop, real browser: "sell a usb c cable cash", "they gave a tenner", tap Yes: one sale recorded, stock 40 to 39. The same without the tap, then "is it done?", "ok thanks" and "yes": it says each time that the card waits, and nothing is sold.
+- Test shop: the new code tried from a private copy before release (prices and stock saved, taken back). It has no cable product, so no sale was tried there. After release: four typed messages answered.
+- Switch: `RA_AGENT_TYPED_SHOPS=24,44`. All other shops unchanged. Not tried: a real sale at shop 44.
+- Roll back: `RA_AGENT_TYPED_SHOPS=0`, or revert the merge of PR 508.
+## 30 Dec 2026: limited trial of the typed chat for the other shops (branch `claude/friendly-lovelace-9delul`, after 97f3812f)
+
+- Owner: "For all other chats, make the type chat limited for trial", "and they can switch to upgrade anytime". The 10 a day and 14 days were passed on by another chat and are settings until the owner confirms them.
+- Off. `RA_AGENT_TYPED_TRIAL_SHOPS` (blank: nobody; "24" or "all"), `RA_AGENT_TYPED_TRIAL_MESSAGES` (10 a day for the whole shop), `RA_AGENT_TYPED_TRIAL_DAYS` (14, from the shop's first typed message or call, counted by the same day as the other limits).
+- Not on the trial: shops in `RA_AGENT_TYPED_SHOPS` (full use, as shop 44 has) and shops with a Repair Agent plan (their plan's own messages).
+- It needs the chat itself (`RA_AGENT_CHAT_SHOPS`), `RA_AGENT_PRO` and the Google key. It does not need `RA_EVA_HANDS_SHOPS`, so Eva still can't work the POS on a call there.
+- `RA_AGENT_TYPED_TRIAL_EVA_MINUTES` (10): calls and push to talk together, for the whole shop, over the whole trial. In trial shops it replaces the 10 minutes a day each. Shops with their own minutes (`RA_EVA_SHOP_MINUTES`) or the longer ones (`RA_AGENT_PRO_VOICE_LONG_SHOPS`) keep those. The owner's words: "we are giving them 10 minutes free".
+- Open: while `RA_EVA_TEST_LIMITS` is on, a shop that takes a plan gets the 10 test minutes a day, not its plan's minutes.
+- Used up or ended: it says so, opens the closest page beside the chat and does the simple jobs. Support still reads every message. A message Google did not answer is not charged.
+- "Upgrade" under the chat asks our team in that same chat. Nothing is bought or changed by it.
+- Migration `2026_12_31_180000_add_typed_chat_trial`: three columns on `ra_agent_shops`. Up, down and up tried on SQLite only. Add it to `expected-pending-migrations.txt` and the switches to `SWITCH_ALLOW` at release.
+- Full suite in four parts, with main as of 30 Dec 21:30 UTC merged: 3,772 passed, 1 skipped, 0 failed. Looked at on phone and computer width.
+- Owner's answers, 30 Dec: the days start with the shop's first typed message or call; shops on a plan skip the trial; Google paid use is on (not checked from this branch). The trial is approved for ZZ Test Shop Claude only.
+- Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=` blank, or revert. The columns can stay.
+
+### 30 Dec 2026: typed chat trial for other shops, released OFF (PR 509, live 1301d7f)
+
+- Tests: full suite clean (1 skipped), 136 extra OK. Migration 2026_12_31_180000 up, down and up on MariaDB, then run live.
+- `RA_AGENT_TYPED_TRIAL_SHOPS` is not set, so no shop has the trial; the switch tool accepts only `0` and `24`. Turning it on needs the owner's yes.
+- Checked live: typed jobs still at shops 24 and 44 only; every shop's minutes with Eva unchanged.
+- Note: `RA_EVA_TEST_LIMITS` is on by default. While it is on, a shop with a paid plan gets the daily test minutes, not its plan's minutes.
+
+- Trial switched on for the test shop only (24), 30 Dec 21:48 UTC, on the owner's yes: `RA_AGENT_TYPED_TRIAL_SHOPS=24`, `RA_AGENT_TYPED_SHOPS=44`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=23`. Undo: `0`, `24,44`, `23,24`.
+- Rehearsed on the live system, all taken back (`typedtrialcheck`): 10 a day shared by two people, the used-up answers, one pot of 10 minutes for calls and push to talk, day 14 and day 15, no change at three other shops. Not tried: a real voice call, and running out inside a real sale.
+- Other shops wait: the POS still uses the Google key saved on 24 Dec, so paid use can't be confirmed.
+- Server tools added 30 Dec, each used once on the owner's yes: second owner login for a shop (`ownerloginadd`), one approved email from the support mailbox (`supportmailsend`), one shop's online payment paused and put back from a saved copy (`labspaypause`, `labspayback`; paused 22:14 to 22:16 UTC, now as before).
+## 31 Dec 2026: bank transfer for Eva top-ups and Repair Agent plans (branch `claude/beautiful-newton-md4bbb`, after 1301d7f with `claude/friendly-lovelace-9delul` merged)
+
+- Owner: "give them option to send the top up amount or the payment subscription amount into the bank transfer. And can you generate the reference number for me, please?"
+- **Off for every shop.** `RA_BANK_TRANSFER_SHOPS` (blank or `0`: nobody; `24`; `all`). `RA_BANK_TRANSFER_STAFF_USER_IDS` (blank): platform staff who are not Super Admins but may press Received. Someone from a shop never can.
+- Also hidden until the owner types our bank details, while **Keep it free** is on, on test copies and in the phone app. Top-ups also need Eva on in that shop and at least one top-up added. Super Admin's Bank payments page lists what is still missing.
+- **Shop owner:** Billing > Top-ups and plans by bank transfer, and Pay by bank transfer on the four Repair Agent plans. Shows amount, reference and bank details with copy buttons; "Waiting for your payment", then "Paid". "Upgrade" in the typed chat trial opens the plans instead of only asking our team.
+- **Super Admin > Bank payments:** shop, amount, reference, date, Received, Not received, who pressed what and when. A late payment can still be marked Received. Received can't be undone there.
+- **Bank details and top-ups** (Super Admins only): the details need the password again, are encrypted in the database, and are not in the code or the logs. No top-up price or minutes come with the code: **the owner sets them.**
+- **References:** EVA, shop number, payment number (`EVA00080001`), one for every payment, never reused, at most 18 letters and numbers. The database refuses a second one.
+- **Top-up minutes** are the owner's, for calls and push to talk together, used after the usual minutes, with no end date. A call that never tells us it ended counts in full (5 minutes, or 10 for push to talk), as the usual minutes do.
+- **Plans:** Received sets the plan and its tier (Plus is the tier called Premium), replaces an older Repair Agent plan and ends the typed chat trial. While a bank payment waits, "Mark subscribed" is refused. Cancelling the plan in Marketing plans takes the tier off again.
+- **Each month:** `ra:bank-renewals` (06:13 daily, only when the switch is on) makes the next payment 7 days before the month ends, at the price the shop chose. An unpaid month shows as Late. **The plan is not cut off by itself:** the owner has not said what should happen.
+- VAT is added only if it is on in Commissions & billing, as on our statements.
+- Card payment later: `RaBankTransfer::start()` is the one place that starts what was paid for. No card payment is built here.
+- Not covered: the monthly POS statements and the single marketing services. Still open from the trial: while `RA_EVA_TEST_LIMITS` is on, a paid plan gives the 10 test minutes a day, not the plan's minutes.
+- Migration `2026_12_31_190000_create_ra_bank_transfers`: five new tables, nothing existing changed. Up, down and up on SQLite and MariaDB 10.11. At release: add it to `expected-pending-migrations.txt` and the switch to `SWITCH_ALLOW`.
+- MariaDB, at the same moment: six top-ups got six references; six presses of Received added the minutes once.
+- Tests: `RaBankTransferTest` (10). Full suite: 3,783 tests, no failures, 1 skipped (the sales site built first with `website/posweb/build.py`). After that run only the colour of the Top up link in the chat changed; `RaBankTransferTest` and the `RaAgent` tests were run again (56 passed). `RaAgentTypedTest`'s ten-minute trial test sometimes fails by one second (359, not 360), also without this change. Looked at on phone and computer width with made-up details.
+- Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
+- Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.
+
+## 31 Dec 2026: screen protector and phone cover in every repair booking (branch `claude/clever-newton-s44e7w`, from cb23fa4)
+
+- Owner: screen protector £9.99, cover £9.99, both £17.99, one click each, on every phone, tablet and iPad, on the test websites, with the prices kept in the POS.
+- **Off for every shop.** `RA_REPAIR_EXTRAS_SHOPS` (`0` or blank: nobody; `24`; `all`). Even when on, only test addresses show it (`RaDedicatedStorefront::testAddress()`: `testweb.`, preview-only and theme preview addresses). Main websites, the customer app and connected apps are unchanged.
+- **POS > Repair booking offers:** three prices for every phone and tablet, owner only. An empty price stops offering that item. "Both" can't be more than the two added together.
+- **One model:** follow the shop's prices, its own price, or not offered. A model's own price keeps the old rule (customers pay half the regular price) and then the price for both is not used.
+- A model where an item has no saved price follows the shop's prices. A saved price that was switched off stays off.
+- **Booking, both looks:** three boxes, nothing ticked; ticking the two one by one gives the price for both. The words say phone, tablet or iPad. Laptops, watches, consoles and the like are left out.
+- The server works out the price again; a different total is refused. Both together are saved as one line, for example "Screen protector and iPad cover £17.99", in the booking, Website requests and the customer's email.
+- Migration `2026_12_31_200500_create_ra_repair_booking_prices`: one new table, nothing existing changed. At release: run it **before** the switch, add it to `expected-pending-migrations.txt` and add the switch to `SWITCH_ALLOW`.
+- Tests: `RaRepairExtrasTest` (7), `node tests/browser/repair-extras.cjs` (334 checks, both looks and the enrolled test-site layers, phone and computer width, made-up shop).
+- Full suite in four parts: 3,790 tests, 1 skipped. Two failed while the parts ran side by side: `RaGrowTest` shared clip (its whole part passed when run again) and the `RaAgentTypedTest` ten-minute test (the known one-second fault; passed alone three times).
+- `testweb-checkout.cjs` passes. `testweb-catalogue-ux.cjs` and `testweb-basket-ux.cjs` stop with the same errors on main and here, at a different place each run.
+- Not tried: a live test website, a real email, MariaDB (migration up, down and up on SQLite only), online payment with an extra added. The old `testweb.phonelabsburnley.co.uk` page does not get the three choices: it is not a signed site.
+- Undo: `RA_REPAIR_EXTRAS_SHOPS=0`, or revert the merge. The table can stay.
+
+## 31 Dec 2026: one Buy and Sell checkout on every shop's test website (branch `claude/epic-faraday-3ziwis`)
+
+- Owner, on 5G Connect's test website: the sell page "let me check out with the sell option only. So it forgot that I was trying to buy a device also."
+- Cause: the exchange was locked to Phone Labs. Other test websites said "a purchase and a sale are separate requests".
+- Dot's exchange opened to other shops, not rebuilt. **Off for every shop:** `RA_BUY_SELL_SHOPS=0`. Phone Labs keeps its own two switches and payments. How it works, bank details, privacy words, release and undo: `docs/phonelabs-exchange.md`.
+- Phone Labs' exchange, when it is switched on, gets the new page and the agreed price at the check too.
+- Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table. Up, down and up on SQLite and MariaDB 10.11, where `RaBuySellCheckoutTest` also passes.
+- Shares with sample stock work: only reads products, stock and sell prices. A shop needs at least one priced sell device and one in-stock device to buy, or the offer does not show.
+- Tests: `RaBuySellCheckoutTest` (10, one of them 12 journeys in real Chromium: from buy and from sell, customer owes, shop owes, even swap, back and forth, refresh, computer and phone width, no online payment). `RaPilotExchangeTest` (12) with its six browser journeys. Stripe was simulated: no real payment, payout or customer.
+## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
+
+- Full suite clean (1 skipped), 94 extra tests OK; migration ran live. `RA_BANK_TRANSFER_SHOPS=24`.
+- Live check (`banktransfercheck`, taken back): Super Admin pages open; practice top-up at shop 24 got a reference, added its minutes on Received, once only when pressed twice.
+- Hidden from shop 24 too until the owner saves bank details and while Keep it free is on.
+- Before other shops: `RA_EVA_TEST_LIMITS` still gives a paying plan 10 minutes a day instead of the plan's own (seen in the check).
+- Undo: `RA_BANK_TRANSFER_SHOPS=0`, or revert the merge; keep the tables.
+### Added the same day: the payment screenshot goes to Eva, and our team answers in the CRM (same branch)
+
+- Owner, on the same call: "they will mention that reference number in the payment. And they will send the screenshot to Eva maybe, and she will forward it to the CRM for us to verify."
+- **Shop owner:** in the chat with Eva, Add file, pick the picture, then press the payment it is for. Eva answers with the amount and reference. Up to 5 for each payment. It starts nothing. A payment marked Not received goes back to Waiting, so it is looked at again. No AI reads the picture. Not in the phone app; the owner only.
+- **CRM > Bank payments** (`crm/bank-payments`, people with `finance.manage` or `finance.authorise`): shop, amount, reference, date, screenshot, Received, Not received, who pressed what. Received starts the top-up or plan in the POS. The payment and the picture stay in the POS; the CRM asks for them with the signed connection Train Eva uses and stores only its audit log. No CRM database change.
+- Super Admin > Bank payments still works and shows the same screenshots and answers. A CRM person is shown there as "Amy (CRM)".
+- Switch: `RA_BANK_TRANSFER_CRM` (off) opens the POS's signed address to the CRM page. The chat part follows `RA_BANK_TRANSFER_SHOPS`.
+- Migration `2026_12_31_200000_create_ra_bank_transfer_pictures`: one new table, and a name column on our own `ra_bank_transfer_events`. Up, down and up on SQLite and MariaDB 10.11.
+- Pictures are made smaller, encrypted and kept in private storage. **They are not deleted by themselves:** nobody has said how long to keep them.
+- Nothing alerts the team when a screenshot arrives; they open the page.
+- Tests: full suite 3,787, no failures, 1 skipped. `RaBankTransferTest` (now 14) and `BankPaymentsTest` (4) in the stand-in CRM from `claude/kind-dirac-dcyuf8`, as the CRM's own source is not here. Also run together in a browser with real signed calls: screenshot sent in the chat, seen in the CRM, Received pressed there, plan started. **Not tried on the real CRM:** `install.php <crm> --check` says whether its files are as expected; `check.php <crm>` draws the page.
+- Undo: `RA_BANK_TRANSFER_CRM=false` closes it to the CRM; for the CRM page, put back its `routes/web.php` and `resources/views/layout.blade.php`. Leave the table.
+## 30 Dec 2026: Eva reads any Excel file in the typed chat, and one upload template (branch `claude/amazing-volta-nzeu66`)
+
+- Owner: "Yes, any Excel file", and "make one stock upload, repair upload, and everything upload option template".
+- **Off for every shop.** `RA_AGENT_FILES_SHOPS` (blank or `0`: nobody; `24`; `all`). Questions about a file, and working out unusual headings, also need the typed chat on in that shop (`RA_AGENT_TYPED_SHOPS` or the trial); without it only plain headings are understood. While off, Add file takes only the stock template, as before.
+- **Reading:** xlsx, xls and csv. Eva answers questions about the file; the POS does the searching and sums, not the AI. Nothing changes in the POS.
+- **Converting:** the file becomes our template, with a card that shows what would change (old and new), what was corrected, how each column was read, and the rows only the person can answer. A missing price or quantity, a false IMEI or an unknown model is asked, never filled in. A bare "Price" is asked: selling or cost.
+- **Loading** needs a tap on Load on that card. A typed "yes" does not load. If the POS changed since the card was shown, that row or card must be looked at again. Rows still waiting for an answer stay out.
+- **One template:** tabs for products and stock, repair prices, trade-in prices, customers, repair jobs and past invoices. A person gets only the tabs their role may load. It is built on the stock, price, trade-in and switch import code that exists; customers, jobs and invoices go in through `RaSwitchImport`.
+- **Words in a file are data.** The AI only names which column is which, from the headings and first 10 rows of each sheet with customer details hidden, and its answer is dropped if a column or field does not exist.
+- **Kept:** the file's rows are held encrypted for 2 hours, then gone. The chat keeps the name and the numbers. The audit log keeps old and new prices (`agent.file_prices`). Stock changes have the usual receipt.
+- **Limits:** 2 MB, 2,000 rows, 40 columns, 10 sheets. It saves about 250 rows at a time from the one tap. If the browser is closed part way, the saved part stays and the card shows the rest as still to load.
+- **Speed**, 2,000 rows on SQLite in the sandbox: read 0.4 s, convert 0.3 s, each part of the load under 1 s, at most about 210 MB of memory for the whole test process.
+- **AI use**, worked out from the text that is sent, not billed: Eva's model about 0.15p for a usual file it has to work out, under 3p for the widest file allowed, nothing when the headings are plain. The number of rows does not change it. A question about a file costs about 0.1p more than another message. It counts towards the shop's monthly AI limit, and in a trial shop working out a file uses one trial message.
+- **Claude for the converting is built but off.** It needs `RA_AGENT_FILES_READER=claude`, `RA_AGENT_FILES_CLAUDE=true` and a key under Anthropic in Super Admin, Accounts. If it fails, Eva's model does it. The owner decides.
+- **Shared with bank transfer payments:** main with PR 510 is merged here without conflicts. Payment screenshots to the CRM are not on main yet. Both touch `RaAgentChatController::file()` (one line here, only for shops named in the switch), `_chat.blade.php` and `attach()`/`send()` in `ra-agent.js`. Images still go the old way.
+- No migration. At release add `[RA_AGENT_FILES_SHOPS]='0|24'` to `SWITCH_ALLOW`.
+- Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
+- Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
+- Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.
+
+## Payment screenshots and Excel files released (30 Dec, PR 513 and 514, live beb892c)
+
+- **Mistake, put right:** PR 512 (22:42 UTC) carried the iPhone test app's Eva part instead, because a merge had failed and the release went on. Its switch was off, so nobody was affected. PR 513 took it out two minutes later. The release script now stops unless the code is the tested commit.
+- **On for shop 24 only:** `RA_AGENT_FILES_SHOPS=24`. **Off:** `RA_BANK_TRANSFER_CRM`, `RA_BANK_TRANSFER_WHILE_FREE`. The CRM page is not installed.
+- `RA_BANK_TRANSFER_WHILE_FREE` lets bank transfer show while everything else is kept free. A shop that paid for a plan gets the plan's minutes when they are more than the test minutes.
+- **Fault found on live, fixed in PR 514:** Google refused every typed question while files were on, because `upload_template` had an empty list of settings.
+- Live check (`agentfilescheck`, made-up files, taken back): plain headings need no AI, odd ones are worked out by Google, totals right, a typed "yes" loads nothing, a tap on Load does.
+- CRM check (`crmbankcheck`, read-only): files as expected, POS link there, two people may answer. The page's 4 tests pass in a copy of the live CRM code. Not installed.
+- Full suite clean (1 skipped) before each of the two.
+
+### When the trial ends, Eva offers the plans in the chat (same branch, main at cb23fa43 merged in)
+
+- Owner, when asked for top-up prices: "when the EVA is EVA's trial is expired, we offer them to buy EVA Lite, EVA Premium, or whatever the plans we have ... let them choose and pick one plan, and once they choose it, we give them option to pay that plan through bank transfer. With the reference number, and that's it." So **no top-ups are sold for now**: with none added in Super Admin, nothing about them shows.
+- Already there: Upgrade opened the plans page, and picking a plan gave the bank details and a reference. Missing: after the trial Eva only said "You can upgrade at any time".
+- Now the shop owner gets a card with the four plans, their prices and Choose, which goes straight to that payment's page. It comes when they type after the trial has ended (once a day in each chat), when they try to call or talk with the trial minutes used up, and when they press Upgrade (which no longer opens the plans page by itself; the card links to it).
+- Names and prices are read from Super Admin > Marketing plans each time. They were not changed: Lite £9, Standard £19, Plus £39, Pro £99.
+- Shown only where bank transfer is open to that shop (`RA_BANK_TRANSFER_SHOPS`, bank details saved, Keep it free off, not a test copy, not the phone app). Everywhere else the old words stay. Staff are not shown it. Old cards go once the shop has a plan.
+- No database change and no new switch. Undo: revert the commit, or `RA_BANK_TRANSFER_SHOPS=0`.
+- Tests: full suite 3,788, no failures, 1 skipped. After it was started, only the card's styling and which form the message box uses were changed; the browser check was run again on that: call with no minutes left, type after the end, Choose, payment page with £19 and its own reference, on phone and computer width.
+
+## Repair extras, plans in Eva's chat, Eva on cost released (30 Dec, PR 515, live 96aaafa)
+
+- **Off:** `RA_REPAIR_EXTRAS_SHOPS`, `RA_EVA_EXPRESSIONS_SHOPS` (its branch had it on by default; now `0`), `RA_BANK_TRANSFER_CRM`, `RA_BANK_TRANSFER_WHILE_FREE`. `RA_AGENT_FILES_SHOPS` and `RA_BANK_TRANSFER_SHOPS` stay at 24.
+- **On:** Eva's answer to "you're expensive". Plans in the chat show only where bank transfer is open.
+- **Test list put right:** the full-suite list had missed 13 newer test files (they had been run by name in their own batches). It now picks up any new file by itself.
+- Tests: full suite clean (1 skipped), the 13 files 172 tests clean, browser 334 checks, migration up/down/up on MariaDB.
+- Undo: the switches to `0`, or revert the merge. Keep the table.
+## 31 Dec 2026: sample stock on the test websites (branch `claude/zealous-wright-k11p86`)
+
+- Owner: "just for the test websites … these test stocks are not going live."
+- **Off for every shop.** `RA_TEST_SAMPLE_STOCK_SHOPS` (blank or `0`: nobody; `43`; the eight shops with no stock; `all`). What it does, release steps, undo and limits: `docs/test-website-samples-20261231.md`.
+- Later the same night: "add 10 products to buy, sell and accessories to all test websites … And show those products onto the landing page also." Done: 10 in each section, also on the Buy, Sell and Accessories landing pages. A section with the shop's own stock still shows that only.
+- Made-up devices and accessories on a signed `testweb.` address only, labelled, in a section where the shop has nothing of its own. They exist only in the code, never in stock, price or order tables.
+- Pay at Store only, also with online payment live. Orders are marked TEST in POS > Website requests, move no stock, send no email and are deleted after 30 days.
+- Migration `2026_12_31_210000_create_ra_sample_orders`: one new table, nothing existing changed. Up and down on SQLite only; not tried on MariaDB.
+- Tests: `RaTestSamplesTest` (14): main domain, going live, a shop with real stock, payments, every other table unchanged by a sample order, branch access, retry, 30 days. Taking out any one of five safeguards makes it fail. Full suite with main at beb892c1 merged: 3,822 tests, 1 skipped, 1 failure: the `RaAgentTypedTest` ten-minute test, out by one second (359, not 360), the timing slip noted above. Run nine more times it slipped 3 times, and 1 time in 6 on cb23fa43 without this change. No other failures (run in three parts; the sales site built first with `website/posweb/build.py`).
+- Browser: buy, accessories and sell to the receipt at 1280 and 390 px, on the standard page against a local server and on saved copies of eight shops' test pages (Phone Labs included), replayed offline. 5G Connect has its own stock everywhere and stays as it is.
+- Not tried: the live server, and the test addresses whose pages were not saved.
+- Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
+- Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.
+
 ## 30 Dec 2026: Eva on the phone trader menu, after her first real test (on a branch, NOT released)
 
 Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44 with them on. She did not pass, so `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`. No migration and no new switch.
@@ -2662,13 +2851,14 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
   Otherwise nothing opens and she is told what to ask. Only for shops on this menu that have models on the price grid. Checked in the browser code, not left to her memory.
 - Five lines of the general guide change for these shops only, and the test fails if the general guide loses one of them. A short list of what matters most is now the last thing she reads.
 - Usual pages that double one on this menu have another name in her list, such as Orders to suppliers and Till carts kept for later. The pages themselves are not changed.
-- **Gap closed:** the typed chat (PR 504) did not say who was asking, so on this menu it could have saved stock and prices while her switch was off. It now follows the same switch, its two saving jobs too.
+- **Gap closed:** the typed chat (PR 504) did not say who was asking, so on this menu it could have saved stock and prices while her switch was off. It now follows the same switch, its two saving jobs and loading a file from the chat too.
   Shop 44, the only one with that chat, is not on this menu, so nothing changes there.
 - Her marking: amounts in words count; a page name counts as it does in the POS. Stricter: saying a thing is saved is always wrong, also when the rest was right, and so are "we don't buy phones", "there are no drafts"
   and "I've opened" with nothing open. The answers she gets in the test are now the POS's own words.
 - Practice with a small AI stand-in, last runs 44 of 44 with saves off and 43 of 44 with them on. The one miss: on Sell prices the grades have other names, so she asked which grade,
   which is right, but did not say the amount again. This is not the real voice model, so it doesn't show that she passes.
 - Browser with made-up phones: the question, the wrong place, the trade price, a price saved after a tap, and the grid going live.
-- Tests: `RaEvaPhoneTraderTest` (10). Full suite with `main` at PR 507, in eight parts: 3,773 tests, no failures, 1 skipped.
+- Tests: `RaEvaPhoneTraderTest` (10). Full suite with `main` at PR 516, in eight parts: 3,850 tests, 2 skipped. One failed, in main too: a Google Drive test took a month
+  off the 31st and stayed in the same month. The POS counts from the 1st and was right; the test is corrected and its part run again with no failures.
 - To do on the server: `php artisan ra:eva-exam {user}` and again with `--changes`, on a shop with a price grid and on one without. Saves stay off until she passes and the owner says yes.
 - Undo: revert the merge.

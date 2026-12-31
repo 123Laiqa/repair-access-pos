@@ -102,7 +102,8 @@ final class RaDedicatedStorefrontController extends Controller
             $at = strripos($html, '</body>');
             $html = $at === false ? $html.$tag : substr_replace($html, $tag, $at, 0);
         }
-        $html = \App\Services\RaQuickModels::page($html, $shop, $nonce);
+        $html = \App\Services\RaPilotExchange::wording(\App\Services\RaQuickModels::page($html, $shop, $nonce), $shop);
+        $html = \App\Services\RaTestSamples::page($html, $shop, $nonce);
         return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')
@@ -162,8 +163,10 @@ final class RaDedicatedStorefrontController extends Controller
         $pictures = StorefrontCatalogue::$pictures;
         $ordered = StorefrontCatalogue::$ordered;
         $accessories = StorefrontCatalogue::$accessories;
+        // Made-up samples, on a test website only, for sections where the shop has no stock of its own yet.
+        $samples = \App\Services\RaTestSamples::add($shop, $items, $quotes);
         // Accessories theme trade-only mode: product prices never leave the server for visitors without an approved trade account.
-        [$items, $pricing] = \App\Services\RaAccessoriesTheme::gate($request, $shop, $items);
+        [$items, $pricing] = \App\Services\RaAccessoriesTheme::gate($request, $shop, array_merge($items, $samples));
         $response = response()->json(['items'=>$items, 'homeSections'=>StorefrontHomeSections::publicSections($shop, $items),
             'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))] + ($quotes ? ['quotes'=>$quotes] : []) + ($pictures ? ['pictures'=>$pictures] : []) + ($ordered ? ['ordered'=>true] : []) + ($accessories ? ['accessories'=>$accessories] : []) + ($pricing !== null ? ['pricing'=>$pricing] : []));
         return ($pricing['mode'] ?? null) === 'trade_only' ? $response->header('Cache-Control', 'private, no-store') : $response;
@@ -301,6 +304,7 @@ final class RaDedicatedStorefrontController extends Controller
             if (!is_string($ref) || !is_string($email) || strlen($ref)>32 || strlen($email)>200) {
                 return response()->json(['error'=>'Check the reference and email.'],422);
             }
+            if ($sample = \App\Services\RaTestSamples::status($ref, $email)) return response()->json($sample);
             $row = StorefrontRequests::table()->where('ra_shop_id', StorefrontTenant::shop())
                 ->where('reference', strtoupper(trim($ref)))->where('customer_email', strtolower(trim($email)))->first();
             if (!$row) {
@@ -313,6 +317,10 @@ final class RaDedicatedStorefrontController extends Controller
             return response()->json(['status'=>$status, 'ref'=>$row->reference]);
         }
         try {
+            // Before anything that can hold stock or open a payment.
+            if (\App\Services\RaTestSamples::asked($data)) {
+                return response()->json(\App\Services\RaTestSamples::submit($data))->header('Cache-Control','private, no-store');
+            }
             if (in_array($data['action'] ?? null,['exchange_pay','exchange_status'],true)) {
                 return response()->json(app(\App\Services\RaExchangeCheckout::class)->customer($data))->header('Cache-Control','private, no-store');
             }

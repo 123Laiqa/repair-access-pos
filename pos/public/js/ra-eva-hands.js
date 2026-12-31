@@ -82,6 +82,15 @@ window.RaEvaHands = o => {
     return {next: spot(rest[0]), ...(rest[0].value ? {next_empty: empty ? spot(empty) : 'None left on this page.'} : {})};
   }
 
+  // The till: what is in the basket and the cash typed in, so a sale is carried on and not started again.
+  function basket() {
+    if (win().location.pathname !== '/pos/checkout') return {};
+    const on = [...main().querySelectorAll('#ra-cart-items .panel')].map(r => { const s = r.querySelector('.ra-product'), q = r.querySelector('.ra-qty'); return s && s.value ? {product: s.selectedOptions[0].text.split(' (')[0].split(' — ')[0].slice(0, 90), how_many: q ? q.value : '1'} : null; }).filter(Boolean), t = doc().getElementById('ra-cart-total');
+    return on.length ? {in_the_basket: {products: on.slice(0, 20), total: t ? t.textContent.trim() : ''}} : {};
+  }
+  // The POS shows what is wrong on the page itself. Then the step was not carried out.
+  const wrong = () => !!main() && [...main().querySelectorAll('.notice.error,.invalid-feedback')].some(seen);
+
   async function look(extra) {
     const m = main(); if (!m) return {...extra, error: 'No page is open. Use open_page first.'};
     m.querySelectorAll('[data-ours]').forEach(e => known.set(text(e), true)); // our own wording, put together from parts
@@ -97,7 +106,7 @@ window.RaEvaHands = o => {
     out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
     const res = m.matches('[data-result]') ? m : m.querySelector('[data-result]'); if (res) out.result = res.dataset.result;
-    Object.assign(out, next(), prices(), booking()); if (repairs().length) out.repairs_on_the_sheet = repairs(); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
+    Object.assign(out, next(), prices(), booking(), basket()); if (repairs().length) out.repairs_on_the_sheet = repairs(); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
     // Saved website sign-ins: she may say the website, username and email of the few she searched for. The password is not on the page until the person's own device opens it.
     const saved = /^\/pos\/logins$/.test(win().location.pathname) ? [...m.querySelectorAll('[data-login]')].filter(seen) : [];
     if (saved.length > 3) out.logins = saved.length + ' logins. Search for the one the person wants.'; else if (saved.length) out.logins = saved.map(r => { const l = JSON.parse(r.dataset.login); return {name: l.name, website: l.url, username: l.username, email: l.email, password: 'Hidden. The person presses View password and uses their fingerprint.'}; });
@@ -153,7 +162,7 @@ window.RaEvaHands = o => {
     if (voice && agreed) { agreed = ''; const p = run(); writes.push(p.then(x => { const ok = !x || x.ok !== false; ok && o.on.did(); return ok; })); return p; }
     const facts = form ? [...form.elements].filter(f => f.name && f.type !== 'hidden' && f.value && !private_(f) && (!/radio|checkbox/.test(f.type) || f.checked) && !/submit|button/.test(f.type)).slice(0, 12).map(f => [label(f), f.localName === 'select' ? f.selectedOptions[0].text : /radio|checkbox/.test(f.type) ? 'Yes' : f.value]) : [];
     const gone = method === 'DELETE' || /permanent|erase|delete|remove|void|scrap|wipe|cancel/i.test(path);
-    held = {what: what || 'Save this', page: name, ask, facts, gone, voice, async yes(spoke) { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved, sent = run(); if (spoke) return; await sent; await settle(was); await quiet(was); const l = await look(); if (said !== 'refused' && ![...main().querySelectorAll('.notice.error,.invalid-feedback')].some(seen)) o.on.did(); o.on.tell(said === 'refused' ? 'The person tapped yes, but the POS did not accept it, so it is not saved. Say so, with the message if you were given one. Screen now: ' + JSON.stringify(l) : 'The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
+    held = {what: what || 'Save this', page: name, ask, facts, gone, voice, async yes(spoke) { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved, sent = run(); if (spoke) return; await sent; await settle(was); await quiet(was); const l = await look(); if (said === 'refused' || wrong()) said = 'refused'; else o.on.did(); o.on.tell(said === 'refused' ? 'The person tapped yes, but the POS did not accept it, so it is not saved. Say so, with the message if you were given one. Screen now: ' + JSON.stringify(l) : 'The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
       no(spoke) { if (!held) return; held = null; refused = {path, page: moved, at: performance.now()}; o.on.card(null); no(); if (!spoke) o.on.tell('The person tapped No. Nothing was saved. Ask what they would like to change.'); }};
     said = voice ? 'ask' : 'held'; o.on.card(held);
   }
@@ -205,7 +214,7 @@ window.RaEvaHands = o => {
     if (s === 'off') return {error: 'This one is always pressed by the person themselves. The page is open: ask them to press the button.'};
     if (s === 'person') return {error: 'This step needs the person to do it on the screen. Ask them to press it.'};
     if (s === 'outside') return {result: 'That is on another website. A button to it is on their screen.'};
-    return look({...extra, ...(s === 'refused' ? {problem: 'The POS did not accept it. See the message on the screen.'} : sent && wrote && wrote.every(Boolean) ? {saved: 'The POS has carried it out. Check messages and result, then say in one short sentence what happened.'} : {})});
+    return look({...extra, ...(s === 'refused' || (sent && wrong()) ? {problem: 'The POS did not accept it. See the message on the screen.'} : sent && wrote && wrote.every(Boolean) ? {saved: 'The POS has carried it out. Check messages and result, then say in one short sentence what happened.'} : {})});
   }
 
   /* The page names most like the one she asked for. */
@@ -292,6 +301,7 @@ window.RaEvaHands = o => {
       if (!hit.length && !a.number && brandList()) { const c = rank(brands(), a.button, x => x.text); if (c.length === 1) return tools.fill({fields: [{field: 'Brand', value: c[0].text}]}); }
       unmark(); hit = hit.filter((b, i) => !hit.some((c, j) => j !== i && c.contains(b)));
       if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
+      const found_ = hit.length > 1 ? hit.filter(b => b.closest('#ra-cart-search-results')) : []; if (found_.length === 1) hit = found_; // the till shows one product twice: as a result and as a tile
       if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }
       const b = hit[0]; eva = true; ask = said = ''; agreed = String(a.agreed || '').trim(); refused = null; if (!flying && pass && performance.now() - pass.at > 1500) pass = null; // a new press is a new question
       const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});
@@ -331,7 +341,7 @@ window.RaEvaHands = o => {
   let line = Promise.resolve(); // one thing at a time, in the order she asked
   return {
     start(tell) { alive = true; o.on.tell = tell; said = ''; try { if (doc() && doc().readyState === 'complete' && win().location.href !== 'about:blank') wire(); } catch (e) {} }, page: () => { const d = doc(); return d && moved && win().raEvaWired ? name : ''; },
-    has: n => n in tools, run: (n, a) => (line = line.then(() => alive ? tools[n](a || {}) : {error: 'The call has ended.'}).catch(() => ({error: 'That did not work on this page. Tell the person, and suggest they do that step on the screen.'}))),
+    waits: () => held && held.what, has: n => n in tools, run: (n, a) => (line = line.then(() => alive ? tools[n](a || {}) : {error: 'The call has ended.'}).catch(() => ({error: 'That did not work on this page. Tell the person, and suggest they do that step on the screen.'}))),
     end() { alive = false; held && held.no(); unmark(); eva = false; }, address: () => { try { return win().location.pathname + win().location.search; } catch (e) { return null; } },
   };
 };

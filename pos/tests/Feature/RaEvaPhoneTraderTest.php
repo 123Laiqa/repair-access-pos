@@ -164,8 +164,12 @@ class RaEvaPhoneTraderTest extends TestCase
         $call = new \ReflectionMethod(\App\Services\AgentChat\RaAgentTyped::class, 'call'); $t = (object) ['id' => 1];
         foreach (['price_job', 'stock_job'] as $n) { $s = ['shop' => $this->shop, 'map' => [], 'said' => 'add 20 cables', 'asked' => false, 'card' => null];
             $this->assertStringContainsString('the person saves stock and prices themselves', $call->invokeArgs(null, [$this->owner, $t, &$s, ['name' => $n, 'args' => ['items' => []]]])['done']['error'] ?? ''); }
+        // A file in the chat can't be loaded into stock or prices either. In other shops it can.
+        $files = \App\Services\AgentChat\RaAgentFiles::class;
+        $this->assertSame([], $files::kinds($this->owner)); $this->assertContains('stock', $files::kinds($this->other));
         config(['ra_phone_layout.eva_changes' => (string) $this->shop]); $s = ['shop' => $this->shop, 'map' => [], 'said' => 'add 20 cables', 'asked' => false, 'card' => null];
         $this->assertStringNotContainsString('the person saves stock', json_encode($call->invokeArgs(null, [$this->owner, $t, &$s, ['name' => 'stock_job', 'args' => ['items' => []]]])));
+        $this->assertContains('stock', $files::kinds($this->owner));
     }
 
     public function test_she_is_marked_on_what_she_means(): void

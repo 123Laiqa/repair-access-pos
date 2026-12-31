@@ -21,13 +21,19 @@ final class StorefrontRequests
         abort_unless($user && $user->ra_status === 'active' && !$user->trashed()
             && in_array($user->ra_role, ['owner', 'manager', 'staff', 'cashier'], true), 403);
         abort_unless(DB::table('ra_shops')->where('id', $user->ra_shop_id)->where('status', 'approved')->exists(), 403);
+        return self::table()->where('ra_shop_id', $user->ra_shop_id)->whereIn('ra_branch_id', self::branchesOf($user))
+            ->when($user->ra_role === 'cashier', fn($rows) => $rows->where('kind', 'buy'));
+    }
+
+    /** The branches whose website requests this person may see. */
+    public static function branchesOf(\App\Models\User $user): \Illuminate\Database\Query\Builder
+    {
         $branches = DB::table('ra_branches')->where('ra_shop_id', $user->ra_shop_id)->where('is_active', true);
         if ($user->ra_role !== 'owner') {
             $branches->whereIn('id', DB::table('ra_branch_user')->where('ra_shop_id', $user->ra_shop_id)
                 ->where('user_id', $user->id)->select('ra_branch_id'));
         }
-        return self::table()->where('ra_shop_id', $user->ra_shop_id)->whereIn('ra_branch_id', $branches->select('id'))
-            ->when($user->ra_role === 'cashier', fn($rows) => $rows->where('kind', 'buy'));
+        return $branches->select('id');
     }
 
     /** Repair options other than a store visit (storefront key => ra_workflow_service_methods method). */
@@ -318,7 +324,7 @@ final class StorefrontRequests
                     if (!$service) self::reject('This service is no longer available for this model.');
                     $total=(int)round($service[1]*100);
                     $details['service']=$service[0];
-                    $addons=RepairBookingOffers::selected($shop,(int)substr($p['id'],7),$d['addons']??[]);
+                    $addons=RepairBookingOffers::selected($shop,(int)substr($p['id'],7),$d['addons']??[],$p['cat'],$p['name']);
                     $details['repair_addons']=$addons;
                     $total+=array_sum(array_column($addons,'price_pence'));
                     $addonText=implode(', ',array_map(fn($a)=>$a['name'].' £'.number_format($a['price_pence']/100,2),$addons));

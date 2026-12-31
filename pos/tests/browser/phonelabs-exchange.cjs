@@ -33,7 +33,7 @@ const read=async()=>JSON.parse((await lines.next()).value);
   }
   for(let i=0;i<6;i++){
    const {html,catalogue,start,net}=await read();
-   const page=await browser.newPage({viewport:start==='buy'?{width:1280,height:850}:{width:390,height:844}});
+   const page=await browser.newPage({viewport:start==='buy'?{width:1280,height:850}:{width:390,height:844},deviceScaleFactor:process.env.RA_EXCHANGE_SHOTS?2:1});
    page.setDefaultTimeout(4000);
    page.on('pageerror',err=>console.error(err));
    let receipt,firstRequest;
@@ -92,11 +92,17 @@ const read=async()=>JSON.parse((await lines.next()).value);
     const form=page.locator('#exchange-order');
     await form.waitFor();
     assert.equal(await page.locator('footer .raq-marks:visible,footer .payments:visible').count(),0);
-    assert.equal(await form.locator('[type=submit]').innerText(),'Reserve for inspection');
-    if(net>0)assert.equal(await form.locator('option[value=card]').count(),1);
+    assert.equal(await form.locator('[type=submit]').innerText(),'Reserve both, pay nothing today');
+    if(net>0)assert.equal(await form.locator('[name=choice][value=card]').count(),1);
     assert.equal(await page.locator('main [data-action=ra-online]').count(),0);
-    if(net)await form.locator('[name=choice]').selectOption(net>0?'pay_at_store':'bank');
-    else assert.equal(await form.locator('select').count(),0);
+    if(i===0&&process.env.RA_EXCHANGE_SHOTS){
+     const style=await page.addStyleTag({content:'.header{position:static!important}.footer{display:none!important}'});
+     await page.screenshot({path:process.env.RA_EXCHANGE_SHOTS+'/6-checkout-pay-online-shop.png',fullPage:true});
+     await style.evaluate(x=>x.remove());
+    }
+    if(net)await form.locator('[name=choice][value='+(net>0?'pay_at_store':'bank')+']').check();
+    else assert.equal(await form.locator('[name=choice]').count(),0);
+    if(net<0){await form.locator('[name=bank_name]').fill('Local Test');await form.locator('[name=bank_sort]').fill('00-00-00');await form.locator('[name=bank_account]').fill('00000000')}
     await form.locator('[name=name]').fill('Local Test');
     await form.locator('[name=email]').fill('person@example.test');
     await form.locator('[name=phone]').fill('07700900001');

@@ -10,7 +10,7 @@ const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/s
 // el('button.rc-main', 'Text' or [children], {onclick, href…}): text is always text, never HTML
 const el = (tag, inside, set) => { const [t, ...c] = tag.split('.'), e = document.createElement(t); if (c.length) e.className = c.join(' '); if (t === 'button') e.type = 'button'; inside != null && e.append(...(Array.isArray(inside) ? inside.filter(x => x != null) : [inside])); return Object.assign(e, set || {}); };
 const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
-let chat = null, last = 0, left = B.left, use = B.use, pick = null, photo = null, busy = false, resend = null, spoken = null, seen = new Map();
+let chat = null, last = 0, left = B.left, use = B.use, pick = null, photo = null, pays = B.pays || [], busy = false, resend = null, spoken = null, seen = new Map();
 let work = null, turn = null, halt = false, who = 'Eva', card_ = false; // a typed job: its number, whether Stop was pressed, who is at work, and whether a card waits for a tap
 const photos = new Map(); // message id => the picture chosen for its banner; it stays in this browser
 
@@ -47,6 +47,45 @@ const CARDS = {
   loaded: d => slip('done', [el('div.rc-ok', [el('span.rc-tick', [icon('tick')]), el('span', [el('b', many(d.count, 'product') + ' updated'), el('small', d.branch)])])], 'All done', null, [link('rc-main', 'Open stock', d.stock), down('Receipt', d.receipt)]),
   template: d => d.missing.length ? slip('no', [el('small', 'What is missing'), ...d.missing.map(([a, b]) => el('p.rc-need', [el('i.rc-no', [icon('x')]), el('b', a), el('span', b)]))], 'Use this template', 'Fill it in and add it here.', templates(d))
     : slip('eva', [el('div.rc-get', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', 'Stock template'), el('small', 'Excel file')])])], 'Fill it in', 'Then add it here and I will check it.', templates(d)),
+  // Any file: what it would change, what was corrected and what only the person can answer. Only the tap on Load changes the POS.
+  upload(d, m) {
+    const fileChip = el('div.rc-get', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', d.name), el('small', kind(d.name))])]), said = d.said.length ? el('p.rc-tiny', 'Loaded from this file: ' + d.said.join(', ') + '.') : null;
+    if (d.stage === 'moved') return el('p.rc-tiny', 'The newest card for this file is further down.');
+    if (d.stage === 'gone') return slip(said ? 'done' : 'plain', [fileChip, said], said ? 'Loaded' : 'Closed', 'I no longer have this file. Add it again to use it.');
+    const send_ = (b, body, text) => tap(b, async () => {
+      if (text) b.textContent = text;
+      try { let j = await api('/files/' + m.id, {...body, after: last}); while (j.more) { b.textContent = 'Loading… ' + j.more + ' to go'; j = await api('/files/' + m.id, {do: 'more', after: last}); } m.data = j.card; put(m); took(j); } catch (e) { if (e.status === 409 || body.do === 'load') took(await api('/state?chat=' + chat + '&after=' + (m.id - 1)).catch(() => { throw e; })); throw e; }
+    });
+    const btn = (cls, text, body, wait) => { const b = el('button.' + cls, text, {onclick: e => e.isTrusted && send_(b, body, wait)}); return b; };
+    const template = d.template ? down('Get the template', d.template) : null;
+    if (d.stage === 'read') return slip('eva', [fileChip], 'Put it in your POS?', 'I turn it into our template and show you what would change first.', [btn('rc-main', 'Convert it', {do: 'convert'}, 'Working it out…'), template]);
+    const count = k => [k.new && k.new + ' new', k.change && k.change + ' to change', k.ask && k.ask + (k.ask === 1 ? ' needs an answer' : ' need an answer'), k.same && k.same + ' already right', k.out && k.out + ' left out'].filter(Boolean).join(', ') || 'nothing to load';
+    const more = (title, n, items) => n ? el('details.rc-more', [el('summary', title + ' (' + n + ')'), ...items, n > items.length ? el('p.rc-tiny', 'And ' + many(n - items.length, 'more') + '. They are all in the converted file.') : null]) : null;
+    const line_ = x => el('p.rc-fline', [el('small', x.at), el('b', x.label), el('span', x.what)]);
+    const ask = q => {
+      const pick = q.pick.map(([v, t]) => btn('rc-chip', t, {do: 'answer', ask: q.a, value: String(v)})), put_ = [];
+      if (q.type && q.type !== 'none') {
+        const input = el('input', null, {type: 'text', inputMode: {money: 'decimal', count: 'numeric', imei: 'text'}[q.type] || 'text', placeholder: {money: '£', count: 'How many', imei: 'IMEI or serial'}[q.type] || 'Type it here', maxLength: 300}), ok = el('button.rc-soft', 'Save', {onclick: () => input.value.trim() && send_(ok, {do: 'answer', ask: q.a, value: input.value.trim()})});
+        input.setAttribute('aria-label', q.say); input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } }; put_.push(el('div.rc-put', [input, ok]));
+      }
+      return el('div.rc-q', [q.at ? el('small', q.at) : null, q.label ? el('b', q.label) : null, el('p', q.say), pick.length ? el('div.rc-chips', pick) : null, ...put_, q.at ? btn('rc-link', /rows$/.test(q.at) ? 'Leave these rows out' : 'Leave this row out', {do: 'skip', ask: q.a}) : null]);
+    };
+    const row = r => el('div.rc-frow' + (r.odd ? '.odd' : ''), [el('small', r.at + (r.new ? ' · New' : '')), el('b', r.label), ...r.facts.map(([n, was, now]) => el('span', [n + ' ', was ? el('s', was) : null, was ? ' ' : null, el('b', now)])), r.odd ? el('em', r.odd + '. Is this right?') : null]);
+    const list = el('div'), draw = n => list.replaceChildren(...d.rows.slice(0, n).map(row)); draw(5);
+    const all = d.rows.length > 5 ? el('button.rc-link', 'See ' + (d.rows_all > d.rows.length ? 'the first ' + d.rows.length : 'all ' + d.rows.length) + ' ›', {onclick() { draw(d.rows.length); all.remove(); }}) : null;
+    const asks = d.needs.length ? d.needs : d.asks, inside = [el('small', d.name + (d.branch ? ' · ' + d.branch : '')), ...d.kinds.map(k => el('p.rc-kind', [el('b', k.name), el('span', count(k))])), said,
+      asks.length ? el('div.rc-qs', [el('b', d.needs.length ? 'One thing first' : 'Only you can answer these'), ...asks.map(ask), !d.needs.length && d.asks_all > d.asks.length ? el('p.rc-tiny', 'And ' + many(d.asks_all - d.asks.length, 'more question') + '. It may be quicker to download the converted file, fill in the pink rows and add it again.') : null]) : null,
+      d.rows.length && !d.needs.length ? el('div', [el('b', 'What changes'), list, all]) : null, more('Corrected to match your POS', d.fixed_all, d.fixed.map(line_)), more('Can\'t go in as it is', d.bad_all, d.bad.map(line_)),
+      more('How I read your file', d.columns.length, d.columns.map(c => el('p.rc-fline', [c.sheet ? el('small', c.sheet) : null, el('b', c.as || 'Not used'), el('span', c.use.map(([a, b]) => a + ' → ' + b).join(', ') + (c.not.length ? '. Not used: ' + c.not.join(', ') + '.' : ''))]))), ...d.notes.map(n => el('p.rc-tiny', n))];
+    const acts = [d.ready ? btn('rc-main', 'Load ' + many(d.ready, 'row'), {do: 'load', hash: d.hash}, 'Loading…') : null, d.needs.length ? null : down('Download it converted', d.download), d.answered ? btn('rc-soft', 'Clear my answers', {do: 'again'}) : null].filter(Boolean);
+    const left_ = d.asks_all || d.bad_all;
+    return slip((d.ready ? 'yes' : d.said.length && !left_ ? 'done' : 'plain') + '.rc-upload', inside, d.ready ? 'Needs your yes' : d.said.length && !left_ ? 'Loaded' : asks.length ? 'Waiting for your answer' : 'Nothing to load',
+      d.ready ? 'This replaces what your POS has now. There is no undo.' + (left_ ? ' Rows that still need something stay out.' : '') : 'Nothing ' + (d.said.length ? 'more ' : '') + 'has changed in your POS.', acts);
+  },
+  filled: d => el('div.rc-acts', [...d.links.map(([t, u]) => link('rc-soft', t, u)), d.receipt ? down('Stock receipt', d.receipt) : null]),
+  one_template: d => slip('eva', [el('div.rc-get', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', 'Upload template'), el('small', 'One Excel file for everything')])]), el('p.rc-tiny', d.tabs.join(', ') + '. Fill in only the tabs you need.')], 'Fill it in', 'Then add it here and I will check it.', [link('rc-main', 'Download template', d.url, {download: ''})]),
+  plans: d => el('div.rc-card.rc-plans', [...d.plans.map(p => el('div.rc-plan', [el('span', [el('b', p.name), el('small', p.price)]), p.due ? link('rc-soft', 'See how to pay', p.due)
+    : el('form', [['_token', B.csrf], ['kind', 'plan'], ['item', p.id], ['token', crypto.randomUUID ? crypto.randomUUID() : '']].filter(x => x[1]).map(([name, value]) => el('input', null, {type: 'hidden', name, value})).concat(el('button.rc-main', 'Choose', {type: 'submit', ariaLabel: 'Choose ' + p.name})), {method: 'post', action: d.pay})])), link('rc-link', 'See what is in each plan ›', d.more)]),
   branch: d => el('div.rc-acts', d.branches.map(b => el('button.rc-soft', b.name, {onclick() { if (!resend || resend.name !== d.name) return fail('Add the file again, then choose the branch.'); send('Load it into ' + b.name, resend, b.id); }}))),
   pages(d) {
     const q = el('input', null, {type: 'search', placeholder: 'Find any page'}), out = el('div'); q.setAttribute('aria-label', 'Find any page'); let every = null;
@@ -145,7 +184,7 @@ function took(j) {
   if (j.chat && j.chat !== chat) open(j.chat);
   const at = photo; let fresh = 0;
   j.messages.forEach(m => { if (m.data && m.data.type === 'banner' && at && !seen.has(m.id)) { photos.set(m.id, at); photo = null; } fresh += put(m); });
-  if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
+  if ('trial' in j) trial(j.trial); if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
 }
 const state = () => { const none = !log.children.length; root.classList.toggle('rc-empty', none); document.body.classList.toggle('rc-quiet', none); };
 let titles = B.chats; const name = () => { const h = document.querySelector('.ap-top h1'), c = titles.find(x => x.id === chat); if (h) h.textContent = c ? c.title : (work && work.name()) || 'New chat'; };
@@ -163,8 +202,16 @@ function web(list) {
   const nav = document.querySelector('.rc-web'); if (!nav || !list) return; document.getElementById('ap-web').hidden = !list.length;
   nav.replaceChildren(...list.map(c => el('button', [el('time', c.at ? day(c.at) : ''), el('span', c.title), c.eva || c.new ? el('i', c.eva ? 'Eva' : 'New') : null], {onclick() { beside(c.url); }})));
 }
+/* The limited trial: what is left today, when it ends, and the way to upgrade. */
+let offer = null;
+function trial(t) {
+  offer = t && t.offer; const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
+  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' + (offer ? ' Pick a plan to carry on.' : '') : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
+}
+trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
   text = (text || '').trim(); if (busy || (!text && !file && !photo)) return;
+  if (photo && pays.length && !/banner/i.test(text)) return fail('Press the payment this screenshot is for, or type: Make a banner.');
   if (photo && !text) text = 'Make a banner';
   if (photo && !/banner/i.test(text)) return fail('Pictures can only go on a banner for now. For example: Make a banner. 20% off screen repairs.');
   busy = true; fail(''); sendBtn.disabled = true; const token = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 12));
@@ -172,7 +219,7 @@ async function send(text, file, branch) {
   log.append(mine, wait); state(); bottom();
   try {
     let j;
-    if (file) { const f = new FormData(); f.append('file', file, file.name); f.append('token', token); text && f.append('body', text); chat && f.append('chat', chat); f.append('after', last); branch && f.append('branch_id', branch); j = await api('/file', f); resend = file; }
+    if (file) { const f = new FormData(); f.append('file', file, file.name); f.append('token', token); text && f.append('body', text); chat && f.append('chat', chat); f.append('after', last); branch && f.append('branch_id', branch); B.typed && work && work.address() && f.append('page', work.address()); j = await api('/file', f); resend = file; }
     else {
       if (B.typed && eva && eva.busy() && !root.classList.contains('rc-oncall')) eva.stop(); // push to talk stays connected for a while: typing takes over
       j = await api('/messages', {body: text, token, chat, after: last, ...(B.typed ? {page: work ? work.address() : null, waiting: card_, call: !!(eva && eva.busy())} : {})});
@@ -184,12 +231,40 @@ async function send(text, file, branch) {
 if (B.typed) document.body.classList.add('rc-typed');
 /* A typed job: the page beside the chat does each step, and the POS is told what it showed. */
 async function carry(j) {
+  // Loading Book Repair again would drop the customer already picked. And a customer typed straight into the boxes would be
+  // refused when the shop has them already, so a name goes through the customer search first.
+  const run_ = async (h, c) => {
+    // A card waits and something new was typed, such as "they gave a tenner". The old card is put away unsaved, the box is
+    // filled, and the same button brings a new card that shows it. The tap is still theirs.
+    const was = h.waits && h.waits();
+    if (was && /^(fill|press|open_page|show_address|booking_customer)$/.test(c.n)) {
+      if (c.n === 'open_page') { const l = await h.run('look'); if (l.page && l.page === c.a.page) return {waiting: 'Nothing is saved yet. The job is still open on the page, just as it was, and its card waits. Ask them to tap Yes.', ...l}; }
+      await h.run('go_ahead', {yes: false}); const r = await step_(h, c);
+      if (c.n !== 'fill' || r.error || r.choose || (r.not_found || []).length) return r;
+      const again = await h.run('press', {button: was}); return again.waiting ? {set: r.set, ...again} : {...r, note: `The card was put away and nothing is saved. Press "${was}" again when the page is right.`};
+    }
+    return step_(h, c);
+  };
+  const step_ = async (h, c) => {
+    const p = c.a && c.a.fields, who_ = f => /^(full |customer )?name\b/i.test(f.field) ? 'name' : /^(customer )?(tele)?phone\b/i.test(f.field) ? 'phone' : '';
+    if ((c.n === 'open_page' && c.a.page === 'Book Repair') || c.n === 'show_address' || (c.n === 'fill' && Array.isArray(p) && p.some(f => who_(f) === 'name'))) {
+      const l = await h.run('look'), at = u => new URL(u, location.origin), here = at(h.address() || '/'), on = here.pathname === '/pos/repairs/fast/new' && l.on_the_booking;
+      if (on && (c.n === 'open_page' || (c.n === 'show_address' && at(c.a.url).pathname === here.pathname && at(c.a.url).searchParams.get('add') === here.searchParams.get('add')))) return {note: 'It is open already with all this on it. Carry on from here.', ...l};
+      if (on && c.n === 'fill') {
+        const w = {}; p.forEach(f => { if (who_(f)) w[who_(f)] = f.value; }); const r = await h.run('booking_customer', w), rest = p.filter(f => !who_(f));
+        return r.error || r.choose || !rest.length ? r : {customer: r.customer, ...await h.run('fill', {...c.a, fields: rest})};
+      }
+    }
+    // The till opened again would lose the basket.
+    if (c.n === 'open_page' && c.a.page === 'Checkout') { const l = await h.run('look'); if (l && l.in_the_basket) return {note: 'The till is open already with this in the basket. Carry on from here and do not add it again.', ...l}; }
+    return h.run(c.n, c.a);
+  };
   if (!j.do) { turn = null; return; } halt = false; turn = j.do.turn; if (!j.do.calls.length) return;
   who = 'Repair Agent'; const wait = line('agent', el('p', '…')); wait.classList.add('rc-wait');
   try {
     while (j.do && j.do.calls.length) {
       if (!work) work = panel(); work.hands = work.hands || work.attach(j.do.set, j.do.pages); const h = work.hands, results = []; h.start(tapped); log.append(wait); bottom();
-      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await h.run(c.n, c.a));
+      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await run_(h, c));
       j = await api('/messages/step', {turn, results, after: last, stop: halt}); if (!j.do || !j.do.calls.length) rest(); wait.remove(); took(j); turn = j.do ? j.do.turn : null;
     }
   } finally { wait.remove(); rest(); who = 'Eva'; }
@@ -198,6 +273,18 @@ async function carry(j) {
 async function tapped(text) {
   for (let i = 0; busy && i < 200; i++) await new Promise(r => setTimeout(r, 150)); if (!turn || busy) return;
   busy = true; size(); try { const j = await api('/messages/step', {turn, told: text, after: last}); took(j); turn = null; await carry(j); } catch (e) { if (e.status !== 409) fail(e.say); } busy = false; size();
+}
+/* A screenshot of a bank payment to us: made small enough here, then passed on by Eva. */
+async function proof(pay) {
+  if (busy || !photo) return; busy = true; fail(''); size();
+  const token = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 12)), wait = line('agent', el('p', 'Sending your screenshot…')); wait.classList.add('rc-wait'); log.append(wait); state(); bottom();
+  try {
+    const c = el('canvas'), k = Math.min(1, 1800 / Math.max(photo.width, photo.height)); c.width = Math.max(1, Math.round(photo.width * k)); c.height = Math.max(1, Math.round(photo.height * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(photo, 0, 0, c.width, c.height);
+    const f = new FormData(); f.append('file', await new Promise(r => c.toBlob(r, 'image/jpeg', .85)), 'payment.jpg'); f.append('payment', pay.id); f.append('token', token); chat && f.append('chat', chat); f.append('after', last);
+    const j = await api('/payment', f); wait.remove(); photo = null; attach(null); took(j);
+  } catch (e) { wait.remove(); state(); fail(e.say || 'Your screenshot could not be sent. Try again.'); }
+  busy = false; size();
 }
 /* A file waiting in the message box */
 async function attach(f) {
@@ -208,13 +295,15 @@ async function attach(f) {
   else if (f.size > 2097152) return fail('That file is over 2 MB. Split it into smaller files.');
   else pick = f;
   fail(''); const off = el('button', '×', {onclick() { photo = null; attach(null); }}); off.setAttribute('aria-label', 'Take off ' + f.name);
-  chip.append(el('span.rc-xl' + (pick ? '' : '.pic'), [icon(pick ? 'sheet' : 'image')]), el('span', [el('b', f.name), el('small', pick ? kind(f.name) : 'Picture for a banner')]), off); chip.hidden = false; size(); box.focus();
+  chip.append(el('span.rc-xl' + (pick ? '' : '.pic'), [icon(pick ? 'sheet' : 'image')]), el('span', [el('b', f.name), el('small', pick ? kind(f.name) : pays.length ? 'What is this picture?' : 'Picture for a banner')]), off, ...(pick ? [] : pays.map(p => el('button.rc-soft.rc-pay', `Payment ${p.reference}, ${p.amount}`, {onclick: () => proof(p)})))); chip.hidden = false; size(); box.focus();
 }
 function size() { box.style.height = 'auto'; box.style.height = Math.min(160, box.scrollHeight) + 'px'; sendBtn.disabled = busy || !(box.value.trim() || pick || photo); }
 
 /* ---- Voice ---- */
 const callBtn = $('.rc-call'), mic = $('.rc-mic'), bar = $('.rc-bar'), mins = s => Math.floor(s / 60), clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const used = k => (k === 'ptt' ? 'Your push to talk minutes are used up. They come back ' : 'Your call minutes are used up. They come back ') + left[k].back + '. You can still type.';
+// The trial's minutes with Eva are used up: the owner is shown the plans, anyone else is told.
+function usedUp(k) { if (!offer || left[k].back !== 'when you upgrade') return fail(used(k)); fail(''); here([el('p', 'Your trial minutes with Eva are used up. Pick a plan and pay by bank transfer. It starts once we have your payment.'), CARDS.plans(offer)]); }
 function buttons() {
   callBtn.hidden = !left.live.on; mic.hidden = !left.ptt.on; used_();
   $('.rc-mins').textContent = left.live.seconds < 20 ? 'used up' : mins(left.live.seconds) + ' min left'; callBtn.classList.toggle('gone', left.live.seconds < 20); mic.classList.toggle('gone', left.ptt.seconds < 20);
@@ -305,12 +394,12 @@ const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null; rest();
-    fail(kind === 'used' ? used(mode) : kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
-    api('/state').then(j => { left = j.left; use = j.use; buttons(); }).catch(() => {});
+    if (kind === 'used') usedUp(mode); else fail(kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
+    api('/state').then(j => { left = j.left; use = j.use; buttons(); trial(j.trial); }).catch(() => {});
   },
 }});
 function talk(mode) {
-  fail(''); from = left[mode].seconds; if (from < 20) return fail(used(mode)), false;
+  fail(''); from = left[mode].seconds; if (from < 20) return usedUp(mode), false;
   root.classList.add(mode === 'ptt' ? 'rc-onptt' : 'rc-oncall'); $('.rc-time').textContent = '0:00'; $('.rc-left').textContent = mins(from) + ' min left'; $('.rc-mute').setAttribute('aria-pressed', 'false'); return true;
 }
 if (eva) {
@@ -327,7 +416,7 @@ if (eva) {
 $('.rc-figs').append(...B.figures.map(f => link('rc-fig', [el('small', innerWidth < 500 ? f.label.replace('Ready to', 'To') : f.label), el('b', f.value)], f.url))); $('.rc-figs').hidden = !B.figures.length;
 $('.rc-starts').append(...B.starters.map(([t, i, url]) => { const in_ = [el('i', [icon(i)]), el('span', t)]; return url ? link('rc-start', in_, url) : el('button.rc-start', in_, {onclick() { if (t !== 'Make a banner') return send(t); box.value = 'Make a banner. '; size(); box.focus(); box.setSelectionRange(99, 99); }}); }));
 $('.rc-report').onclick = e => { box.value = e.currentTarget.dataset.start + ' '; size(); box.focus(); box.setSelectionRange(box.value.length, box.value.length); };
-$('form').onsubmit = e => { e.preventDefault(); send(box.value, pick); };
+$('.rc-keys form').onsubmit = e => { e.preventDefault(); send(box.value, pick); };
 box.addEventListener('input', size); box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(box.value, pick); } });
 $('.rc-add').onclick = () => fileIn.click(); fileIn.onchange = () => fileIn.files[0] && attach(fileIn.files[0]);
 root.addEventListener('dragover', e => e.preventDefault()); root.addEventListener('drop', e => { e.preventDefault(); e.dataTransfer.files[0] && attach(e.dataTransfer.files[0]); });

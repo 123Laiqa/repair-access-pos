@@ -279,6 +279,7 @@ require __DIR__.'/ra_enom.php';
 require __DIR__.'/ra_seo.php';
 require __DIR__ . '/ra_stock_requests.php';
 require __DIR__ . '/ra_platform_billing.php';
+require __DIR__ . '/ra_bank_transfer.php';
 require __DIR__ . '/ra_paid_offline.php';
 require __DIR__ . '/ra_shop_delivery.php';
 require __DIR__ . '/ra_clear_test_data.php';

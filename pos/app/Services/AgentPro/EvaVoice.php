@@ -2,7 +2,8 @@
 
 namespace App\Services\AgentPro;
 
-use App\Services\AgentChat\{RaAgentChat, RaAgentShares};
+use App\Services\RaBankTransfer;
+use App\Services\AgentChat\{RaAgentChat, RaAgentShares, RaAgentTrial};
 use App\Services\RaPlatformAccounts;
 use App\Services\RaSearchIndex;
 use App\Services\RaSupportAnswers;
@@ -32,10 +33,13 @@ final class EvaVoice
         return trim($shops) === 'all' || in_array($shop, array_map('intval', array_filter(explode(',', $shops))), true);
     }
 
-    /** Are we still testing? Then the daily limit below replaces the plan's minutes in every shop. */
-    public static function testing(): bool
+    /** Are we still testing? Then the daily limit below replaces the plan's minutes, except in a shop that paid for its plan. */
+    public static function testing(int $shop): bool
     {
-        return (bool) config('ra_agent_pro.voice_testing');
+        if (!config('ra_agent_pro.voice_testing')) return false;
+        if (!RaBankTransfer::paidPlan($shop) || !AgentProSettings::ready() || !$tier = AgentProSettings::tier($shop)) return true;
+        // A small plan's minutes for a day can be fewer than the test minutes: nobody gets less by paying.
+        return floor($tier['voice'] * (int) AgentProSettings::all()['voice_day_percent'] / 100) <= self::dayMinutes($shop, 'live');
     }
 
     /** Minutes a day, for each way of talking: every shop while we test, and later a shop whose plan does not say. */
@@ -44,6 +48,12 @@ final class EvaVoice
         if (preg_match('/(?:^|,)\s*'.$shop.'\s*:\s*(\d{1,4})\s*(?:,|$)/', (string) config('ra_agent_pro.voice_shop_minutes'), $own)) return (int) $own[1];
         if (!self::named((string) config('ra_agent_pro.voice_long_shops'), $shop)) return (int) config('ra_agent_pro.voice_test_minutes');
         return (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes');
+    }
+
+    /** Was this shop given its own minutes, or the longer ones? */
+    public static function ownMinutes(int $shop): bool
+    {
+        return preg_match('/(?:^|,)\s*'.$shop.'\s*:/', (string) config('ra_agent_pro.voice_shop_minutes')) === 1 || self::named((string) config('ra_agent_pro.voice_long_shops'), $shop);
     }
 
     /** The chat window offers Eva only to someone who could use her: the shop's owner, where she is on and connected. */
@@ -69,7 +79,8 @@ final class EvaVoice
     /** The shop's plan decides, once testing is over. A test shop with no plan, or a plan without push to talk yet, has its own small daily limit. */
     public static function secondsLeft(int $shop, string $mode = 'live'): int
     {
-        $tier = self::testing() ? null : AgentProSettings::tier($shop);
+        if (($trial = RaAgentTrial::seconds($shop)) !== null) return $trial;
+        $tier = self::testing($shop) ? null : AgentProSettings::tier($shop);
         if ($tier && ($mode === 'live' || $tier['ptt'] > 0)) return app(AgentPro::class)->allowance($shop, $tier)[$mode === 'live' ? 'voice_seconds_left' : 'ptt_seconds_left'];
         return max(0, self::dayMinutes($shop, $mode) * 60
             - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value(self::MODES[$mode]));
@@ -78,16 +89,20 @@ final class EvaVoice
     /** Used and allowed minutes for each way of talking, for the shop's page and Super Admin. */
     public static function limits(int $shop): array
     {
-        $tier = self::testing() ? null : AgentProSettings::tier($shop);
+        $tier = self::testing($shop) ? null : AgentProSettings::tier($shop);
         $day = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
         $out = [];
+        if (($trial = RaAgentTrial::seconds($shop)) !== null) {
+            $most = (int) config('ra_agent_typed.trial_eva_minutes');
+            return array_fill_keys(array_keys(self::MODES), ['used' => max(0, $most - (int) floor($trial / 60)), 'limit' => $most, 'month' => null, 'off' => $trial + EvaTopups::left($shop) < 20, 'back' => 'you upgrade']);
+        }
         foreach (self::MODES as $mode => $col) {
             $plan = $tier ? (int) $tier[$mode === 'live' ? 'voice' : 'ptt'] : 0;
             $own = $tier && ($mode === 'live' || $plan > 0);
             $a = $own ? app(AgentPro::class)->allowance($shop, $tier) : [];
             $most = $own ? (int) floor($plan * (int) AgentProSettings::all()['voice_day_percent'] / 100) : self::dayMinutes($shop, $mode);
             $month = $own ? ['used' => $a[$mode === 'live' ? 'voice_used' : 'ptt_used'], 'limit' => $plan] : null;
-            $out[$mode] = ['used' => (int) ceil((int) ($day->$col ?? 0) / 60), 'limit' => $most, 'month' => $month, 'off' => self::secondsLeft($shop, $mode) < 20,
+            $out[$mode] = ['used' => (int) ceil((int) ($day->$col ?? 0) / 60), 'limit' => $most, 'month' => $month, 'off' => self::secondsLeft($shop, $mode) + EvaTopups::left($shop) < 20,
                 'back' => $month && $month['used'] >= $plan ? 'next month' : 'tomorrow'];
         }
         return $out;
@@ -100,26 +115,30 @@ final class EvaVoice
         abort_unless(self::hasKey(), 409, 'Eva is not connected yet. Save the Google Gemini key in Super Admin first.');
         // The most it could use is counted first and the unused part given back at the end, so a closed tab can't talk for free.
         $most = (int) config($mode === 'live' ? 'ra_agent_pro.voice_call_seconds' : 'ra_agent_pro.ptt_talk_seconds');
-        $seconds = DB::transaction(function () use ($u, $shop, $mode, $most) {
+        $call = (string) Str::uuid();
+        [$seconds, $extra] = DB::transaction(function () use ($u, $shop, $mode, $most, $call) {
             DB::table('ra_agent_pro_use')->insertOrIgnore(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
             $row = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->lockForUpdate();
             $row->first();
             $n = min($most, self::personLeft($u, $mode));
-            abort_if($n < 20, 429, $mode === 'live' ? 'Your live call minutes are used up for now.' : 'Your push to talk minutes are used up for now.');
+            $extra = min($most - $n, EvaTopups::forPerson($u)); // topped-up time comes after the usual minutes
+            abort_if($n + $extra < 20 && RaAgentTrial::seconds($shop) !== null, 429, 'Your trial minutes with Eva are used up. You can upgrade at any time.');
+            abort_if($n + $extra < 20, 429, $mode === 'live' ? 'Your live call minutes are used up for now.' : 'Your push to talk minutes are used up for now.');
             $row->increment(self::MODES[$mode], $n, ['updated_at' => now()]);
             if (RaAgentChat::on($shop)) RaAgentShares::count($shop, (int) $u->id, self::MODES[$mode], $n);
-            return $n;
+            if ($extra) EvaTopups::hold($shop, $call, $extra);
+            return [$n + $extra, $extra];
         });
         // A live call is timed by the clock. Push to talk stays connected between presses, so its connection may outlast its talking time.
         $open = $mode === 'live' ? $seconds : $most;
-        $call = (string) Str::uuid();
-        Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp, 'person' => RaAgentChat::on($shop)], $open + 120);
+        Cache::put("eva:$call", ['extra' => $extra, 'user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp, 'person' => RaAgentChat::on($shop)], $open + 120);
         $model = (string) config('ra_agent_pro.voice_model');
-        [$status, $pass] = self::pass(self::setup($u, $model, $mode), $open);
+        [$status, $pass] = self::pass(EvaExpressions::add(EvaCost::add(self::setup($u, $model, $mode), $u), $shop), $open);
         if ($pass === '') {
             self::finish($u, $call, null, false);
             self::noPass($status);
         }
+        RaAgentTrial::called($shop);
         return ['keep' => EvaChats::open($u, $call, $open), 'pages' => self::pages($u), 'hands' => EvaHands::on($u) ? EvaHands::browser($u) : null, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open, 'hello' => EvaHands::on($u) && EvaReminders::on($u) ? EvaReminders::hello($u) : null,
             'url' => self::URL.rawurlencode($pass)];
     }
@@ -183,7 +202,7 @@ final class EvaVoice
         $call = (string) Str::uuid();
         Cache::put("eva-train:$call", ['key' => self::trainingKey(), 'seconds' => $seconds, 'at' => now()->timestamp], $seconds + 120);
         $model = (string) config('ra_agent_pro.voice_model');
-        [$status, $pass] = self::pass(self::trainingSetup($model, $mode), $seconds);
+        [$status, $pass] = self::pass(EvaExpressions::add(self::trainingSetup($model, $mode)), $seconds);
         if ($pass === '') {
             self::finishTraining($call);
             self::noPass($status);
@@ -225,6 +244,9 @@ final class EvaVoice
         $used = !$spoke ? 0 : ($c['mode'] === 'live' ? $open : ($talked === null ? $c['seconds'] : max($talked, (int) ceil($open / 4))));
         $back = $c['seconds'] - $used;
         $col = self::MODES[$c['mode']];
+        // Topped-up time was used last, so it is given back first.
+        EvaTopups::giveBack($call, $paid = max(0, min($back, $c['extra'] ?? 0)));
+        $back -= $paid;
         if ($back > 0) DB::table('ra_agent_pro_use')->where('ra_shop_id', $c['shop'])->where('day', $c['day'])->where($col, '>=', $back)->decrement($col, $back);
         if ($back > 0 && !empty($c['person'])) RaAgentShares::count($c['shop'], (int) $u->id, $col, -$back, $c['day']);
     }
