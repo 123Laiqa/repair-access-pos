@@ -2901,3 +2901,9 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Tests: `RaEvaPhoneTraderTest` (11). Full suite with `main` at PR 517, in eight parts: 3,870 tests, no failures, 2 skipped.
 - To do on the server: `php artisan ra:eva-exam {user}` and again with `--changes`, on a shop with a price grid and on one without. Saves stay off until she passes and the owner says yes.
 - Undo: revert the merge.
+
+## Accessories fix on at every shop (31 Dec)
+
+- Owner: "Accessories fix on, every shop". `RA_ACCESSORY_TYPES_SHOPS=all`. No release needed.
+- `accessorytab` before and after: the Accessories tab opened at 35 of 35 shops with an owner login to open it as, and every shop's own prices, names, stock and categories were the same.
+- "Sort them" was not pressed for any shop: each shop does that itself. A shop's own Undo of a sort must be used before the switch goes back to `0`.
