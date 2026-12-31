@@ -3078,3 +3078,9 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Seen: the map link saved for shop 39 is not shown by the website design.
 - Undo: `shopdetailsundo`.
 - 21:57 UTC: the hours line for shop 50 added on the owner's request, shown at both sizes; bookings unchanged. `shopdetailsundo` now takes out only this line; the 12 above are in the older `before-*.json` beside it.
+
+## More in the New customer window: live for shop 44 only (31 Dec, 23:06 UTC, owner's request)
+
+- PR 530, live e3561c6a, commit 60452236 picked on its own (the app's Add stock button stays out). Full suite no failures, 2 skipped; browser check, all five parts, passed.
+- `tillcustomercheck` on live, rolled back: shop 44 has More, and notes, address and source are saved; shops 3, 19, 24 have no New customer window.
+- Undo: revert the merge, or `RA_CHECKOUT_CUSTOMERS_SHOPS=0`.
