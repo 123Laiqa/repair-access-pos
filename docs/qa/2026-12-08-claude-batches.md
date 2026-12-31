@@ -2954,3 +2954,4 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 
 - On the owner's words ("Use the main number"): the one branch's phone now matches the number on the shop's website. One field, through `branchphone`, which looks first and refuses anything that is not as described. The old value is in the owner's report.
 - Eva's phone trader test with saves off, once more after the old words went on at shop 24: 37 of 44 (40 before). Saves stay off.
+- Eva with the small sounds on, spoken test in the real voice service: 2 of 3, then 3 of 3 (the miss was setting a price and putting it live; she said plainly that it had not worked). Google accepts the set-up, and no sound was spelled out in words. How the sounds are heard needs a person's ear. `evatestplain` runs the same without them.
