@@ -2964,3 +2964,11 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Private list in the server's control folder, never in the repo. `socialcheck`, `socialload` (old rows kept in `backups/social-links-before.json`), `socialundo`; `crmlinkscheck`, `crmlinks`, `crmlinkslook`, `crmlinksload`.
 - Tests: `RaSocialLinksTest` (4), `tests/browser/social-links.cjs` on eight live test pages at 1280 and 390 with the script added in the browser only.
 - Undo: `RA_SOCIAL_LINKS_SHOPS=0`, `socialundo`; the CRM's files from `backups/crm-links-*` (the table can stay).
+
+## 31 Dec 2026: all 50 typed requests in one run, and three fixes (branch `claude/friendly-lovelace-9delul`, from main 56d1c13e)
+
+- Results, faults and cost: `docs/qa/2026-12-30-typed-agent-50.md`.
+- Changed: `public/js/ra-eva-hands.js` (also used by Eva's calls) and `resources/eva/typed.md`. No migration, no switch: it reaches every shop with typed jobs, the trial or Eva's hands as soon as it is released.
+- New check without a server or Google: `node tests/browser/eva-hands.cjs`. It fails on the old file.
+- Full suite in four parts: 3,876 passed, 2 skipped. Three seller ID tests failed while the parts ran side by side, because they share one test folder with the others; that part run alone passes.
+- Undo: revert the commit.
