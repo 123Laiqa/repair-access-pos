@@ -25,7 +25,7 @@ final class Connector
     /** Is any shop named for any assistant? Until then every connector address answers "not found". */
     public static function live(): bool
     {
-        foreach (self::assistants() as $a) if (trim($a['shops']) !== '') return Schema::hasTable('ra_connector_links');
+        foreach (self::assistants() as $a) if (preg_match('/[1-9]|all/i', $a['shops'])) return Schema::hasTable('ra_connector_links');
         return false;
     }
 

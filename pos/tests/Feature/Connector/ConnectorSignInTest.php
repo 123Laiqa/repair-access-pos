@@ -13,9 +13,10 @@ class ConnectorSignInTest extends ConnectorCase
         $this->rpc($key, 'tools/list')->assertStatus(401);
     }
 
-    public function test_off_means_every_address_is_missing(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([''])] #[\PHPUnit\Framework\Attributes\TestWith(['0'])]
+    public function test_off_means_every_address_is_missing(string $off): void
     {
-        config(['ra_connector.assistants.claude.shops' => '']);
+        config(['ra_connector.assistants.claude.shops' => $off]);
         foreach (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'] as $p) $this->getJson($p)->assertNotFound();
         foreach (['/mcp', '/mcp/register', '/mcp/token', '/mcp/revoke'] as $p) $this->postJson($p, [])->assertNotFound();
         $this->actingAs($this->owner);

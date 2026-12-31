@@ -2939,3 +2939,16 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Excel and CSV in the typed chat: `RA_AGENT_FILES_SHOPS=all`. `agentfilescheck` passes. Shops on the phone trader menu can read a file but not load it while `RA_EVA_PHONE_CHANGES_SHOPS=0`. Shops without the typed chat send nothing to Google: unusual headings get the template instead.
 - Bank transfer: `RA_BANK_TRANSFER_SHOPS=all`, `RA_BANK_TRANSFER_WHILE_FREE=true`, `RA_BANK_TRANSFER_CRM=true`. `banktransfercheck` passes. Nothing shows to shops until our bank details are saved in Super Admin.
 - Eva plan names and prices: this release, migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`. Up, down and up on MariaDB with a shop in it; a price changed by hand is left alone.
+
+## 31 Dec 2026: Claude connector (branch `claude/amazing-hopper-2nv8tb`, NOT released, off for every shop)
+
+- Owner: "give the full controls in the connector", the same tap rules as Eva. Report, limits, release and undo steps: `docs/connector/README.md`. Every page and save with its group: `docs/connector/pos-pages.md`.
+- Switch `RA_CLAUDE_CONNECTOR_SHOPS` (empty or `0` is off). Migration `2026_12_31_220000_create_ra_connector`: six new tables, nothing changed; added to the expected list.
+- **Sandbox proof, made-up shops only:**
+  - Full suite with main at 003736a6 merged: 3,908 tests, 2 skipped. Three errors in `RaSalesSiteTest`, there before this work (`website/posweb/dist/pricing.html` is not in this copy). `RaSellerIdsTest` failed once while four parts ran side by side and shared one test folder; on its own it passes.
+  - Connector tests: 34, on SQLite and on MariaDB 10.11. Migration up, down and up on MariaDB with records in it.
+  - Official MCP client and a real browser: connect, ask a price, change it, book a repair, find a customer, a sale after a tap, a return that waited for the tap, disconnect.
+  - Eight identical requests at once made one card; eight yeses at once made one booking (MariaDB).
+- **Not live, not tried:** a real Claude account, Claude's own servers against the live address, the staff app on a real phone (it compiles).
+- **Blocker for live:** the hosting's Imunify360 refused an automated POST to `/mcp` with 403 on 31 Dec. 160.79.104.0/21 has to be allowed, with the owner's yes.
+- Rollback: `RA_CLAUDE_CONNECTOR_SHOPS=0`; then revert the merge and roll back the one migration with `--path`.
