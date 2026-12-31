@@ -557,3 +557,10 @@ Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
 // Bank transfer plans (RA_BANK_TRANSFER_SHOPS, off by default): the next month's payment and its new reference. Nothing is charged by it.
 \Illuminate\Support\Facades\Artisan::command('ra:bank-renewals', fn () => $this->info(\App\Services\RaBankTransfer::renew().' payment(s) made.'))->purpose("Makes each plan's next bank transfer payment, with a new reference");
 if (!in_array(trim((string) config('ra_bank_transfer.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:bank-renewals')->dailyAt('06:13')->withoutOverlapping(30);
+
+// Who has a login at each shop, to our own office CRM (RA_CRM_LOGINS_SHOPS, off by default). Only shops where something changed are sent.
+\Illuminate\Support\Facades\Artisan::command('ra:crm-logins', function () {
+    $n = \App\Services\RaCrmLogins::run();
+    $this->info($n['sent'].' shop(s) sent, '.$n['failed'].' failed.');
+})->purpose('Tell the office CRM who has a login at each shop and their access level');
+if (!in_array(trim((string) config('ra_crm_logins.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:crm-logins')->everyFiveMinutes()->withoutOverlapping(10);

@@ -9,6 +9,7 @@
 </div></section>
 <section class="block" style="padding-top:0"><div class="wrap"><div class="card legal">
 <p class="small">Last updated {{ $updated }}.</p>
+@if($draft)<p class="co" role="note"><b>Draft, not live.</b> The words about logins and access levels are marked. A solicitor should check them before they go live.</p>@endif
 <ol class="toc">
     <li><a href="#who">Who we are</a></li><li><a href="#roles">Two kinds of data</a></li><li><a href="#collect">What we collect</a></li>
     <li><a href="#use">Why we use it</a></li><li><a href="#cookies">Cookies</a></li><li><a href="#share">Who we share it with</a></li>
@@ -29,6 +30,9 @@
     <li><b>Sign-up and account details:</b> your name, email, phone, shop name and address, business type, website domain, and company or VAT number if you give them.</li>
     <li><b>Checks on new businesses:</b> the details above, which we check to confirm a business is genuine before its shop opens.</li>
     <li><b>Sign-in and security records:</b> sign-in times, IP address, browser and device, two-step sign-in settings, and a record of changes to stock and money.</li>
+@if($supportWords)
+    <li>@if($draft)<mark>@endif<b>Who has a login at each shop:</b> the name, email addresses, shop, branches and access level (owner, manager or staff) of everyone with a login, and whether the login is still in use. This is copied to the customer system our support team uses. Passwords, sign-in codes and authenticator details are never copied there.@if($draft)</mark>@endif</li>
+@endif
     <li><b>Billing details:</b> your plan, the trial terms you accepted, payments, refunds and invoices. Card payments are handled by our payment provider. We never see or store full card numbers.</li>
     <li><b>Messages:</b> support requests, demo bookings and other messages you send us.</li>
     <li><b>Usage information:</b> which features are switched on and error logs, used to keep the service working.</li>
@@ -63,6 +67,9 @@
     <li>To create and run your account and provide the POS (to perform our contract with you).</li>
     <li>To take payments, keep business and tax records and meet our other legal duties (legal obligation).</li>
     <li>To check new businesses, keep accounts and the service secure, and prevent fraud and misuse (our legitimate interests).</li>
+@if($supportWords)
+    <li>@if($draft)<mark>@endif To know who we are supporting. When someone contacts us, we check which shops they have a login at and their access level, so that we discuss a shop’s account only with the right people (our legitimate interests, and those of the shop).@if($draft)</mark>@endif</li>
+@endif
     <li>To send service messages, such as sign-in codes, payment reminders and notice of changes (contract and legitimate interests).</li>
     <li>To send marketing emails, only if you agree. You can stop them at any time with the link in each email.</li>
 </ul>
@@ -91,6 +98,9 @@
     <li>Account details: while the account is open, then deleted or anonymised.</li>
     <li>Billing and tax records: six years after the end of the financial year they relate to.</li>
     <li>Security and sign-in records: while the account is open.</li>
+@if($supportWords)
+    <li>@if($draft)<mark>@endif Our support team’s record of who has a login: while the login is in use, and for about 90 days after it is removed. We keep it for longer if that person is also one of our contacts for the shop, for example for payments.@if($draft)</mark>@endif</li>
+@endif
     <li>Chats with Eva: typed chats have no set end date. You can ask us to delete them. If your shop’s chats and calls are also kept in its private folder, that copy stays in the shop’s own web hosting until it is deleted there.</li>
     <li>Pictures of sellers and their ID: two years, unless the shop chooses another time between three months and six years. They are then deleted automatically. A seller can ask the shop to delete them sooner.</li>
     <li>A shop’s records: while the shop uses Repair Access. A shop can export its records before it leaves; we then delete them, and remove them from backups as those backups are replaced.</li>
