@@ -1102,6 +1102,10 @@ livecompare)
   "$PHP" "$ROOT/deploy/cpanel/live-compare.php" "$L" "$ROOT" 2>&1 | tail -170
   ;;
 
+exchangetest)
+  # Our own practice Buy and Sell orders (made-up address): look, or cancel so their stock goes back.
+  "$PHP" "$ROOT/deploy/cpanel/exchange-test-cancel.php" "$L" "$CTL/exchange-test.json" 2>&1 | tail -20
+  ;;
 chatfind)
   "$PHP" "$ROOT/deploy/cpanel/chat-find.php" "$L" "$CTL/chat-find.json" 2>&1 | tail -40
   ;;
