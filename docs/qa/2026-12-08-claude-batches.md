@@ -3022,3 +3022,11 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Checkout on the test websites: card fields open directly under "Card or wallet" and the page moves to them. "Retry secure payment" and the old "Continue" button were meant to be hidden but showed; fixed.
 - Full suite no failures, 2 skipped; 14 checkout journeys at 390 and 1440. Live look with writes and Stripe faked: nothing booked or charged.
 - Undo: revert merge 7724fc97.
+
+## Shop 50: logo, hours, phone and five more prices (31 Dec, 12:08-12:14 UTC, owner's yes)
+
+- Logo (`shoplogoset`, same file as on the shop's own website, margins cut) and PR 526 to show it on the standard design; `RA_PLAIN_LOGO_SHOPS=50`.
+- Hours (`shophoursset`): Mon-Sat 09:00-17:00, Sunday closed, 1 January 2027 closed. Phone filled in on branch 56 and the public contact.
+- Five prices, each checked again the same minute: now 17 models, 36 repairs. Other shops unchanged.
+- Browser, 390 and 1280: a booking runs to the last step, no times on 1 and 3 January, times on the other days. Nothing sent.
+- Full suite no failures, 2 skipped. Undo: `RA_PLAIN_LOGO_SHOPS=0`, `shoplogoundo`, `shophoursundo`; `oldsiteundo` takes out ALL 36 prices and the phone number.
