@@ -1,8 +1,9 @@
 @extends('ra.layout')
-@section('title', 'Stock against orders')
-@section('topbar', 'Stock against orders')
+@php $raTitle = request('show') === 'low' ? \App\Services\Phones\OldWords::title(auth()->user(), 'phone-levels-low', 'Stock against orders') : 'Stock against orders'; @endphp
+@section('title', $raTitle)
+@section('topbar', $raTitle)
 @section('content')
-<div class="pagehead"><div><h1>Stock against orders</h1><p class="sub">Available can be sold now. Committed is still to go out on customer orders. Final is what is left after those.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.reorder') }}">Reorder</a></div></div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">Available can be sold now. Committed is still to go out on customer orders. Final is what is left after those.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.reorder') }}">Reorder</a></div></div>
 @include('ra.phones._nav')
 <p id="lv-said" role="status" class="tiny" style="min-height:20px"></p>
 @include('ra.phones._bar')

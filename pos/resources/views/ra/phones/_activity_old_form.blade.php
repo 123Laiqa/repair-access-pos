@@ -1,0 +1,8 @@
+{{-- The old POS's form: Date Range, Report Type, Show Activity. The old report types come first, in the old order; ours that it doesn't have follow. --}}
+@php $O = \App\Services\Phones\OldActivity::class; $P = \App\Services\Phones\PhoneReports::class; $pick = 'padding:9px 0;margin:0;border-top:1px solid var(--stroke);cursor:pointer;align-items:flex-start'; @endphp
+<form method="get" class="card ph-hide">@if($chosen)<details><summary style="cursor:pointer;font-weight:700">Choose another report or dates</summary><div style="margin-top:14px">@endif
+<div class="field" style="margin:0"><label for="v-f">Date Range</label><div class="pw"><div style="--w:5"><input id="v-f" type="date" name="from" value="{{ $given ? $from : '' }}" aria-label="From"></div><div style="--w:5"><input id="v-t" type="date" name="to" value="{{ $given ? $to : '' }}" aria-label="To"></div></div><p class="tiny" style="margin:6px 0 0">Leave empty for today only.</p></div>
+<fieldset style="border:0;padding:0;margin:16px 0 0"><legend style="font-weight:700;padding:0;margin-bottom:6px">Report Type</legend>
+@foreach($O::FORMS as $k => [$n, $about])<label class="ph-check" style="{{ $pick }}"><input type="radio" name="form" value="{{ $k }}" @checked($form === $k)><span>{{ $n }}<span class="tiny" style="display:block;font-weight:400">{{ $about }}</span></span></label>@endforeach
+@foreach($O::OURS as $k)<label class="ph-check" style="{{ $pick }}"><input type="radio" name="form" value="{{ $k }}" @checked($form === $k)><span>{{ $P::FORMS[$k] }}<span class="tiny" style="display:block;font-weight:400">{{ $P::ABOUT[$k] }}</span></span></label>@endforeach</fieldset>
+<button class="btn" style="margin-top:14px">Show Activity</button>@if($chosen)</div></details>@endif</form>

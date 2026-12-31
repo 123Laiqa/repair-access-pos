@@ -1,9 +1,10 @@
 @extends('ra.layout')
-@section('title', $all ? 'All IMEIs' : 'Phones in stock')
-@section('topbar', $all ? 'All IMEIs' : 'Phones in stock')
+@php $raTitle = $all ? \App\Services\Phones\OldWords::title(auth()->user(), 'imei-items', 'All IMEIs') : 'Phones in stock'; @endphp
+@section('title', $raTitle)
+@section('topbar', $raTitle)
 @section('content')
 @php $money = ['purchase', 'extra', 'price']; $here = $all ? 'ra.phones.items' : 'ra.phones'; $list = $page->getCollection(); @endphp
-<div class="pagehead"><div><h1>{{ $all ? 'All IMEIs' : 'Phones in stock' }}</h1><p class="sub">{{ number_format($page->total()) }} {{ $page->total() === 1 ? 'IMEI' : 'IMEIs' }}. {{ $all ? 'Everything you have ever had, sold ones too.' : 'Tap a sale price, purchase price or extra info to change it.' }}</p></div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">{{ number_format($page->total()) }} {{ $page->total() === 1 ? 'IMEI' : 'IMEIs' }}. {{ $all ? 'Everything you have ever had, sold ones too.' : 'Tap a sale price, purchase price or extra info to change it.' }}</p></div>
 <div class="actions"><a class="btn" href="{{ route('ra.phones.add') }}">Add phones</a></div></div>
 @include('ra.phones._nav')
 @if($places)<div class="ph-row ph-hide" style="margin:0 0 14px"><a @class(['btn', 'soft' => $place !== '']) href="{{ route('ra.phones') }}">All {{ array_sum($places) }}</a>@foreach(\App\Services\Phones\PhoneMoves::PLACES as $k => $n)@if($places[$k] ?? 0) <a @class(['btn', 'soft' => $place !== $k]) href="{{ route('ra.phones', ['place' => $k]) }}">{{ $n }} {{ $places[$k] }}</a>@endif @endforeach</div>@endif

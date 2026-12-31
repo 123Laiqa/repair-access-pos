@@ -2840,3 +2840,41 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: the live server, and the test addresses whose pages were not saved.
 - Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
 - Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.
+
+## Sample stock and one Buy and Sell checkout released, both off (30 Dec, PR 516, live 443d4d1)
+
+- **Off:** `RA_TEST_SAMPLE_STOCK_SHOPS`, `RA_BUY_SELL_SHOPS`. Test websites only. Shop 3 keeps its own exchange switches.
+- Merged together: a basket of samples now shows no part of the trade-in offer.
+- Tests: full suite clean (2 skipped); the skipped browser journeys were run on their own and passed (22 tests); sample journeys at 1280 and 390 px. Both new tables created on MariaDB; only the sample orders one was also rolled back and put back there.
+- Undo: both switches to `0`, or revert the merge. Finish or cancel open exchanges first.
+
+## A booking the website did not answer: built, NOT released
+
+- Owner, 31 Dec: "Build and test it". **Nothing goes live until a separate yes.** Do not include this in another release.
+- Found: shop 3's failed booking on 30 Dec never reached its website. The page showed a short message that went away, and a refresh lost everything.
+- Now, on the shop's own signed test website only: a message that stays, the details kept through a refresh (this browser tab only, 30 minutes at most, removed once booked), and Try again.
+- The same details tried again use the same key, so the POS gives back the same booking or payment. If something was changed, the page first asks whether the first one arrived (`request_state`, by the tab's secret key) and does not send a second.
+- Switch `RA_BOOKING_RETRY_SHOPS` (`0`, `3` or `all`), off. No migration.
+- Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 146 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
+- Undo: the switch to `0`, or revert the commit.
+## 31 Dec 2026: phone trader screens matched to the old POS, words and order (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
+
+Owner: "screen by screen matching, word by word matching, and the sequence should also match". Every page, with what is matched, different on purpose, not possible or waiting: `docs/qa/2026-12-31-old-pos-match.md`.
+
+- **Source**: the owner's list "exact words and order" (31 Dec: the left menu and part 1) and the owner's capture of the old lists (24 Nov). Both private. No word was made up. Part 2 of the list, all other pages, was not written yet.
+- **Switch** `RA_PHONE_MATCH_SHOPS` (`ra_phone_layout.match`), default `0`, only for a shop with the phone trader screens. A test copy is not on by itself; `ra-release.sh` has to learn the name and the shop numbers.
+- **With it on**: the whole left menu and quick links in the old order; the headings of 26 lists, old columns first; three page titles; the sale page "Create New Bulk Sales" with its pop-ups; the Activity Report with Simple, Detailed, Sale, Sale & Purchase, Purchase and IMEIs Sold. A report figure is shown only when our records give it for certain.
+- **Fixed without a switch, phone trader shops only**: Price grid, Prices > Buy and Buy and sell prices said "No brands yet" to a trader whose phones only came in by IMEI. They now list the phones in stock with their own price and count under the grid. Own branches only, no cost.
+- **Changed for every phone trader shop, switch or not**: `PhoneReports::lines` and `backLines` read three more columns each (no change to any figure or page).
+- **Waiting for part 2 or an answer**: dashboard, the other forms and their buttons, Monthly Sales Spreadsheet, Cash Account Balance, Account Activity, the returns-adjusted profit block; and six meanings to confirm (in the table file).
+- No migration. Eva's guide still uses our names: keep `RA_EVA_PHONE_LAYOUT_SHOPS` off for a matched shop.
+- Tests: `RaPhoneMatchTest` (5), `RaPhoneSaleMatchTest` (6), `RaPhoneActivityMatchTest` (8). Full suite on the final code with `main` at PR 516 merged in, four parts, SQLite: 3,865 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`, in `RaPilotExchangeTest` and `RaBuySellCheckoutTest`). `RaSalesSiteTest` needs `website/posweb/build.py` run first. MariaDB was not available here.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0` puts every word and order back at once; revert the merge for the price pages. Nothing is saved differently.
+
+## Phone trader screens in the old order and words released; new shops' certificates (31 Dec)
+
+- From `claude/dreamy-thompson-xxlnp2` d290640. Switch `RA_PHONE_MATCH_SHOPS`: the test shop and the three test copies only. Eva's guide to the phone menu is off there, because it still uses our names.
+- The booking fix above is NOT in this release: its commit f8110f3 is taken out until its own yes (`git cherry-pick f8110f3` puts it back).
+- New shops' set-up asked for certificates with a call our hosting key may not use, and stopped. It now uses the account's own certificate button.
+- A domain that moved to new name servers can look unconnected to the hosting for up to two days. `setuponelook` / `setuponerun` take the addresses from public DNS for one named domain.
+- Undo: `RA_PHONE_MATCH_SHOPS=0` and `RA_EVA_PHONE_LAYOUT_SHOPS=24`; the rest by reverting the merge. No migration.
