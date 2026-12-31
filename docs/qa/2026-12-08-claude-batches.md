@@ -2964,3 +2964,5 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Private list in the server's control folder, never in the repo. `socialcheck`, `socialload` (old rows kept in `backups/social-links-before.json`), `socialundo`; `crmlinkscheck`, `crmlinks`, `crmlinkslook`, `crmlinksload`.
 - Tests: `RaSocialLinksTest` (4), `tests/browser/social-links.cjs` on eight live test pages at 1280 and 390 with the script added in the browser only.
 - Undo: `RA_SOCIAL_LINKS_SHOPS=0`, `socialundo`; the CRM's files from `backups/crm-links-*` (the table can stay).
+- Live 31 Dec, 56d1c13e (PR 521). CRM: 108 links on 39 customers, two customers had none in the list. POS: 53 links at 21 shops; seen on eight live test websites, none on four main websites. Six more test websites could not be opened from the build machine and seven are not open yet; their links are saved. One link was held back because it differs from the page the shop's own website uses.
+- Full suite 3,878 tests, no failures, 2 skipped. Phone Labs' shop was loaded second with its own backup (`socialundomore`).
