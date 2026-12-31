@@ -3070,3 +3070,10 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - `addstocklook` on live opens the page as the owner inside the app, rolled back. Not tried: a real phone's camera.
 - Not released: the app's own Add stock button on the Stock page (95a0b84), which needs a new app build.
 - Undo: revert the merge.
+
+## Shop details corrected (31 Dec, 21:49 UTC, owner's request)
+
+- 12 saved public details at shops 3, 27, 39 and 50, each checked against that shop's own main website. The hours line for shop 50 was left out on request. No code, prices, payments, logins or main websites changed.
+- Test websites opened at 390 and 1280: numbers, address, terms, privacy and social links show; both policy pages of shop 50 open. Shop 50's booking walks to the last step at both sizes, nothing sent.
+- Seen: the map link saved for shop 39 is not shown by the website design.
+- Undo: `shopdetailsundo`.
