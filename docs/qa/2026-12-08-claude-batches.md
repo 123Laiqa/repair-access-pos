@@ -2981,3 +2981,38 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - New check without a server or Google: `node tests/browser/eva-hands.cjs`. It fails on the old file.
 - Full suite in four parts: 3,876 passed, 2 skipped. Three seller ID tests failed while the parts ran side by side, because they share one test folder with the others; that part run alone passes.
 - Undo: revert the commit.
+## 31 Dec 2026: people, emails and POS logins in the CRM; "Who is contacting us?" (branch `claude/kind-dirac-dcyuf8`)
+
+- Owner's call of 31 Dec. Extends `crm/contacts`. Everything is off. Not released.
+- **Several emails** for each person and each business, one marked main. The main one stays where it was.
+- **POS logins in the CRM**: name, email, shop, branches, access level. The POS sends a shop's whole list when something changes (looked at every five minutes) and once a day, so removed logins follow. Matched by email. What a person typed in the CRM is never overwritten. No passwords, codes or authenticator details. A shop the CRM does not know yet waits on the POS logins page until a person links it.
+- **Who is contacting us?**: on the ticket, on its own page and in the phone menu. Owners and directors: everything about their own shops. Managers and staff: limited help. Payment contact: what is due as well. Removed login or stranger: nothing. A login's email counts only for its own shop, because the shop types it.
+- **Legal words**: `docs/specs/support-access-words-draft.md`. A solicitor should check them.
+- Switches, CRM: `CRM_SEVERAL_EMAILS`, `CRM_POS_LOGINS`, `CRM_SUPPORT_WHO` (all false), `CRM_SUPPORT_MANAGERS=limited`. POS: `RA_CRM_LOGINS_SHOPS=0`, `RA_LEGAL_SUPPORT_ACCESS=false`, `RA_LEGAL_SUPPORT_ACCESS_DATE` (as 2027-01-15).
+- Database: POS `2026_12_31_190000_create_ra_crm_login_sends` (one table). CRM `2026_12_31_100000_add_other_emails_and_pos_logins` (three tables). Nothing existing is altered. POS one tried up, down and up on SQLite; neither tried on MariaDB.
+- Release: `crmaccesscheck` (read-only), `crmaccess` (backs up, installs, checks, goes back by itself if a check fails), then `crmaccessset`. Order: code with switches off, legal words, `CRM_POS_LOGINS`, then `RA_CRM_LOGINS_SHOPS=24` before `all`.
+- Tests: full suite in four parts, 3,778 passed, 1 skipped, 0 failed (3 of them first failed because the sales pages were not built on that machine; passed once built). CRM: 17 passed on a stand-in CRM (`crm/contacts/standin`), and `check.php` says CONTACTS=works. The real POS command was run against the stand-in over HTTP: sent, matched, removed login followed.
+- Not proven: the CRM's own code is not in this repo, so its ticket page, models and `routes/api.php` were stood in for. `crmaccesscheck` shows whether the installer fits before anything changes. `check.php` skips the ticket page when there is no ticket. The new release actions have not been run.
+- Undo: POS `RA_CRM_LOGINS_SHOPS=0` and `RA_LEGAL_SUPPORT_ACCESS=false`; CRM switches to false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`. The tables can stay.
+
+## Typed chat fix live, and two CRM parts live (31 Dec, owner's yes to both)
+
+- **Typed chat** (PR 522, aca6313b): full suite, no failures, 2 skipped; `eva-hands.cjs` passes. With Google's real answers on a made-up shop: two sales completed with stock and receipt, a product price in its own row, a customer's phone changed. Same code as live, but not in a real shop's browser, and no spoken call with the changed file. `evatest` 2 of 3: the price question was answered with "type it" because shop 24 is a phone trader and `RA_EVA_PHONE_CHANGES_SHOPS=0`. Small thing left: "cash" with no amount presses Complete sale too early; the till refuses it and nothing is sold. Undo: revert the merge.
+- **CRM**: `crmaccesscheck` CHECK=ok, `crmaccess` ok with every check (a real ticket page too), then `CRM_SEVERAL_EMAILS=true`, `CRM_SUPPORT_WHO=true`, `CRM_SUPPORT_MANAGERS=limited`. `CRM_POS_LOGINS` stays false. `crmaccesslook`: 44 of 44 client pages open, 31 of 31 contacts with an email recognised, nothing saved. Tables tried up and down on MariaDB; CrmPeopleTest 17 OK on the CRM's own code.
+- 17 of those contacts have no role yet, so they count as staff (limited help) until someone chooses one.
+- The POS half (`RaCrmLogins`, the draft legal words) is merged on the branch, off, and not released.
+- Undo CRM: both switches false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`; the tables can stay.
+
+## Shop 50 has its own two addresses (31 Dec, 10:29 UTC, owner's card)
+
+- The pos. and testweb. addresses of setup 16 were on shop 18, branch 58, since 30 Dec. They now belong to shop 50, branch 56, its own shop with one owner login. Changed: two rows of `ra_frontend_sites` and the setup row. Nothing deleted; shop 18, its two addresses and branch 58 are as they were. No records were tied to branch 58.
+- `addresstry` first (taken back), then `addressapply`. After: shop 18's owner gets 403 on that POS address, shop 50's owner 200; the website shows only shop 50; browser walk at 1280 and 390, no errors.
+- Signing keys were not changed: they belong to the address, not the shop, and are only on the server and that hosting account.
+- Undo: `addressundo` (copy in `backups/address-to-shop/`).
+
+### Shop 50: 31 repair prices (31 Dec, 10:35 UTC, owner "Add Ripon's prices")
+
+- Each of the 31 checked the same minute on the shop's own website: model page and the repair's booking summary, same model, repair and total. 31 of 31 match.
+- `oldsitepreview` then `oldsiteload`: 16 models (all linked to our catalogue), 31 repairs, all on the test website. Other shops unchanged. Test website walked in a browser: 31 of 31 prices the same.
+- Booking stops at the time step because the shop has no opening hours. Nothing was sent.
+- Undo: `oldsiteundo`.

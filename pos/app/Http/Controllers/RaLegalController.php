@@ -34,14 +34,25 @@ class RaLegalController extends Controller
         ];
     }
 
+    /** Words about recording who has a login at each shop: off until the owner has read them (config/ra_legal.php). Super Admin reads them in place with ?draft=1. */
+    private function supportWords(string $updated): array
+    {
+        $on = (bool) config('ra_legal.support_access'); $u = request()->user();
+        $draft = !$on && request()->boolean('draft') && $u && $u->ra_role === 'super_admin' && $u->ra_status === 'active';
+
+        $day = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) config('ra_legal.support_access_updated'));
+
+        return ['supportWords' => $on || $draft, 'draft' => $draft, 'updated' => $on && $day ? $day->format('j F Y') : $updated];
+    }
+
     public function terms()
     {
-        return view('ra.site.legal.terms', array_merge($this->data(), ['updated' => self::TERMS_UPDATED]));
+        return view('ra.site.legal.terms', array_merge($this->data(), $this->supportWords(self::TERMS_UPDATED)));
     }
 
     public function privacy()
     {
-        return view('ra.site.legal.privacy', array_merge($this->data(), ['updated' => self::PRIVACY_UPDATED]));
+        return view('ra.site.legal.privacy', array_merge($this->data(), $this->supportWords(self::PRIVACY_UPDATED)));
     }
 
     private function admin(Request $r): int
