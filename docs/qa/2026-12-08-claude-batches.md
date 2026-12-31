@@ -3022,3 +3022,16 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Checkout on the test websites: card fields open directly under "Card or wallet" and the page moves to them. "Retry secure payment" and the old "Continue" button were meant to be hidden but showed; fixed.
 - Full suite no failures, 2 skipped; 14 checkout journeys at 390 and 1440. Live look with writes and Stripe faked: nothing booked or charged.
 - Undo: revert merge 7724fc97.
+
+## New customer at checkout (31 Dec, a shop's report, not released)
+
+- Every checkout layout has **Find** and **+ New customer** beside the customer field. Both open a small window over the sale; saving or choosing only changes the customer field, so prices, account, points and checks follow as before.
+- Saved through `RaCustomerRecords` (same roles, shop scope, history). A phone or email already on file in that shop offers that customer and saves nothing. A separate record for the same contact still needs the review on the Customers page.
+- Walk-in is the default and says "Walk-in customer". "+ Add customer" is gone.
+- Search asks the server by name, phone or email, so it reaches past the 400 customers the list holds. Merged, erased and the shared walk-in record are left out of the list and the search. After an error the chosen customer stays chosen even outside the first 400.
+- An exchange with an original customer stays locked to them and has no buttons.
+- No database change, no switch. Two routes: `ra.checkout.customers`, `ra.checkout.customers.create`.
+- Tests: full suite in four parts, 3,892 tests, no failures, 2 skipped (RaSalesSiteTest needed `website/posweb/build.py` run first), then `RaCheckoutCustomerTest` 7 of 7 with its exchange test added. Browser: `tests/browser/checkout-customer.cjs`, five parts, all pass: 52 chosen layouts at 1366 and 390, whole sales on the standard, earlier and four chosen layouts, some at 820 too.
+- Not proven: MariaDB (SQLite only), a real card terminal (answers faked), a real shop.
+- Known: a number saved as 07… and typed as +44… is found by search, but the existing duplicate check does not treat them as the same.
+- Undo: revert the commit. Customers added meanwhile are ordinary records and stay.

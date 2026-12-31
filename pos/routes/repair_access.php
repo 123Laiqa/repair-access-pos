@@ -52,6 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/inventory/adjust', [\App\Http\Controllers\RaOperationsController::class, 'adjustStock'])->name('ra.inventory.adjust');
     Route::get('/pos/checkout', [\App\Http\Controllers\RaOperationsController::class, 'checkout'])->name('ra.checkout');
     Route::post('/pos/checkout', [\App\Http\Controllers\RaOperationsController::class, 'completeSale'])->name('ra.checkout.complete');
+    Route::get('/pos/checkout/customers', [\App\Http\Controllers\RaCheckoutCustomersController::class, 'index'])->middleware('throttle:240,1,ra-till-customer-find')->name('ra.checkout.customers');
+    Route::post('/pos/checkout/customers', [\App\Http\Controllers\RaCheckoutCustomersController::class, 'store'])->middleware('throttle:60,1,ra-till-customer-add')->name('ra.checkout.customers.create');
     Route::get('/pos/sales/{id}', [\App\Http\Controllers\RaOperationsController::class, 'receipt'])->name('ra.sales.show');
     Route::middleware(\App\Http\Middleware\RaRequireShopFeature::class.':repair-packaging')
         ->controller(\App\Http\Controllers\RaRepairPackagingController::class)->group(function () {

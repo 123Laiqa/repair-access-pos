@@ -1,0 +1,2 @@
+{{-- Beside the customer field on every checkout layout. A linked replacement keeps its original customer, so it has no buttons. --}}
+@if(empty($exchangeContext['customer_id']) && app(\App\Services\RaCustomerRecords::class)->canManage(request()))<span class="ra-cust-acts"><button type="button" class="btn light small" data-cust="find" aria-haspopup="dialog">Find</button><button type="button" class="btn soft small" data-cust="new" aria-haspopup="dialog">+ New customer</button></span>@endif
