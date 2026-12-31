@@ -1,6 +1,6 @@
 // Find or add a customer during a sale, in real Chromium against a local server (see checkout-customer-server.php).
 //   node tests/browser/checkout-customer.cjs [shots-dir]                 everything, a few minutes
-//   PART=1 (to 5) node tests/browser/checkout-customer.cjs [shots-dir]   one part; the parts can run side by side
+//   PART=1 (to 6) node tests/browser/checkout-customer.cjs [shots-dir]   one part; the parts can run side by side
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), {execFileSync, spawn} = require('node:child_process');
 const pos = path.join(__dirname, '../..'), server = path.join(__dirname, 'checkout-customer-server.php'), shots = process.argv[2];
@@ -97,6 +97,22 @@ let srv;
     await add(page, 'Terminal Person', '07700 960001'); await page.locator('#ra-cust').waitFor({state: 'hidden'}); status = 'successful'; await page.getByText('Card approved. Complete the sale now.').waitFor();
     assert.equal(sent, 1); assert.equal(await page.inputValue('#ra-terminal-payment'), '7'); assert.equal(await page.inputValue('#ra-method'), 'card_recorded'); await total(page, '£12.00');
     await page.locator('[data-tx=quick]').first().click(); assert.equal(await page.locator('#tx').evaluate(d => d.open), true); await page.keyboard.press('Escape'); await done(page);
+  }
+
+  // "More" opens notes, address and how they heard about the shop. Not opening it is as quick as before.
+  if (part(6)) for (const [i, size] of ['phone', 'tablet', 'computer'].entries()) {
+    const page = await open(size), more = page.locator('#rc-more-btn'), box = page.locator('#rc-more'), text = ['Prefers a call\nafter 5', '1 Sample Street\nSampletown']; await put(page, 'Clear case'); await total(page, '£12.00');
+    await page.click('[data-cust=new]'); assert.equal(await box.isVisible(), false); assert.equal(await more.innerText(), 'More'); await shot(page, 'more-closed');
+    await page.fill('#rc-name', 'More '+size); await page.fill('#rc-phone', '07700 900222'); await more.click(); assert.equal(await page.evaluate(() => document.activeElement.id), 'rc-notes'); assert.equal(await more.getAttribute('aria-expanded'), 'true');
+    await page.fill('#rc-notes', text[0]); await page.fill('#rc-address', text[1]); await page.selectOption('#rc-source', {index: 1}); const source = await page.inputValue('#rc-source'); await fits(page); await shot(page, 'more-open');
+    for (const id of ['#rc-notes', '#rc-source', '#rc-save']) { await page.locator(id).scrollIntoViewIfNeeded(); const r = await page.locator(id).boundingBox(), d = await page.locator('#ra-cust').boundingBox(); assert.ok(r.height >= 43.5 && r.x >= d.x && r.x + r.width <= d.x + d.width && r.y + r.height <= SIZES[size].height + 1, id+' in reach'); }
+    // Closing More, or a customer already on file, loses nothing that was typed.
+    await more.click(); assert.equal(await box.isVisible(), false); await more.click(); assert.equal(await page.inputValue('#rc-notes'), text[0]);
+    await page.click('#rc-save'); await page.locator('#rc-match-list button').waitFor(); assert.equal(await page.locator('#rc-lost').isVisible(), true); assert.equal(await page.inputValue('#rc-address'), text[1]);
+    await page.fill('#rc-phone', '07700 97000'+i); await page.click('#rc-save'); await page.locator('#ra-cust').waitFor({state: 'hidden'}); assert.match(await chosen(page), new RegExp('^More '+size)); await total(page, '£12.00');
+    // The next customer starts empty and closed.
+    await page.click('[data-cust=new]'); assert.equal(await box.isVisible(), false); assert.equal(await page.inputValue('#rc-notes')+await page.inputValue('#rc-address')+await page.inputValue('#rc-source'), ''); await page.locator('#rc-new [data-rc-close]').click();
+    await pay(page, 'card_recorded'); await finish(page); assert.deepEqual([last().customer, last().total, last().more], ['More '+size, 1200, [...text, source]]); n++; await done(page);
   }
 
   // Exchanges: a walk-in one may add a customer; one with an original customer is locked to them.
