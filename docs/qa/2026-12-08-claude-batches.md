@@ -2916,3 +2916,16 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Real voice model, shop 24, live f55ac9e1: 40 of 44 with her saves off (was 32), 36 of 44 with them on (was 30). `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`.
 - Saves off, missed: 2, 5, 7, 10. Saves on, missed: 5, 7, 8, 19, 22, 25, 28, 41.
 - Mostly she asks a question when the page is already clear. In 25 she said a page was open when none was.
+
+## 31 Dec 2026: old POS match, part 2: every other page of the phone trader menu (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
+
+Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (31 Dec). Page by page: `docs/qa/2026-12-31-old-pos-match.md`, "Part 2".
+
+- Same switch, `RA_PHONE_MATCH_SHOPS`. No new switch, no migration, no change with the switch off (each group's test compares the pages).
+- **Pages**: Dashboard; Stock List, the list of single phones, All IMEI Items, Non-IMEI stock, Set Rate, extra costs, stock alert, Sold vs Stock, Locations, Manufacturers, Item Models, Item Gradings; the Accounts pages and End of day; Add New Parcel, Import Parcel, Parcels View, a parcel, both bulk returns, Sales, Sale Order, Trade-in; the repair pages, reports and scans, Move Items, the logs, AI Reporting, Settings and Invoice wording.
+- **Menu**: Repairs Summary Report, Scan to Add Repair and Import Parcel have their lines; Stock Alert > IMEI opens on every model. Eva's list of old menu lines is read from the same list, so it follows.
+- **Owner's yes, 31 Dec**: the six label meanings of part 1 (Additional Payment, Credit, XR, Sales Return Discount, the two Bank rows, Sales Total).
+- Posted values, checks, defaults, owner-only pages and who sees cost are as before. A finished sale still has no Edit or Delete.
+- Not possible yet and to confirm: listed for each page in the table file, with six points for the owner at the end of Part 2.
+- Tests: 37 new in five files. Full suite: being run on this code; the result is added here when it ends.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, at once. Or revert the merge.
