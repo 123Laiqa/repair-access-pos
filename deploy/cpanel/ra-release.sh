@@ -799,6 +799,12 @@ tillcustomertry|tillcustomercheck)
   timeout 90 "$PHP" "$ROOT/deploy/cpanel/till-customer-check.php" "$L" 44,3,19,24 $M 2>&1 | tail -20 | cut -c1-500
   ;;
 
+aifindtry|aifindcheck)
+  # Read-only: the search box in AI view, before and after its switch.
+  M=; [ "$ACTION" = aifindtry ] && M=forced
+  timeout 90 "$PHP" "$ROOT/deploy/cpanel/ai-find-check.php" "$L" 44,3,19,24 $M 2>&1 | tail -20 | cut -c1-400
+  ;;
+
 appcheckoutlook)
   # Read-only: shop 44, checkout inside the Android app and its camera scan boxes. Rolled back.
   timeout 90 "$PHP" "$ROOT/deploy/cpanel/app-checkout-look.php" "$L" 44 2>&1 | tail -40 | cut -c1-400
