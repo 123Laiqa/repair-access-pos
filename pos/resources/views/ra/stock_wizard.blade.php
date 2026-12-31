@@ -27,7 +27,7 @@
 <div class="sw-card">
   <form method="get" action="{{ route('ra.stock-wizard') }}">
     <label for="sw-q">Which product are you adding?</label>
-    <input id="sw-q" name="q" value="{{ $q }}" placeholder="Name, SKU or scan a barcode" autofocus>
+    <input id="sw-q" data-camera-scan="submit" name="q" value="{{ $q }}" placeholder="Name, SKU or scan a barcode" autofocus>
     <p><button class="btn">Find</button></p>
   </form>
   @if($q !== '')
@@ -45,7 +45,7 @@
     <select id="sw-branch" name="branch_id" required>@foreach($branches as $b)<option value="{{ $b->id }}" @selected(($in['branch_id'] ?? null) == $b->id)>{{ $b->name }}</option>@endforeach</select>
     @if($product->serialized)
       <label for="sw-serials">Scan or type each IMEI/serial, one per line</label>
-      <textarea id="sw-serials" name="serials" rows="6" required>{{ $in['serials'] ?? '' }}</textarea>
+      <textarea id="sw-serials" data-camera-scan name="serials" rows="6" required>{{ $in['serials'] ?? '' }}</textarea>
     @else
       <label for="sw-qty">How many?</label>
       <input id="sw-qty" name="quantity" type="number" min="1" max="10000" value="{{ $in['quantity'] ?? 1 }}" required>
