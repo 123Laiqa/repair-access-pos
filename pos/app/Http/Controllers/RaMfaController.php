@@ -104,7 +104,7 @@ class RaMfaController extends Controller
     {
         $codes = $r->session()->pull('ra_mfa_new_codes');
         if (!$codes) return redirect()->route('ra.home');
-        return response()->view('ra.mfa.codes', ['codes' => $codes])->header('Cache-Control', 'no-store');
+        return response()->view('ra.mfa.codes', ['codes' => $codes, 'next' => str_contains((string) $r->session()->get('url.intended'), '/pos/connected-apps/') ? $r->session()->get('url.intended') : route('ra.home')])->header('Cache-Control', 'no-store');
     }
 
     public function challenge(Request $r)

@@ -258,6 +258,7 @@ class RaMobileStaff
             'app' => ['push_project_id' => RaMobilePush::enabled() ? RaMobilePush::projectId() : null,
                 'sales' => (bool) config('ra_mobile_staff.offline_sales') && !self::lookOnly((int) $shop->id), // the app hides Sell while the till would refuse its sales
                 'printing' => (bool) config('ra_mobile_staff.printing'),
+                'connector' => !self::lookOnly((int) $shop->id) && Connector\Links::has($u), // cards from Claude that wait for this person's tap
                 'page_help' => RaPageHelp::enabled() && RaPageHelp::isOwner($u) && !self::lookOnly((int) $shop->id), // the owner answers our team's requests here
                 'card_payments' => \App\Services\RaCardTerminals::phoneEnabled() && !self::lookOnly((int) $shop->id)],
             'session' => ['id' => (int) $s->id, 'device' => $s->device_name, 'expires_at' => \Illuminate\Support\Carbon::parse($s->expires_at)->toIso8601String()],

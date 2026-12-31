@@ -77,6 +77,7 @@ final class RaMobilePush
         }
         if (Schema::hasTable('ra_marketing_reminders')) array_push($out, ...\App\Services\Marketing\Screens\StaffReminders::pushes($since));
         array_push($out, ...\App\Services\AgentPro\EvaReminders::pushes($since));
+        array_push($out, ...\App\Services\Connector\Requests::pushes($since));
         $done = DB::table('ra_mobile_push_log')->where('created_at', '>=', $since->copy()->subDay())->get(['ra_shop_id', 'kind', 'ref'])
             ->map(fn ($l) => $l->ra_shop_id.'|'.$l->kind.'|'.$l->ref)->flip();
         return array_values(array_filter($out, fn ($e) => !isset($done[$e['shop'].'|'.$e['kind'].'|'.$e['ref']])));

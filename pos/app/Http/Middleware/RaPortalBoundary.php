@@ -111,7 +111,8 @@ final class RaPortalBoundary
         // same image, so the split leaves a reviewer looking at broken images. Behind the flag both
         // portals serve it; with the flag off the staff allow-list above still does, exactly as today.
         $verifiedImage = RaPortalHosts::verifiedImagesOnPortalHosts() && RaPortalHosts::verifiedImagePath($request);
-        abort_unless($common || $allowed || $trial || $customer || $verifiedImage, 404);
+        $connector = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::connectorPath($request);
+        abort_unless($common || $allowed || $trial || $customer || $verifiedImage || $connector, 404);
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
         $request->attributes->set(RaPortalHosts::TRIAL_KEY, $trial);
 

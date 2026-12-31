@@ -335,6 +335,7 @@
                 @include('ra.marketing.screens._box')
                 @endif
                 @include('ra.live-support._banner')
+                @includeWhen(\App\Services\Connector\Links::has(auth()->user()), 'ra.connector._waiting')
                 @unless(\App\Services\RaAppWeb::inside())@include('ra.website-renewal._banner')@endunless
                 @include('ra.mfa._window_banner')
                 @includeWhen(!\App\Services\RaAppWeb::inside() && \App\Services\Grow\OwnDomain::remind(auth()->user()), 'ra.grow._domain_reminder')
