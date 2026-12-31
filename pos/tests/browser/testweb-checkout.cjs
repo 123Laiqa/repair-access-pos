@@ -22,17 +22,17 @@ const host='testweb.hexhalifax.co.uk',branch=24;
 const json=(r,d,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(d)});
 const later=(iso,i)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)};
 const uuid=/^[a-f0-9-]{36}$/;
-async function setup(browser,width,stripe,answer){
+async function setup(browser,width,stripe,answer,counter=true,klarna=true,height=844){
  const profile={name:'Fixture shop',mainBranchId:branch,branches:[{id:branch,name:'Fixture main',address:'Fixture road',phone:'07700900123'}],
   policies:{terms:'https://'+host+'/terms',privacy:'https://'+host+'/privacy'}};
  const html=template.replaceAll('__RA_NONCE__','fixture').replaceAll('__RA_TOKEN_HTML__','fixture').replaceAll('__RA_TITLE_HTML__','Fixture shop')
   .replaceAll('__RA_HEADING_HTML__','Fixture').replaceAll('__RA_INTRO_HTML__','Fixture').replaceAll('__RA_COPY_JSON__',JSON.stringify({profile,headline:'Fixture',intro:'Fixture',canQuote:false}));
  // Same shapes as RaCollectionOnlinePay::normalOptions() and retailOptions().
- const online={online:stripe,methods:stripe?['card','klarna']:[]};
+ const online={online:stripe,methods:stripe?(klarna?['card','klarna']:['card']):[]};
  const repair={store:{enabled:true},postal:{enabled:true,standard:{enabled:true,feePence:1000,feePayer:'customer'}},collectReturn:{enabled:true,feePayer:'customer',feeVaries:true,paymentRequired:true,onlinePaymentAvailable:stripe,inlineElements:stripe,paymentMethods:online.methods},
   paymentOptions:{signedPolicy:true,...(stripe?{store:{payAtStore:true,...online}}:{}),home:{payLater:true,...online},postal:{payLater:true,...online}},
-  retailPayment:{payAtStore:true,...online},inlineRepair:stripe,paymentMode:'live',hostedKlarna:{repair:stripe,buy:stripe}};
- const context=await browser.newContext({viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,deviceScaleFactor:shots?2:1});
+  retailPayment:{payAtStore:counter,...online},inlineRepair:stripe,paymentMode:'live',hostedKlarna:{repair:stripe&&klarna,buy:stripe&&klarna}};
+ const context=await browser.newContext({viewport:{width,height},isMobile:width===390,hasTouch:width===390,deviceScaleFactor:shots?2:1});
  const page=await context.newPage(),state={errors:[],posts:[],n:0};
  page.setDefaultTimeout(6000);page.on('pageerror',e=>state.errors.push(e.message));
  await page.addInitScript(()=>{window.Stripe=(key,options)=>({initCheckoutElementsSdk:({clientSecret})=>({
@@ -81,6 +81,12 @@ async function collect(p){
 const shot=async(p,name)=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png'),fullPage:true})};
 const amount=(p,v)=>p.locator('[data-action="ra-collection-payment"][data-value="'+v+'"]');
 const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await t.isChecked())await t.check();await p.locator('[data-action="submit'+type+'"]').click()};
+// Before any request, consent and Continue are right below the selected card option, not after Klarna.
+const beforeCard=async(p,type)=>{
+ await p.waitForTimeout(900);
+ const v=await p.evaluate(type=>{const o=document.querySelector('[data-action="ra-online"][aria-pressed="true"]'),entry=document.querySelector('[data-ra-inline-payment-entry]'),t=document.querySelector('[data-check="terms"]'),b=document.querySelector('[data-action="submit'+type+'"]'),nav=document.querySelector('.bottomnav');return {next:o?.nextElementSibling===entry,consent:entry?.contains(t),cta:entry?.contains(b),checked:t?.checked,form:!!document.querySelector('#ra-inline-payment'),ctaVisible:b.getBoundingClientRect().bottom<=innerHeight-(nav?.getClientRects().length?nav.getBoundingClientRect().height:0)+1}},type);
+ assert.deepEqual(v,{next:true,consent:true,cta:true,checked:false,form:false,ctaVisible:true});
+};
 // The card fields sit straight under the picked option, on screen without scrolling, and the old button is really gone.
 const under=async(p,type,name,width)=>{
  await p.waitForTimeout(900);
@@ -112,9 +118,20 @@ const under=async(p,type,name,width)=>{
   await p.goto('https://'+host+'/#/accessories');await p.waitForFunction(()=>typeof find==='function'&&!!find('stock-3'));
   await p.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});await p.waitForURL('**/checkout/4');await contact(p,await p.locator('[data-field="last"]').count()===0);await p.waitForURL('**/checkout/5');
   assert.equal(await p.locator('[data-action="ra-online"],[data-action="ra-klarna"]').count(),0);
-  await p.locator('[data-action="ra-retail-store"]').click();await submit(p,'buy');await p.waitForURL('**/confirmation');
+  assert.equal(await p.locator('[data-action="ra-retail-store"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('[data-action="submitbuy"]').innerText(),'Confirm collection');
+  assert.equal(await p.locator('[data-check="terms"]').isChecked(),false);assert.equal(x.state.posts.length,0);
+  await submit(p,'buy');await p.waitForURL('**/confirmation');
   assert.equal(x.state.posts[0].retail_payment,'pay_at_store');assert.match(await p.locator('body').innerText(),/was sent to your email address/);
   await done(x,'no Stripe keys: accessory, pay at store '+width);
+  // Genuine inventory with no enabled counter or online tender cannot promise secure payment.
+  x=await setup(browser,width,false,accepted,false);p=x.page;
+  await p.goto('https://'+host+'/#/accessories');await p.waitForFunction(()=>typeof find==='function'&&!!find('stock-3'));
+  await p.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});await p.waitForURL('**/checkout/4');await contact(p,await p.locator('[data-field="last"]').count()===0);await p.waitForURL('**/checkout/5');
+  assert.match(await p.locator('main').innerText(),/No payment method available/);
+  assert.equal(await p.locator('[data-action="submitbuy"]').isEnabled(),false);
+  assert.equal(await p.locator('[data-action="submitbuy"]').innerText(),'Payment unavailable');
+  assert.equal(x.state.posts.length,0);await done(x,'no retail tender: review cannot submit '+width);
   // A postal repair with no Stripe keys: Pay at Store, nothing taken online.
   x=await setup(browser,width,false,(r,b)=>json(r,{ref:'REP-ABCDEF654321',type:b.type,method:b.method,total:b.total,status:'pending',email:'accepted',branch:'Fixture main'}));p=x.page;
   await start(p);assert.equal(await p.getByText(/Postal[^.]*enquiry only/).count(),0);
@@ -130,7 +147,7 @@ const under=async(p,type,name,width)=>{
   // 2. Collect My Device: tabs, card form, change to full, then to Klarna.
   x=await setup(browser,width,true,(r,b,s,p)=>b.hosted_klarna?json(r,{ref:'REP-ABCDEF999999',type:b.type,method:b.method,total:b.total,payUrl:'https://checkout.stripe.com/c/pay/fixture'}):card(r,b,s,p));p=x.page;
   await collect(p);assert.equal(await p.locator('[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"]').count(),0,'no Pay at Store for collection');
-  await amount(p,'deposit').click();await shot(p,'collect-payment-'+width);await submit(p,'repair');
+  await amount(p,'deposit').click();await beforeCard(p,'repair');assert.equal(x.state.posts.length,0);await shot(p,'collect-payment-'+width);await submit(p,'repair');
   const pay=p.getByRole('button',{name:'Pay securely',exact:true});await pay.waitFor();assert.match(await p.locator('#ra-inline-payment').innerText(),/£9\.00[\s\S]*en-GB/);await under(p,'repair','collect-card-form',width);
   assert.equal(await amount(p,'full').isEnabled(),false);
   await p.getByRole('button',{name:'Change payment option'}).click();await amount(p,'full').click();await submit(p,'repair');await pay.waitFor();
@@ -143,10 +160,17 @@ const under=async(p,type,name,width)=>{
   x=await setup(browser,width,true,card);p=x.page;
   await p.goto('https://'+host+'/#/accessories');await p.waitForFunction(()=>typeof find==='function'&&!!find('stock-3'));
   await p.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});await p.waitForURL('**/checkout/4');await contact(p,await p.locator('[data-field="last"]').count()===0);await p.waitForURL('**/checkout/5');
-  await p.locator('[data-action="ra-online"]').click();await submit(p,'buy');await p.locator('#ra-inline-payment').waitFor();await under(p,'buy','buy-card-form',width);
+  assert.equal(await p.locator('[data-action="submitbuy"]').innerText(),'Choose a payment method');assert.equal(await p.locator('[data-action="submitbuy"]').isEnabled(),false);
+  await p.locator('[data-action="ra-online"]').click();await beforeCard(p,'buy');assert.equal(x.state.posts.length,0);assert.equal(await p.locator('[data-action="submitbuy"]').isEnabled(),true);await submit(p,'buy');await p.locator('#ra-inline-payment').waitFor();await under(p,'buy','buy-card-form',width);
   await p.getByRole('button',{name:'Change payment option'}).click();assert.equal(await p.locator('#ra-inline-payment').count(),0);
   assert.equal(await p.locator('[data-action="submitbuy"]').isVisible(),true);assert.equal(await p.locator('[data-action="ra-klarna"]').isEnabled(),true);
   await done(x,'shop order: card fields under the option '+width);
+  // Card-only collection used to lack a Card/Wallet choice. On a short mobile screen, the original consent and
+  // Continue must appear just underneath it before any session is made; then the fake provider mounts there.
+  x=await setup(browser,width,true,card,true,false,width===390?640:844);p=x.page;
+  await collect(p);await amount(p,'deposit').click();assert.equal(await p.locator('[data-action="ra-klarna"]').count(),0);
+  await beforeCard(p,'repair');assert.equal(x.state.posts.length,0);await submit(p,'repair');await p.locator('#ra-inline-payment').waitFor();await under(p,'repair','collect-card-only',width);
+  await done(x,'card-only collection prerequisites directly under choice '+width);
   // 3. The server says the old hold is gone: one automatic new start.
   x=await setup(browser,width,true,(r,b,s,p)=>s.posts.length===1?json(r,{restart:true}):card(r,b,s,p));p=x.page;
   await collect(p);await amount(p,'deposit').click();await submit(p,'repair');await p.getByRole('button',{name:'Pay securely',exact:true}).waitFor();

@@ -14,17 +14,23 @@ const repair={id:'repair-model',channel:'repair',modelId:1,name:'Synthetic repai
 const quote={...repair,id:'quote-model',name:'Synthetic quote-only device',services:[],askQuote:['Custom repair assessment']};
 function fixture(t){
  const branch={id:t.host===west?50:49,name:'Synthetic branch',address:'Synthetic Road',phone:'07700900123'};
- const copy={profile:{name:'Synthetic shop',branches:[branch],mainBranchId:branch.id,websiteSections:t.nav},headline:'Synthetic repair',intro:'Fixture',canQuote:false};
+ const copy={profile:{name:'Synthetic shop',branches:[branch],mainBranchId:branch.id,websiteSections:t.nav,policies:t.policies||{}},headline:'Synthetic repair',intro:'Fixture',canQuote:false};
  let html=(t.inject===false?read(view+'dedicated-shop.html'):overlay).replaceAll('__RA_NONCE__','fixture').replace('__RA_COPY_JSON__',JSON.stringify(copy)).replaceAll('__RA_TITLE_HTML__','Synthetic shop').replaceAll('__RA_HEADING_HTML__','Synthetic repair').replaceAll('__RA_INTRO_HTML__','Fixture').replaceAll('__RA_TOKEN_HTML__','fixture');
  if(t.theme)html=html.replace('</body>',()=>'<script>'+read(pos+'/resources/storefront-themes/_layout-kit.js')+'\n'+read(pos+'/resources/storefront-themes/own-navy-angle/1.0.0/look.js')+'\n'+read(pos+'/resources/storefront-themes/_own-look.js')+'\nif(document.querySelector("#main"))rerender();</script></body>');
- if(t.inject!==false)html=html.replace('</body>',()=>'<style>'+css+'</style><script>'+picker+'</script></body>');
- return {html,branch,catalogue:{items:t.items||[],quotes:[],shop:{name:'Synthetic shop',mainBranchId:branch.id,branches:[branch],publicContact:{address:branch.address,phone:branch.phone}}}};
+ if(t.policyLegacy)html=html.replace('map(l=>FOOTER_POLICY[l]?','map(l=>false?');
+ if(t.inject!==false)html=html.replace('</body>',()=>'<style>'+css+'</style><script>'+picker.replace('/*__RA_POLICY_ALIASES__*/[]',JSON.stringify(t.aliases||[]))+'</script></body>');
+ return {html,branch,catalogue:{items:t.items||[],quotes:[],shop:{name:'Synthetic shop',mainBranchId:branch.id,branches:[branch],publicContact:{address:branch.address,phone:branch.phone},policies:t.policies||{}}}};
 }
 const tests=[];
 for(const width of [390,1440]){
  for(const host of hosts)tests.push({name:'empty repair',host,width,nav:all,theme:host===west});
  tests.push({name:'quote only',host:houseCO,width,nav:all,items:[quote],theme:true});
  tests.push({name:'priced repair',host:west,width,nav:all,items:[repair]});
+}
+for(const width of [390,1440]){
+ tests.push({name:'verified same-shop privacy alias',host:houseCO,width,nav:all,policyLegacy:true,aliases:['houseofrepairs.uk'],policies:{terms:'https://houseofrepairs.co.uk/terms-fixture',privacy:'https://houseofrepairs.uk/privacy-fixture'},expectedPrivacy:'https://houseofrepairs.uk/privacy-fixture'});
+ tests.push({name:'unverified off-domain privacy rejected',host:houseCO,width,nav:all,policyLegacy:true,aliases:['houseofrepairs.uk'],policies:{terms:'https://houseofrepairs.co.uk/terms-fixture',privacy:'https://unrelated.example.test/privacy-fixture'},expectedPrivacy:null});
+ tests.push({name:'other shop cannot inherit House privacy alias',host:west,width,nav:all,policyLegacy:true,policies:{terms:'https://westendrepairs.co.uk/terms-fixture',privacy:'https://houseofrepairs.uk/privacy-fixture'},expectedPrivacy:null});
 }
 tests.push({name:'service switches limited',host:houseUK,width:390,nav:['repair','buy']});
 for(const host of ['houseofrepairs.co.uk','houseofrepairs.uk','westendrepairs.co.uk','testweb.houseofrepairs.com','testweb.westendrepairs.uk'])tests.push({name:'main/unverified alias',host,width:390,nav:all,inject:false});
@@ -47,6 +53,7 @@ tests.push({name:'unsigned preview',host:houseCO,width:390,nav:all,inject:false}
    await p.goto('https://'+t.host+'/#/');
    await p.waitForFunction(()=>typeof catalogueLoaded!=='undefined'&&catalogueLoaded);
    const fallback=p.locator('[data-ra-testweb-empty-repair]'), main=p.locator('main');
+   if(t.policyLegacy){const privacy=p.locator('footer').getByText('Privacy Policy',{exact:true});if(t.expectedPrivacy){await privacy.waitFor();assert.equal(await privacy.getAttribute('href'),t.expectedPrivacy)}else assert.equal(await privacy.count(),0);assert.equal(await p.locator('footer').getByText('Terms & Conditions',{exact:true}).getAttribute('href'),t.policies.terms);}
    if(t.inject===false){
     assert.equal(await fallback.count(),0);
     await p.getByRole('button',{name:'Open menu'}).click();
