@@ -190,7 +190,7 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         '/pos/accounts/ledger' => [['Account Ledger', 'All accounts', 'Account', 'Date Range', 'From', 'To', 'Leave empty to get all.', 'View Ledger'], ['Show']],
         '/pos/accounts/profit' => [['Profit & Loss Report', 'Export', 'Print', 'Up to', 'Monthly', 'One row per calendar month in the selected range.', 'Weekly', 'One row per ISO week (Monday to Sunday).', 'Yearly', 'One row per calendar year.', 'Show Profit & Loss', 'When', 'Income'],
             ['Profit and loss', 'Week by week', 'Month by month', 'Year by year']],
-        '/pos/accounts/trial-balance' => [['Trial Balance', 'Export', 'Date Range', 'From', 'To', 'Sort by', 'Print / save PDF', 'Generate Trial Balance', 'Name', 'Debit', 'Credit', 'Total'], ['Trial balance', 'Show']],
+        '/pos/accounts/trial-balance' => [['Trial Balance', 'Export', 'Date Range', 'From', 'To', 'Sort by', 'Output', 'Online view', 'PDF', 'Generate Trial Balance', 'Name', 'Debit', 'Credit', 'Total'], ['Trial balance', 'Show']],
         '/pos/phones/end-of-day' => [['End of day', 'Count the drawer, say what goes in the envelope, and save the day.', 'Day', 'Show', 'Print the day', 'Print on the till roll', 'Send by WhatsApp', '1 - What the shop took today', '2 - Count the drawer', 'Coins', 'Coin or note', 'How many', 'Amount',
             'Notes', 'Coin or note', 'How many', 'Amount', 'Counted in the drawer', '3 - Cash up', 'Into the envelope', 'Float left in the drawer', 'Note', 'Save the cash-up'], ['Print on till roll ', 'Total in the drawer', 'Save the count', 'Save and close the till']],
     ];
@@ -317,6 +317,8 @@ class RaPhoneAccountPagesMatchTest extends TestCase
             $expected = $but($this->posted($this->html($this->other, $url)));
             if ($url === '/pos/accounts/profit') $expected[0][] = 'from';
             if ($url === '/pos/accounts/trial-balance') {
+                $expected[0][] = 'output';
+                $expected[1]['output'] = ['online', 'pdf'];
                 $expected[0][] = 'sort';
                 $expected[1]['sort'] = ['high', 'low', 'type'];
                 ksort($expected[1]);

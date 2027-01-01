@@ -58,7 +58,10 @@ class RaPhoneTradeController extends RaOperationsController
         $columns = \App\Services\Phones\OldWords::columns($r->user(), $all ? 'imei-items' : 'imei-stock', array_diff_key(self::COLUMNS, $branches->count() > 1 ? [] : ['branch' => 1]));
         $q = PhoneStock::query($shop, $ids)->when(!$all, fn ($w) => $w->whereIn('u.status', PhoneMoves::owned()))->when($d['place'] ?? null, fn ($w, $v) => $w->where('u.status', $v));
         if (\App\Services\Phones\OldWords::for($r->user())) {
-            if ($all) $columns = ['id' => ['ID', null]] + $columns;
+            if ($all) {
+                $columns = ['id' => ['ID', null]] + $columns + ['product_active' => ['Product active', null]];
+                $q->where('p.ra_shop_id', $shop)->selectRaw("CASE WHEN p.is_active = 1 THEN 'Yes' ELSE 'No' END AS product_active");
+            }
             elseif (in_array($d['place'] ?? '', ['qc', 'technician', 'unprocessed'], true)) {
                 // Only show the most recent move into this location. No event means no provenance.
                 $last = DB::table('ra_unit_events as e')->where('e.ra_shop_id', $shop)

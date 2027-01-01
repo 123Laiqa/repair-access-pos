@@ -120,6 +120,19 @@ final class PhonePdf
         $this->y -= 4;
     }
 
+    public static function report(string $file, string $title, string $period, array $columns, iterable $rows)
+    {
+        $pdf = new self($title);
+        $pdf->para($title, 15, true);
+        $pdf->para($period);
+        $pdf->table($columns, $rows);
+        return response($pdf->out(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$file.'.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function out(): string
     {
         $this->page();

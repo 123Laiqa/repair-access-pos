@@ -26,8 +26,17 @@ class RaPhoneAccountsController extends RaPhoneTradeController
 
     public function accounts(Request $r)
     {
-        [$shop] = $this->who($r);
         $matched = \App\Services\Phones\OldWords::for($r->user());
+        if ($r->query('merge') === '1') {
+            // This chooser only lists existing accounts. It must not trigger account creation.
+            [$shop] = parent::who($r);
+            abort_unless(Accounts::on($shop), 404);
+            abort_unless($matched, 404);
+            abort_unless($r->user()->ra_role === 'owner', 403);
+            $accounts = Accounts::query($shop)->where('a.active', 1)->orderBy('name')->orderBy('a.id')->paginate(50)->withQueryString();
+            return view('ra.accounts.merge_list', compact('accounts'));
+        }
+        [$shop] = $this->who($r);
         $d = $r->validate(['show' => 'nullable|in:owe_us,we_owe,off,'.($matched ? 'balances,' : '').implode(',', array_keys(Accounts::KINDS)), 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
         $show = $d['show'] ?? '';
         // With dates, the balance is the one at the end of the last day, and three more columns say how it got there.
@@ -69,7 +78,20 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         Accounts::wake($shop, $bal = Accounts::balances($shop));
         $all = Accounts::query($shop)->where('a.active', 1)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
         $not = $all->whereNotIn('kind', Accounts::OWN);
-        return view('ra.accounts.dashboard', ['charts' => PhoneRules::shop($shop), 'from' => $from, 'to' => $to, 'kinds' => collect($flow['kinds'])->mapWithKeys(fn ($x, $k) => [$k => [$name($k), ...$x]])->all(), 'months' => collect($flow['months'])->map(fn ($x, $m) => [$month($m), ...$x])->values()->all(),
+        $movement = [];
+        if ($r->user()->ra_role === 'owner' && \App\Services\Phones\OldWords::for($r->user())) {
+            // Shop-wide like the owner's trial balance. Separate from branch cash flow.
+            $types = Accounts::query($shop)->get()->pluck('kind', 'id');
+            foreach (Accounts::between($shop, $from, $to) as $id => [, $debit, $credit]) {
+                if (!isset($types[$id]) || (!$debit && !$credit)) continue;
+                $group = Accounts::many($types[$id]);
+                $movement[$group] ??= [0, 0];
+                $movement[$group][0] += $debit;
+                $movement[$group][1] += $credit;
+            }
+            ksort($movement);
+        }
+        return view('ra.accounts.dashboard', ['movement' => $movement, 'charts' => PhoneRules::shop($shop), 'from' => $from, 'to' => $to, 'kinds' => collect($flow['kinds'])->mapWithKeys(fn ($x, $k) => [$k => [$name($k), ...$x]])->all(), 'months' => collect($flow['months'])->map(fn ($x, $m) => [$month($m), ...$x])->values()->all(),
             'owed' => (int) $not->where('balance', '>', 0)->sum('balance'), 'owe' => -(int) $not->where('balance', '<', 0)->sum('balance'), 'banks' => $all->where('kind', 'bank')->values()]);
     }
 
@@ -198,6 +220,14 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         $rows = $from || $to ? Accounts::trialBetween($shop, $from, $to) : Accounts::trial($shop);
         $sort = \App\Services\Phones\OldWords::for($r->user()) ? ($r->validate(['sort' => 'nullable|in:type,high,low'])['sort'] ?? 'type') : 'type';
         if ($sort !== 'type') usort($rows, fn ($a, $b) => ($a[2] <=> $b[2]) * ($sort === 'high' ? -1 : 1));
+        if ($r->query('output') === 'pdf') {
+            abort_unless(\App\Services\Phones\OldWords::for($r->user()), 404);
+            $lines = array_map(fn ($x) => [$x[0], $x[1], $x[2] > 0 ? T::money($x[2]) : '', $x[2] < 0 ? T::money(-$x[2]) : ''], $rows);
+            $lines[] = ['', 'Total', T::money(array_sum(array_map(fn ($x) => max(0, $x[2]), $rows))),
+                T::money(array_sum(array_map(fn ($x) => max(0, -$x[2]), $rows)))];
+            return \App\Services\Phones\PhonePdf::report('trial-balance', 'Trial balance', ($from ?: 'Start').' to '.($to ?: 'today'),
+                [['Group', 110], ['Name', 205], ['Debit', 100, 'r'], ['Credit', 100, 'r']], $lines);
+        }
         if (in_array($r->query('format'), ['xlsx', 'csv'], true)) return PhoneSheet::download('trial-balance', ['Group', 'Name', 'Debit', 'Credit'], array_map(fn ($x) => [$x[0], $x[1], $x[2] > 0 ? $x[2] : null, $x[2] < 0 ? -$x[2] : null], $rows), $r->query('format'));
         return view('ra.accounts.trial', ['sort' => $sort, 'rows' => $rows, 'from' => $from, 'to' => $to]);
     }

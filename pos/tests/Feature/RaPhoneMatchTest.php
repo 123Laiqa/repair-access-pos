@@ -28,6 +28,7 @@ class RaPhoneMatchTest extends TestCase
         $pending = '/pos/phones/moves?view=pending';
         $done = '/pos/phones/moves?view=completed';
         $this->actingAs($this->manager)->get($pending)->assertOk()->assertSee($this->imei(1))->assertDontSee($this->imei(2));
+        $this->get('/pos/phones/moves?view=tech')->assertOk()->assertViewHas('pendingNow', fn ($people) => $people->sum('units') === 1);
         $this->get('/pos/phones?place=technician')->assertOk()->assertSee('Synthetic check')->assertDontSee($this->imei(2));
         $csv = $this->get($pending.'&format=csv')->assertOk()->streamedContent();
         $this->assertStringContainsString($this->imei(1), $csv);
@@ -51,6 +52,10 @@ class RaPhoneMatchTest extends TestCase
         $this->stock($this->owner, $this->branch->id, 1, 1, 'Sample model', 'A', '120');
         $this->actingAs($this->owner)->get('/pos/phones/reorder?view=comparison')->assertOk()
             ->assertSee('Sample model')->assertDontSee('name="pick[]"', false);
+        $this->get('/pos/phones/reorder')->assertOk()->assertSee('Sellable IMEIs')
+            ->assertViewHas('rows', fn ($rows) => $rows->first()->sellable === 1 && $rows->first()->grade === 'A');
+        $this->get('/pos/phones/names?of=model')->assertOk()->assertSee('Black')->assertSee('128');
+        $this->get('/pos/phones/items')->assertOk()->assertSee('Product active');
         $lookup = ['branch_id' => $this->branch->id, 'q' => 'Sample'];
         $this->postJson('/pos/phones/orders/find', $lookup)->assertOk()
             ->assertJsonPath('rows.0.details.model', 'Sample model')->assertJsonPath('rows.0.details.grade', 'A');
@@ -74,6 +79,62 @@ class RaPhoneMatchTest extends TestCase
         $this->actingAs($this->manager)->get($path)->assertForbidden();
         $this->get('/pos/accounts/import/example?blank=1')->assertForbidden();
         $this->actingAs($this->other)->get('/pos/accounts/import/example?blank=1')->assertForbidden();
+    }
+
+    public function test_review_entries_and_report_downloads_are_scoped(): void
+    {
+        $merge = '/pos/accounts?merge=1';
+        $single = '/pos/phones/returns/new/supplier?single=1';
+        $trial = '/pos/accounts/trial-balance?output=pdf&sort=high';
+        $rank = '/pos/phones/activity?form=customers&ranking=1&output=pdf&limit=10';
+        $guide = '/pos/phones/repairs/new?guide=1';
+        $chat = '/pos/accounts/sent?channel=whatsapp';
+        $chart = '/pos/phones/dashboard?chart=sales';
+        $this->actingAs($this->owner)->get($merge)->assertOk()->assertSee('Merge accounts');
+        $this->get($single)->assertOk()->assertSee('Scan or type one')->assertDontSee('name="supplier_id"', false);
+        $this->getJson($single.'&serial=ONE%20TWO')->assertUnprocessable();
+        $this->get($single.'&serial=TEST123')->assertRedirect(route('ra.phones.return', ['kind' => 'supplier', 'imeis' => 'TEST123']));
+        $this->get('/pos/phones/trade-in')->assertOk()->assertSee('Choose a customer account')->assertSee('<option>Computer</option>', false);
+        $this->get($guide)->assertOk()->assertSee('Shop repair guide');
+        $this->get($chat)->assertOk()->assertSee('does not confirm');
+        foreach ([$rank, $trial] as $url) {
+            $pdf = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertDownload();
+            $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+            $this->assertStringContainsString('%%EOF', $pdf->getContent());
+        }
+        $this->assertStringContainsString('Period', $this->get($chart)->assertOk()->streamedContent());
+        $this->assertStringContainsString('Quantity', $this->get('/pos/phones/dashboard?chart=items')->assertOk()->streamedContent());
+        $this->actingAs($this->manager)->get($merge)->assertForbidden();
+        $this->get($trial)->assertForbidden();
+        $this->actingAs($this->person('cash', 'cashier', $this->shop))->get($rank)->assertForbidden();
+        $this->get($chart)->assertForbidden();
+        $this->actingAs($this->other);
+        foreach ([$merge, $single, $trial, $guide, $chat, $chart] as $url) $this->get($url)->assertNotFound();
+        $this->get('/pos/phones/trade-in')->assertOk()->assertDontSee('<option>Computer</option>', false);
+        $this->get($rank)->assertOk()->assertHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    public function test_accessory_views_and_exports_keep_tenant_branch_and_price_switches(): void
+    {
+        $stock = '/pos/phones/other-items?view=stock';
+        $rates = '/pos/phones/other-items?view=rates';
+        foreach ([[$this->shop, $this->branch->id, 'Green case'], [$this->shop, $this->second->id, 'Yellow case'],
+            [$this->other->ra_shop_id, DB::table('ra_branches')->where('ra_shop_id', $this->other->ra_shop_id)->value('id'), 'Pink case']] as [$shop, $branch, $name]) {
+            $id = DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'sku' => $name, 'name' => $name, 'price_pence' => 150]);
+            DB::table('ra_stocks')->insert(['ra_shop_id' => $shop, 'ra_product_id' => $id, 'ra_branch_id' => $branch, 'quantity' => 7]);
+        }
+        $this->actingAs($this->manager)->get($stock)->assertOk()->assertSee('Green case')->assertDontSee('Yellow case')->assertDontSee('Pink case');
+        $csv = $this->get($stock.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Green case', $csv);
+        $this->assertStringNotContainsString('Yellow case', $csv);
+        $this->assertStringNotContainsString('Pink case', $csv);
+        $this->get($stock.'&branch='.$this->second->id)->assertForbidden();
+        config(['ra_spt.price_grid_all_shops' => false, 'ra_spt.shop_ids' => []]);
+        $this->get($rates)->assertForbidden();
+        config(['ra_spt.price_grid_all_shops' => true]);
+        $this->actingAs($this->owner)->get($rates)->assertOk()->assertSee('Green case')->assertDontSee('Pink case');
+        $this->actingAs($this->other)->get($stock)->assertNotFound();
+        $this->get($rates)->assertNotFound();
     }
 
     private User $owner; private User $manager; private User $other; private RaBranch $branch; private RaBranch $second; private int $shop;

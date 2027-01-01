@@ -386,6 +386,8 @@ class RaPhoneTradePagesMatchTest extends TestCase
         foreach (['/pos/phones/add', '/pos/phones/add?delivery='.$batch, "/pos/phones/deliveries/$batch", '/pos/phones/returns/new/customer', '/pos/phones/returns/new/supplier', '/pos/phones/orders/new', '/pos/phones/trade-in'] as $url) {
             $this->on(); $with = $this->posts($this->html($this->owner, $url));
             $this->off(); $without = $this->posts($this->html($this->owner, $url));
+            // The matched trade-in picker also offers Computer. The default, request fields and payment options stay unchanged.
+            if ($url === '/pos/phones/trade-in') $without[1]['n-type'][1][] = '#';
             $this->assertSame($without, $with, $url);
         }
     }

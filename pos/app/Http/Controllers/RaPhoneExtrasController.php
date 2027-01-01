@@ -503,9 +503,22 @@ class RaPhoneExtrasController extends RaPhoneTradeController
     public function sent(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $rows = DB::table('ra_sale_sends as x')->join('ra_sales as s', 's.id', '=', 'x.ra_sale_id')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->where('x.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $this->ids($branches))
+        $whatsapp = $r->query('channel') === 'whatsapp';
+        abort_if($whatsapp && !\App\Services\Phones\OldWords::for($r->user()), 404);
+        $rows = DB::table('ra_sale_sends as x')
+            ->when($whatsapp, fn ($q) => $q->whereIn('x.how', ['whatsapp', 'group'])->where('s.ra_shop_id', $shop))->join('ra_sales as s', 's.id', '=', 'x.ra_sale_id')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->where('x.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $this->ids($branches))
             ->orderByDesc('x.id')->limit(PhoneList::MAX)->get(['x.*', 'c.name as customer', 'u.name as person']);
         $how = fn ($x) => ['email' => ['sent' => 'Emailed', 'failed' => 'Email failed'][$x->status] ?? 'Email started', 'whatsapp' => 'WhatsApp opened', 'group' => 'WhatsApp group opened'][$x->how] ?? $x->how;
+        if ($whatsapp) {
+            $list = PhoneList::show($r, 'whatsapp-activity', [
+                'id' => ['ID'], 'at' => ['Created', 'time'], 'type' => ['Type'], 'to' => ['Phone or group'],
+                'related' => ['Related sale'], 'by' => ['By'],
+            ], $rows->map(fn ($x) => ['id' => $x->id, 'at' => $x->created_at, 'type' => $how($x),
+                'to' => $x->sent_to, 'related' => '#'.$x->ra_sale_id, 'by' => $x->person]),
+                ['keep' => ['channel' => 'whatsapp']]);
+            return is_array($list) ? view('ra.phones.matched_list', $list + ['title' => 'WhatsApp activity',
+                'description' => 'Opening a chat for an invoice does not confirm sending or delivery.']) : $list;
+        }
         $list = PhoneList::show($r, 'invoices-sent', ['at' => ['When', 'time'], 'sale' => ['Sale'], 'customer' => ['Customer'], 'how' => ['How'], 'to' => ['To'], 'person' => ['By']],
             $rows->map(fn ($x) => ['at' => $x->created_at, 'sale' => '#'.$x->ra_sale_id, 'customer' => $x->customer ?? 'Walk-in', 'how' => $how($x), 'to' => $x->sent_to, 'person' => $x->person, '_to' => ['sale' => route('ra.sales.show', $x->ra_sale_id)]]), ['empty' => 'Nothing sent yet.']);
         return is_array($list) ? view('ra.accounts.sent', $list) : $list;

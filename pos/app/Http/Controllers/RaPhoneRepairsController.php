@@ -36,6 +36,10 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
     {
         [$shop, $branches] = $this->who($r);
         abort_if($branches->isEmpty(), 403, 'Add a branch first.');
+        if ($r->query('guide') === '1') {
+            abort_unless(\App\Services\Phones\OldWords::for($r->user()), 404);
+            return view('ra.phones.repair_guide');
+        }
         return view('ra.phones.repair_new', ['branches' => $branches, 'people' => $this->people($shop), 'key' => (string) Str::uuid(), 'pins' => RaRepairAftercare::passcodesOn(),
             'makes' => DB::table('ra_repairs')->where('ra_shop_id', $shop)->distinct()->orderBy('device_brand')->limit(100)->pluck('device_brand'), 'models' => DB::table('ra_repairs')->where('ra_shop_id', $shop)->distinct()->orderBy('device_model')->limit(500)->pluck('device_model')]);
     }

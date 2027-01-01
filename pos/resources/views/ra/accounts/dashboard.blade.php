@@ -33,4 +33,17 @@ $sets = [$M['this'] => [$day->startOfMonth(), $day], $M['last'] => [$day->startO
 <div class="card"><h2>{{ $title }}</h2>@if($old && $title === 'Month by month' && auth()->user()->ra_role === 'owner')<p class="ph-hide" style="margin:-6px 0 12px"><a href="{{ route('ra.accounts.profit') }}">{{ $O::MORE['dashboard']['profit'] }}</a></p>@endif<div class="table-wrap"><table class="ph-list" style="min-width:0"><thead><tr><th>{{ $first }}</th><th class="ph-num">Money in</th><th class="ph-num">Money out</th><th class="ph-num">Difference</th></tr></thead><tbody>
 @forelse($rows as $k => [$n, $in, $out])<tr><td>@if($title === 'By type of account')<a href="{{ $k === 'sales' ? route('ra.accounts.sales') : route('ra.accounts', ['show' => $k] + $dates) }}">{{ $n }}</a>@else{{ $n }}@endif</td><td class="ph-num">{{ $m($in) }}</td><td class="ph-num">{{ $m($out) }}</td><td class="ph-num">{{ $m($in - $out) }}</td></tr>@empty<tr><td colspan="4">No money in these dates.</td></tr>@endforelse</tbody>
 <tfoot><tr><td>{{ $w('Total') }}</td><td class="ph-num">{{ $m(array_sum(array_column($rows, 1))) }}</td><td class="ph-num">{{ $m(array_sum(array_column($rows, 2))) }}</td><td class="ph-num">{{ $m(array_sum(array_column($rows, 1)) - array_sum(array_column($rows, 2))) }}</td></tr></tfoot></table></div></div>@endforeach</div>
+@if($old && auth()->user()->ra_role === 'owner')
+<div class="card"><h2>Account movements</h2>
+<p>Statement entries across the shop for these dates. Net movement is debit less credit.</p>
+<div class="table-wrap"><table class="ph-list">
+<thead><tr><th>Account type</th><th class="ph-num">Debit</th><th class="ph-num">Credit</th><th class="ph-num">Net movement</th></tr></thead>
+<tbody>
+@forelse($movement as $group => [$debit, $credit])
+<tr><td>{{ $group }}</td><td class="ph-num">{{ $m($debit) }}</td><td class="ph-num">{{ $m($credit) }}</td><td class="ph-num">{{ $m($debit - $credit) }}</td></tr>
+@empty
+<tr><td colspan="4">No account movements in this period.</td></tr>
+@endforelse
+</tbody></table></div></div>
+@endif
 @endsection

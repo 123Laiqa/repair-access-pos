@@ -25,11 +25,11 @@ final class OldWords
     private const OLD_MENU = [
         'home' => ['Dashboard', [['Dashboard', 'ra.phones.home']]],
         'stock' => ['Stock', [['IMEI Stock', 'ra.phones.tree'], ['IMEI QC Stock', 'ra.phones', ['place' => 'qc']], ['IMEI Repair Stock', 'ra.phones', ['place' => 'technician']], ['IMEI Unprocessed Stock', 'ra.phones', ['place' => 'unprocessed']],
-            'Non IMEI', ['Non-IMEI Stock', 'ra.inventory'], ['Non-IMEI Stock (list)', 'ra.phones.other'], ['Non-IMEI Broken Stock', 'ra.damaged-stock.index']]],
-        'costs' => ['Rate & Costs', [['IMEI', 'ra.phones.rates'], ['Non-IMEI Items', 'ra.price-grid'], ['Add Bulk Extra Cost/Info', 'ra.phones.costs'], ['Items with Extra Costs', 'ra.phones.costs', ['list' => 1]]]],
+            'Non IMEI', ['Non-IMEI Stock', 'ra.phones.other', ['view' => 'stock']], ['Non-IMEI Stock (list)', 'ra.phones.other'], ['Non-IMEI Broken Stock', 'ra.damaged-stock.index']]],
+        'costs' => ['Rate & Costs', [['IMEI', 'ra.phones.rates'], ['Non-IMEI Items', 'ra.phones.other', ['view' => 'rates']], ['Add Bulk Extra Cost/Info', 'ra.phones.costs'], ['Items with Extra Costs', 'ra.phones.costs', ['list' => 1]]]],
         'trade' => ['Rate List B2B', [['B2B IMEI', 'ra.phones.tree', ['price' => 'own']], ['B2B Non-IMEI Items', 'ra.price-lists.trade']]],
         'alert' => ['Stock Alert', ['Set Min Quantity', ['IMEI', 'ra.phones.levels'], ['Non-IMEI Items', 'ra.buying.low'], ['Sold vs Stock', 'ra.phones.reorder', ['view' => 'comparison']]]],
-        'accounts' => ['Accounts', [['Create', 'ra.accounts.new'], ['View', 'ra.accounts'], ['Import', 'ra.accounts.import'],
+        'accounts' => ['Accounts', [['Create', 'ra.accounts.new'], ['View', 'ra.accounts'], ['Import', 'ra.accounts.import'], ['Merge', 'ra.accounts', ['merge' => 1]],
             'Accounting', ['Receive Payment', 'ra.accounts.pay', ['way' => 'in']], ['Make Payment', 'ra.accounts.pay', ['way' => 'out']], ['Create JV', 'ra.accounts.pay', ['way' => 'journal']],
             'REPORTING', ['Dashboard', 'ra.accounts.dashboard'], ['Activity Report', 'ra.phones.activity'], ['Monthly Expenses', 'ra.accounts.monthly'], ['Customers to chase', 'ra.accounts.visits'], ['End of day', 'ra.phones.day'], ['Ledger', 'ra.accounts.ledger'],
             // Keep both single-direction shortcuts alongside the combined view.
@@ -39,7 +39,7 @@ final class OldWords
         'items' => ['Items', [['IMEI Items', 'ra.phones.items'], ['Non-IMEI Items', 'ra.phones.other', ['catalogue' => 1]], 'Manage', ['Manufacturers', 'ra.phones.names', ['of' => 'make']], ['Item Models', 'ra.phones.names', ['of' => 'model']], ['Item Gradings', 'ra.phones.names', ['of' => 'grade']]]],
         'buying' => ['Purchases', ['Purchase Order', ['Add New', 'ra.po.index'], ['List', 'ra.phones.purchases'], ['Reorder', 'ra.phones.reorder'], 'Parcel', ['Add New Parcel', 'ra.phones.add'], ['Import Parcel', 'ra.phones.add', ['import' => 1]],
             'Existing', ['View Inprocess', 'ra.phones.deliveries', ['state' => 'open']], ['View Processed', 'ra.phones.deliveries', ['state' => 'finished']],
-            'Returns', ['Create Bulk Return', 'ra.phones.return', ['kind' => 'supplier']], ['View Returns', 'ra.phones.returns', ['kind' => 'supplier']]]],
+            'Returns', ['Create Return', 'ra.phones.return', ['kind' => 'supplier', 'single' => 1]], ['Create Bulk Return', 'ra.phones.return', ['kind' => 'supplier']], ['View Returns', 'ra.phones.returns', ['kind' => 'supplier']]]],
         // "Create Sale" in this group is the one-by-one sale there, and our till here.
         'sales' => ['Sales', ['Sales', ['Create Sale', 'ra.checkout'], ['Create Bulk Sale', 'ra.phones.sale'], ['View Sales', 'ra.accounts.sales'],
             'Sale Orders', ['Create', 'ra.phones.order.new'], ['View Unprocessed', 'ra.phones.orders', ['state' => 'open']], ['View Processed', 'ra.phones.orders', ['state' => 'done']],
@@ -49,9 +49,9 @@ final class OldWords
             'Customer View', ['Customer View', 'ra.phones.repairs.customers'],
             // Our report by technician is ours alone and goes under "More".
             'Reports', ['Handover Report', 'ra.phones.repairs.report', ['kind' => 'handed']], ['Repairs Summary Report', 'ra.phones.repairs.report', ['kind' => 'days']], ['Repairs by Client', 'ra.phones.repairs.report', ['kind' => 'customers']],
-            'Scan', ['Scan to Add Repair', 'ra.phones.repairs.scan'], ['Scan to Hand Over', 'ra.phones.repairs.handover']]],
+            'Scan', ['Scan to Add Repair', 'ra.phones.repairs.scan'], ['Scan to Hand Over', 'ra.phones.repairs.handover'], ['How-to guide', 'ra.phones.repairs.new', ['guide' => 1]]]],
         'moves' => ['Item Movement', ['REPAIRS', ['Phones with technicians', 'ra.phones.moves', ['view' => 'pending']], ['Returned by technicians', 'ra.phones.moves', ['view' => 'completed']], ['Repair Summary', 'ra.phones.moves', ['view' => 'tech']], 'MOVEMENT', ['Move Items / Extra Cost & Info', 'ra.phones.move'], ['Item Move Logs', 'ra.phones.moves'], ['Movement summary', 'ra.phones.moves', ['view' => 'place']], ['Movement Summary Table', 'ra.phones.moves', ['view' => 'model']]]],
-        'people' => ['Users', [['View', 'ra.staff'], ['View Activity', 'ra.phones.people'], ['View Whatsapp Activity', 'ra.accounts.sent']]],
+        'people' => ['Users', [['Create', 'ra.staff', ['create' => 1]], ['View', 'ra.staff'], ['View Activity', 'ra.phones.people'], ['View Whatsapp Activity', 'ra.accounts.sent', ['channel' => 'whatsapp']]]],
         'ask' => ['AI Reporting', [['AI Reporting', 'ra.phones.ask']]],
         'settings' => ['Settings', [['Settings', 'ra.phones.settings']]],
         'guide' => ['User Guide', [['User Guide', 'ra.help']]],
@@ -175,6 +175,8 @@ final class OldWords
             foreach ($lines as $i) {
                 if (!is_array($i)) { $items[] = $i; continue; }
                 if ($i[1] === 'ra.phones.names' && isset($i[2]['create']) && (!PhoneNames::on() || !PhoneRules::may($u, 'prices'))) continue;
+                if (($i[2]['merge'] ?? false) && $u->ra_role !== 'owner') continue;
+                if ($i[1] === 'ra.staff' && isset($i[2]['create']) && $u->ra_role !== 'owner') continue;
                 $was = $ours[$sig($i)][1] ?? [null, $i[1], $i[2] ?? []];
                 if ($i[0] === null && $was[0] === null) continue;
                 $items[] = [$i[0] ?? $was[0], $i[1], $i[2] ?? [], $was[3] ?? null, $was[4] ?? 0];

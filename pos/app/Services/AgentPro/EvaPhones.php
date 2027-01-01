@@ -146,7 +146,10 @@ final class EvaPhones
             foreach ($items as $i) {
                 if (is_string($i)) { $head = "$group, $i"; continue; }
                 if ($i[0] === null || !Route::has($i[1])) continue;
-                $url = $at(route($i[1], $i[2] ?? [])); $name = $pages[$url] ?? $pages[strtok($url, '?')] ?? null;
+                // Filtered views share existing destinations in Eva's permitted page list.
+                $related = $i[1] === 'ra.phones.other' ? (['stock' => 'ra.inventory', 'rates' => 'ra.price-grid'][$i[2]['view'] ?? ''] ?? null) : null;
+                if ($related && !Route::has($related)) continue;
+                $url = $at($related ? route($related) : route($i[1], $i[2] ?? [])); $name = $pages[$url] ?? $pages[strtok($url, '?')] ?? null;
                 if ($name !== null && $name !== $i[0]) $out["$head: $i[0]"] = "- $head, \"$i[0]\": $name";
             }
         }

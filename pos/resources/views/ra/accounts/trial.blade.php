@@ -12,7 +12,7 @@
 <option value="{{ $key }}" @selected($key === $sort)>{{ $label }}</option>
 @endforeach
 </select></div>
-<button class="btn soft" type="button" onclick="window.print()">Print / save PDF</button>
+<div class="field"><label for="report-output">Output</label><select name="output" id="report-output"><option value="online">Online view</option><option value="pdf">PDF</option></select></div>
 @endif
 <button class="btn soft">{{ $w('Show') }}</button>@if($from || $to)<a class="btn soft" href="{{ route('ra.accounts.trial') }}">All dates</a>@endif</form>
 <div class="card"><div class="table-wrap"><table class="ph-list"><thead><tr><th>Name</th><th class="ph-num">Debit</th><th class="ph-num">Credit</th></tr></thead><tbody>

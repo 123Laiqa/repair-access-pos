@@ -32,6 +32,13 @@ $fold = fn (int $i) => '<button type="button" class="hm-c ph-hide" title="'.e($O
 @media(max-width:900px){.hm-4{grid-template-columns:1fr 1fr}}@media(max-width:700px){.hm-c{width:44px;height:44px}}
 @endif
 </style>
+@if($see)
+<div class="actions ph-hide">
+@foreach(['sales' => 'Sales', 'items' => 'Top items'] as $chart => $label)
+<a class="btn soft" href="{{ route('ra.phones.home', compact('from', 'to', 'chart')) }}">{{ $label }} CSV</a>
+@endforeach
+</div>
+@endif
 <div class="hm">
 <div class="card">@if($old)<div class="hm-h"><h2>{{ $say('Sales') }}</h2>@if($see)<a class="ph-hide" href="{{ route('ra.phones.activity', ['from' => $now, 'to' => $now]) }}" title="{{ $O::MORE['today_title'] }}">{{ $O::MORE['today'] }}</a>@endif {!! $fold(1) !!}</div><div class="hm-b" id="hm-b1"><div class="hm-y">{{ $O::MORE['amount'] }}</div>@else<h2>Sales</h2><div>{{ $sum }}</div>
 @endif

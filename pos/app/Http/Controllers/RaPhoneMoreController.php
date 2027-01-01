@@ -65,6 +65,30 @@ class RaPhoneMoreController extends RaPhoneExtrasController
         $ids = $this->mine($branches);
         if (!empty($d['branch'])) { abort_unless(in_array((int) $d['branch'], $ids, true), 403); $ids = [(int) $d['branch']]; }
         $of = $d['count'] ?? '';
+        if (in_array($view = $r->query('view'), ['stock', 'rates'], true)) {
+            abort_unless(\App\Services\Phones\OldWords::for($r->user()), 404);
+            abort_unless(\App\Services\Phones\PhoneMenu::otherAllowed($r->user(), $view, \App\Support\RaShopFeatures::states($shop)), 403);
+            $rates = $view === 'rates';
+            $query = DB::table('ra_products as p')->where('p.ra_shop_id', $shop)->where('p.serialized', 0)->where('p.is_active', 1)
+                ->orderBy('p.name')->orderBy('p.id')->limit(PhoneList::MAX);
+            $cols = ['id' => ['Product ID'], 'name' => ['Item'], 'sku' => ['SKU'], 'barcode' => ['Barcode'], 'category' => ['Type']];
+            $fields = ['p.id', 'p.name', 'p.sku', 'p.barcode', 'p.category', 'p.price_pence as price'];
+            $options = ['keep' => ['view' => $view]];
+            if (!$rates) {
+                $query->join('ra_stocks as s', 's.ra_product_id', '=', 'p.id')->join('ra_branches as b', 'b.id', '=', 's.ra_branch_id')
+                    ->where('s.ra_shop_id', $shop)->where('b.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $ids)->orderBy('b.id');
+                $fields = [...$fields, 's.updated_at as updated', 'b.name as location', 's.quantity'];
+                $cols = ['updated' => ['Stock updated', 'time']] + $cols + ['location' => ['Location'], 'quantity' => ['Quantity', 'num']];
+                $options['sum'] = ['quantity'];
+                $options['choices'] = ['branch' => ['Location', ['' => 'My locations'] + $branches->pluck('name', 'id')->all(), $d['branch'] ?? '']];
+            }
+            $cols['price'] = ['Sale price', 'money'];
+            $list = PhoneList::show($r, 'non-imei-'.$view, $cols, $query->get($fields)->map(fn ($x) => (array) $x), $options);
+            return is_array($list) ? view('ra.phones.matched_list', $list + [
+                'title' => $rates ? 'Non-IMEI rates' : 'Non-IMEI stock',
+                'description' => $rates ? 'Current sale prices for active products.' : 'Recorded counts by location for active products.',
+            ]) : $list;
+        }
         if ($r->query('catalogue') === '1') {
             abort_unless(\App\Services\Phones\OldWords::for($r->user()), 404);
             abort_unless(\App\Services\RaSearchIndex::may('ra.products', $r->user(), \App\Support\RaShopFeatures::states($shop)), 403);
@@ -85,7 +109,7 @@ class RaPhoneMoreController extends RaPhoneExtrasController
                 'active' => $x->is_active ? 'Yes' : 'No', 'name' => $x->name]);
             $list = PhoneList::show($r, 'non-imei-catalogue', $cols, $data, [
                 'keep' => ['catalogue' => 1, 'branch' => $d['branch'] ?? ''], 'sum' => ['quantity']]);
-            return is_array($list) ? view('ra.phones.matched_list', $list + ['title' => 'Non-IMEI items',
+            return is_array($list) ? view('ra.phones.matched_list', $list + ['title' => 'All Non-IMEI items',
                 'description' => 'Product catalogue with quantities in your selected branches. Blank means no count is recorded.']) : $list;
         }
         $rows = DB::table('ra_stocks as s')->join('ra_products as p', 'p.id', '=', 's.ra_product_id')->join('ra_branches as b', 'b.id', '=', 's.ra_branch_id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $ids)->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->leftJoin('ra_catalog_devices as v', 'v.id', '=', 'd.device_id')->where('p.serialized', 0)->where('p.is_active', 1)

@@ -11,8 +11,8 @@
 @endforeach
 </select></div>
 @endforeach
+<div class="field"><label for="report-output">Output</label><select name="output" id="report-output"><option value="online">Online view</option><option value="pdf">PDF</option></select></div>
 <button class="btn">Generate report</button>
-<button type="button" class="btn soft" onclick="window.print()">Print / save PDF</button>
 <a href="{{ route('ra.phones.activity') }}">Other reports</a>
 </div>
 <p class="tiny">A duration counts back from the end date and overrides the start date.</p>
