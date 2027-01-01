@@ -110,17 +110,41 @@ def nav_html(file):
     return ''.join(top), ''.join(mob)
 
 
-LDJSON = json.dumps({'@context': 'https://schema.org', '@type': 'SoftwareApplication', 'name': 'Repair Access POS',
-                     'applicationCategory': 'BusinessApplication', 'operatingSystem': 'Web browser', 'url': SITE + '/',
-                     'description': 'POS for mobile repair shops and phone stores: repairs, phone sales, trade-ins and stock in one place.',
-                     'offers': {'@type': 'Offer', 'price': '20.00', 'priceCurrency': 'GBP', 'description': 'Per shop per month, first month free'}},
-                    separators=(',', ':')).replace('</', '<\\/')
+QUESTIONS = [
+    ('What goes on a phone repair ticket?',
+     'Record the device, reported fault and notes. Use the ticket to follow the quote, customer approval and collection checks.'),
+    ('Can I track two identical phones separately?',
+     'Yes. Track each handset by its IMEI and count accessories such as cases and cables by quantity.'),
+    ('What if a spare part is at another branch?',
+     'Check stock by branch and record a transfer between shops. If you need to buy more, create a purchase order for your supplier.'),
+    ('Do I need a website to use Repair Access?',
+     'No. You can use the POS without your own domain. A connected shop website for repair bookings and online orders is optional.'),
+    ('Can I move my existing stock list?',
+     'Yes. Preview the stock import before committing it. Check quantities, branch assignments and device identifiers against your original export.'),
+    ('What should I check before signing up?',
+     'Ask for a written price per shop, VAT treatment, the first payment date, renewal and cancellation terms, and any separate website charges.'),
+]
+
+
+def structured_data(file):
+    if file == 'index.html':
+        data = {'@type': 'SoftwareApplication', 'name': 'Repair Access',
+                'applicationCategory': 'BusinessApplication', 'operatingSystem': 'Web browser', 'url': SITE + '/'}
+    elif file == 'features.html':
+        data = {'@type': 'FAQPage', 'url': SITE + '/features.html#questions',
+                'mainEntity': [{'@type': 'Question', 'name': q,
+                                'acceptedAnswer': {'@type': 'Answer', 'text': answer}}
+                               for q, answer in QUESTIONS]}
+    else:
+        return ''
+    payload = json.dumps({'@context': 'https://schema.org', **data}).replace('<', r'\u003c')
+    return f'<script type="application/ld+json">{payload}</script>'
 
 
 def page(file, title, desc, body):
     top, mob = nav_html(file)
     canon = SITE + ('/' if file == 'index.html' else '/' + file)
-    ld = f'\n<script type="application/ld+json">{LDJSON}</script>' if file == 'index.html' else ''
+    ld = structured_data(file)
     return f'''<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -275,6 +299,11 @@ HOME = f'''<header class="hero"><div class="wrap">
 </div></div></section>
 {cta()}'''
 
+SHOP_FAQ = ''.join(
+    f'<details><summary>{html.escape(q)}</summary><p>{html.escape(answer)}</p></details>'
+    for q, answer in QUESTIONS
+)
+
 FEATURES = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
   <div class="eyebrow">Features</div><h1>Built for repair counters and phone shops</h1>
   <p class="lead">Repair Access brings repairs, sales, stock, trade-ins and staff together, for one shop or several branches.</p>
@@ -286,6 +315,21 @@ FEATURES = f'''<header class="hero small"><div class="wrap"><div class="hero-cop
   <div class="card" id="tradeins"><h2 class="h3">Trade-ins and buying</h2><ul><li>Buy devices from customers</li><li>Condition grading and checks</li><li>A record of every device bought and sold</li></ul></div>
   <div class="card" id="staff"><h2 class="h3">Shop and staff</h2><ul><li>Several branches under one account</li><li>Roles for owners, managers, cashiers and technicians</li><li>Two-step sign-in for owners and managers</li></ul></div>
   <div class="card" id="online"><h2 class="h3">Online, when you want it</h2><ul><li>Start without a website or domain</li><li>Add a shop website for repair bookings and online orders</li><li>Website orders arrive straight in your POS</li></ul></div>
+</div></section>
+<section class="bg-soft" id="guide"><div class="wrap">
+  <h2>Three tasks to try in a POS demo</h2>
+  <p class="lead">Use sample stock and a fictional repair. Ask a colleague to take over halfway through each task and check what they can see.</p>
+  <div class="grid2 mt-l">
+    <article class="card"><h3>Book a cracked screen</h3><p>Open a ticket for a cracked screen. Add the model and fault, quote for the repair and record approval. Ask the next shift to find the ticket and walk through the collection checks.</p><a href="/repair-shops.html">Follow a repair from booking to collection</a></article>
+    <article class="card"><h3>Sell a phone and a case</h3><p>Start with two identical handsets and five cases. Sell one handset and a case. Check the remaining IMEI and make sure the stock count shows four cases.</p><a href="/phone-stores.html">Explore phone and accessory sales</a></article>
+    <article class="card"><h3>Move a part between branches</h3><p>Start with three screens at one branch and none at another. Transfer one. Check for two at the first shop, one at the second and three in total.</p><a href="/multi-branch.html">See how branch stock works</a></article>
+    <aside class="card"><h3>Before you switch</h3><p>Keep your original export. Try a small sample and compare quantities and identifiers before importing the rest. Ask which records need separate handling.</p><a href="/switching.html">Read the stock migration guide</a></aside>
+  </div>
+</div></section>
+<section id="questions"><div class="wrap">
+  <h2>Repair Access POS questions</h2>
+  <div class="faq">{SHOP_FAQ}</div>
+  <p class="mt-l"><a href="/pricing.html">Review pricing</a> or <a href="/contact.html">ask about your shop’s requirements</a>.</p>
 </div></section>
 {cta()}'''
 
@@ -488,11 +532,20 @@ shutil.rmtree(DIST, ignore_errors=True)
 os.makedirs(os.path.join(DIST, 'assets'))
 PAGES = ['', 'features.html', 'pricing.html', 'switching.html', 'repair-shops.html', 'phone-stores.html', 'trade-suppliers.html',
          'multi-branch.html', 'websites.html', 'demo.html', 'contact.html', 'about.html']
+CRAWL_RULES = 'User-agent: *\n'
+if a.noindex:
+    CRAWL_RULES += 'Disallow: /\n'
+else:
+    for path in ('admin', 'login', 'logout', 'register', 'pending', 'welcome', 'forgot-password',
+                 'reset-password', 'start-trial', 'close-or-reopen', 'pos', 'account'):
+        CRAWL_RULES += f'Disallow: /{path}\n'
+    CRAWL_RULES += f'Allow: /\nSitemap: {SITE}/sitemap.xml\n'
+
 SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(
-    f'  <url><loc>{SITE}/{p}</loc></url>\n' for p in PAGES) + '</urlset>\n'
+    f'  <url><loc>{SITE}/{p}</loc></url>\n' for p in PAGES if not a.noindex) + '</urlset>\n'
 files = {
     'index.html': page('index.html', 'Repair Access · POS for repair shops and phone stores', 'Repairs, phone sales, trade-ins and stock in one POS for UK mobile repair shops and phone stores.', HOME),
-    'features.html': page('features.html', 'Features · Repair Access', 'Repairs, till, stock, trade-ins, staff roles and shop websites in one POS.', FEATURES),
+    'features.html': page('features.html', 'Phone repair POS features, demo guide and FAQ · Repair Access', 'Repairs, till, stock, trade-ins, staff roles and shop websites in one POS.', FEATURES),
     'pricing.html': page('pricing.html', 'Pricing · Repair Access', '£20 a month per shop, first month free. Optional shop website £850 one-off.', PRICING),
     'switching.html': page('switching.html', 'Switching POS · Repair Access', 'Bring your stock across from another POS with a preview before anything changes.', SWITCHING),
     'repair-shops.html': page('repair-shops.html', 'POS for mobile repair shops · Repair Access', 'Repair tickets from booking to collection, quotes, collection checks and parts from stock.', REPAIR),
@@ -506,8 +559,8 @@ files = {
     'privacy.html': page('privacy.html', 'Privacy policy · Repair Access', 'How Repair Access handles personal data on this website and in the POS.', PRIVACY),
     'terms.html': page('terms.html', 'Terms of service · Repair Access', 'The terms for using Repair Access.', TERMS),
     'sitemap.xml': SITEMAP,
+    'robots.txt': CRAWL_RULES,
     '404.html': page('404.html', 'Page not found · Repair Access', 'Page not found.', NOTFOUND),
-    'robots.txt': 'User-agent: *\n' + ('Disallow: /\n' if a.noindex else f'Allow: /\nSitemap: {SITE}/sitemap.xml\n'),
     '.htaccess': HTACCESS,
     'assets/site.css': css,
     'assets/icon.svg': ICON,
