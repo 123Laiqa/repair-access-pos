@@ -68,3 +68,13 @@ Route::prefix('/api/v1/staff-mailboxes')->middleware('throttle:20,1')->controlle
     Route::post('/', 'create');
     Route::post('/password', 'password');
 });
+
+// Dedicated CRM owner handover. This machine endpoint grants only a short-lived navigation code;
+// browser redemption is subject to the native Super Admin authentication, MFA and CSRF.
+Route::post('/admin/crm-handover/issue', [\App\Http\Controllers\RaCrmSuperAdminController::class, 'issue'])
+    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+    ->middleware('throttle:10,1')->name('ra.crm-super-admin.issue');
+Route::middleware(['auth', 'throttle:10,1'])->group(function () {
+    Route::get('/admin/crm-handover', [\App\Http\Controllers\RaCrmSuperAdminController::class, 'enter'])->name('ra.crm-super-admin.enter');
+    Route::post('/admin/crm-handover', [\App\Http\Controllers\RaCrmSuperAdminController::class, 'consume'])->name('ra.crm-super-admin.consume');
+});

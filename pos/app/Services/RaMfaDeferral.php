@@ -28,6 +28,7 @@ class RaMfaDeferral
         'ra.support_access.decide', 'ra.w118.access.update', 'ra.privacy_lock', 'ra.privacy_lock.lock', 'ra.logins', 'ra.logins.*', 'ra.shutdown.settings', 'ra.shutdown.passcode',
         'ra.accounting.connect', 'ra.live_support.start', 'ra.w128.*', 'ra.stock-drafts.apply', 'ra.stock-drafts.drive-key', 'ra.stock-drafts.drive-key-remove',
         'ra.connector.authorize', 'ra.connector.allow', // connecting an assistant: always with a code typed now
+        'ra.crm-super-admin.enter', 'ra.crm-super-admin.consume', // native authenticator required for owner handover
     ];
 
     public static function installed(): bool
