@@ -10,6 +10,20 @@ import sys
 import tempfile
 
 BASE = 'bd0739a3b17bf83be9dbf97fd4ea316bb89c0742'
+# Published, immutable UUID-corrected sources in release order. Only the
+# five reviewed runner files may differ in an integrated candidate.
+SOURCES = (
+    BASE,
+    '80ecff81360e85a5aa39675c99f9367ab2373106',
+    '05a9bd5f2d8cea95d15162e8d1baf1c20a3cd0e6',
+    '90417fbb611baa386a237dca38fc4a3216a741fa',
+    '256bfd5e15dc7a092da63ccaec173389e938aad6',
+)
+RUNNER_FILES = frozenset([
+    'deploy/cpanel/ra-release.sh', 'deploy/cpanel/release_guard.py',
+    'deploy/cpanel/release-schema.php', 'deploy/cpanel/test_release_guard.py',
+    'qa/native-release-matrix.sh',
+])
 # Exact cumulative POS trees from the reviewed release branches, in order.
 STEPS = [
     ('1f8d7f4e585367f51678e0592276d3216402de6e', ''),
@@ -42,6 +56,16 @@ def read(path):
     return path.read_bytes()
 
 
+def check_source(rev, index):
+    if index == 0:
+        require(rev == BASE)
+        return
+    source = SOURCES[index]
+    git('merge-base', '--is-ancestor', source, rev)
+    changed = git('diff', '--no-renames', '--name-only', source, rev).decode().splitlines()
+    require(set(changed) == RUNNER_FILES)
+
+
 def validate(home):
     ctl = home / 'ra-release-control'
     plan = read(ctl / 'release-plan')
@@ -56,7 +80,8 @@ def validate(home):
     i = step(rev)
     require(i > 0 and step(old) == i - 1 and migration == STEPS[i][1])
     git('merge-base', '--is-ancestor', BASE, old)
-    require(i != 1 or old == BASE)
+    check_source(old, i - 1)
+    check_source(rev, i)
     require(git('diff', '--name-status', old, rev, '--', 'pos/database/migrations') ==
             ('A\tpos/database/migrations/' + migration + '.php\n').encode())
     return old, rev, migration, plan

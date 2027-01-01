@@ -50,6 +50,8 @@ class ReleaseGuardTests(unittest.TestCase):
         marker.write_text(json.dumps({'rev': old}))
 
         def git(*args):
+            if '--name-only' in args:
+                return '\n'.join(guard.RUNNER_FILES).encode()
             return {'rev-parse': (rev + '\n' + tree + '\n').encode(),
                     'diff': ('A\tpos/database/migrations/' + name + '.php\n').encode(),
                     'status': b'', 'merge-base': b''}[args[0]]
@@ -73,6 +75,17 @@ class ReleaseGuardTests(unittest.TestCase):
             marker.write_text('{}')
             with self.assertRaises(KeyError):
                 guard.validate(self.home)
+
+    def test_source_ref_and_non_runner_drift(self):
+        source = guard.SOURCES[1]
+        paths = '\n'.join(guard.RUNNER_FILES).encode()
+        for changed in (b'', paths + b'\ncrm/sales-intake/files/app/Services/SalesIntake.php'):
+            with patch.object(guard, 'git', side_effect=[b'', changed]) as git:
+                with self.assertRaises(ValueError):
+                    guard.check_source('candidate', 1)
+                self.assertEqual(git.call_args_list[0].args, ('merge-base', '--is-ancestor', source, 'candidate'))
+        with self.assertRaises(ValueError):
+            guard.check_source('wrong-base', 0)
 
     def test_shape_rejects_required_legacy_column(self):
         db = sqlite3.connect(':memory:')
