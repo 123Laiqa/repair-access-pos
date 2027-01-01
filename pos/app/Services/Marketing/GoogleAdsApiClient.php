@@ -120,6 +120,28 @@ final class GoogleAdsApiClient implements GoogleAdsClient
         $out = [];
         foreach ($this->search($connection, "SELECT call_view.resource_name, call_view.start_call_date_time, call_view.call_duration_seconds, customer.time_zone FROM call_view WHERE call_view.start_call_date_time >= '$from 00:00:00'") as $r) {
             $v = $r['callView'] ?? [];
+            if (($connection->ads_auth_context ?? null) === 'direct') {
+                $resource = $v['resourceName'] ?? '';
+                $time = $v['startCallDateTime'] ?? '';
+                $zone = $r['customer']['timeZone'] ?? '';
+                $duration = $v['callDurationSeconds'] ?? null;
+                if (!is_string($resource) || strlen($resource) > 190
+                    || !preg_match('#^customers/'.$connection->account_id.'/callViews/[A-Za-z0-9_.~-]+$#D', $resource)
+                    || !is_string($zone) || !in_array($zone, \DateTimeZone::listIdentifiers(), true)
+                    || !is_string($time) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $time)
+                    || !(is_int($duration) || is_string($duration)) || !preg_match('/^\d{1,8}$/D', (string) $duration)) continue;
+                $local = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $time, new \DateTimeZone($zone));
+                if (!$local) continue;
+                if ($local->format('Y-m-d H:i:s') !== $time) continue;
+                // Reject repeated wall times at the end of daylight saving.
+                $epoch = $local->getTimestamp();
+                foreach ($local->getTimezone()->getTransitions($epoch - 86400, $epoch + 86400) as $transition) {
+                    $alternative = $epoch + $local->getOffset() - $transition['offset'];
+                    if ($alternative !== $epoch && $local->setTimestamp($alternative)->format('Y-m-d H:i:s') === $time) continue 2;
+                }
+                $out[] = ['id' => $resource, 'at' => \Carbon\CarbonImmutable::instance($local)->utc(), 'seconds' => (int) $duration];
+                continue;
+            }
             try { $at = \Carbon\CarbonImmutable::parse((string) ($v['startCallDateTime'] ?? ''), $r['customer']['timeZone'] ?? 'Europe/London')->utc(); } catch (\Throwable) { continue; }
             if (!empty($v['resourceName']) && !empty($v['startCallDateTime'])) $out[] = ['id' => (string) $v['resourceName'], 'at' => $at, 'seconds' => (int) ($v['callDurationSeconds'] ?? 0)];
         }

@@ -25,6 +25,7 @@ return [
         'enabled' => (bool) env('RA_GOOGLE_ADS_ENABLED', false),
         'verified_shop_links' => (bool) env('RA_GOOGLE_ADS_VERIFIED_SHOP_LINKS', false),
         'verified_shop_links_shops' => env('RA_GOOGLE_ADS_VERIFIED_SHOP_LINKS_SHOPS', '0'),
+        'call_dashboard' => (bool) env('RA_GOOGLE_ADS_CALL_DASHBOARD', false),
         'provider' => env('RA_GOOGLE_ADS_PROVIDER', 'fake'), // fake | google
         'developer_token' => env('RA_GOOGLE_ADS_DEVELOPER_TOKEN'),
         'client_id' => env('RA_GOOGLE_ADS_CLIENT_ID'),

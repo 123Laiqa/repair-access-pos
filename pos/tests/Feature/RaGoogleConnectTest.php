@@ -23,6 +23,7 @@ class RaGoogleConnectTest extends TestCase
     private User $owner; private User $manager; private User $cashier; private User $rival;
     private int $shop; private int $other;
     private array $sent = [];
+    private array $callResults = [];
     private string $scope = '';
     private array $customers = ['customers/1112223334'];
     private array $sites = ['sc-domain:shop.example.test'];
@@ -53,6 +54,7 @@ class RaGoogleConnectTest extends TestCase
                 str_contains($u, 'webmasters/v3/sites') => Http::response(['siteEntry' => array_map(fn ($s) => ['siteUrl' => $s, 'permissionLevel' => 'siteOwner'], $this->sites)]),
                 str_contains($u, 'listAccessibleCustomers') => Http::response(['resourceNames' => $this->customers]),
                 str_contains($u, 'searchStream') && str_contains((string) $r['query'], 'SELECT customer.id, customer.manager') => Http::response([['results' => [['customer' => ['id' => explode('/', $u)[5], 'manager' => explode('/', $u)[5] === $this->managerCid]]]]]),
+                str_contains($u, 'searchStream') && str_contains((string) $r['query'], 'FROM call_view') => Http::response([['results' => $this->callResults]]),
                 str_contains($u, 'searchStream') => Http::response([]),
                 str_contains($u, '/drive/v3/about') => Http::response(['user' => ['emailAddress' => 'shop@example.test']]),
                 str_contains($u, '/drive/v3/files') => Http::response(['id' => 'f1', 'modifiedTime' => 't1']),
@@ -328,6 +330,59 @@ class RaGoogleConnectTest extends TestCase
         $this->assertDatabaseHas('ra_marketing_connections', ['account_id' => '5556667778', 'ads_auth_context' => 'direct']);
         $this->post('/pos/marketing/disconnect/google_ads')->assertRedirect();
         $this->assertDatabaseHas('ra_ads_agency_requests', ['status' => 'withdrawn']);
+    }
+
+    public function test_approved_call_window_uses_only_verified_shop_metadata_and_never_falls_back_to_samples(): void
+    {
+        config(['ra_marketing.google_ads.verified_shop_links' => true,
+            'ra_marketing.google_ads.verified_shop_links_shops' => 'all', 'ra_marketing.screens' => 'all',
+            'ra_marketing.google_ads.call_dashboard' => true, 'ra_marketing.google_ads_sample' => true]);
+        $url = '/pos/marketing/google-ads';
+        $this->actingAs($this->owner)->get($url)->assertForbidden();
+        $cid = '5556667778';
+        $this->customers = ['customers/'.$cid];
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $this->post('/pos/google/ads-account', ['account' => $cid])->assertRedirect('/pos/google');
+        $call = ['resourceName'=>"customers/$cid/callViews/one",'startCallDateTime'=>'2026-07-01 10:00:00'];
+        $withDuration = $call + ['callDurationSeconds'=>'0'];
+        $customer = ['customer'=>['timeZone'=>'Europe/London']];
+        $this->callResults = [
+            ['callView'=>$call] + $customer,
+            ['callView'=>$withDuration],
+            ['callView'=>['resourceName'=>'customers/1112223334/callViews/other'] + $withDuration] + $customer,
+            ['callView'=>['startCallDateTime'=>'2026-10-25 01:30:00'] + $withDuration] + $customer,
+            ['callView'=>['startCallDateTime'=>'2026-03-29 01:30:00'] + $withDuration] + $customer,
+            ['callView'=>$withDuration] + $customer,
+        ];
+        $client = \App\Services\RaMarketing::adsClient();
+        $calls = $client->calls(\App\Services\Marketing\AdsShopLink::active($this->shop), '2026-07-01');
+        $this->assertCount(1, $calls);
+        $this->assertSame(0, $calls[0]['seconds']);
+        $this->assertSame('09:00', $calls[0]['at']->format('H:i'));
+        $this->get($url)->assertOk()->assertSee('No calls saved')->assertSee('Daily report delayed');
+        $end = now('Europe/London')->startOfDay()->toImmutable();
+        foreach ([[$this->shop,$cid,1,95], [$this->other,$cid,1,221], [$this->shop,'1112223334',1,242],
+                  [$this->shop,$cid,8,263], [$this->shop,$cid,0,284]] as [$shop,$account,$days,$duration]) {
+            DB::table('ra_marketing_contacts')->insert(['ra_shop_id'=>$shop,'channel'=>'google_ads','kind'=>'call',
+                'external_id'=>"customers/$account/callViews/$duration",'happened_at'=>$end->subDays($days)->utc(),
+                'seconds'=>$duration,'who'=>'private-field','created_at'=>now(),'updated_at'=>now()]);
+        }
+        foreach (range(1, 7) as $day) {
+            DB::table('ra_google_ads_daily')->insert(['ra_shop_id'=>$this->shop,'customer_id'=>$cid,
+                'day'=>$end->subDays($day)->toDateString(),'cost_micros'=>1000000,'currency'=>'GBP',
+                'created_at'=>now(),'updated_at'=>now()]);
+        }
+        $page = $this->get($url.'?shop='.$this->other.'&cid=1112223334')->assertOk()
+            ->assertSee('data-ra-ads-dashboard')->assertSee('Caller report pending')->assertSee('1m 35s')
+            ->assertDontSee('private-field')->assertDontSee('Sample data')->assertDontSee('Mark as visited')
+            ->assertSee('Daily totals through yesterday')->assertSee('GBP 7.00');
+        $this->assertSame(1, substr_count($page->getContent(), 'data-ads-row'));
+        $this->assertStringContainsString('no-store', $page->headers->get('Cache-Control'));
+        $this->actingAs($this->manager)->get($url)->assertForbidden();
+        $this->actingAs($this->rival)->get($url)->assertForbidden();
+        $this->actingAs($this->owner);
+        DB::table('ra_marketing_connections')->where('ra_shop_id',$this->shop)->update(['ads_auth_context'=>null]);
+        $this->get($url)->assertForbidden();
     }
 
     public function test_staged_report_scope_and_human_review_cannot_cross_tenants_or_branches(): void
