@@ -499,4 +499,24 @@ class RaScanStockTest extends TestCase
         $this->expectException(\Illuminate\Database\UniqueConstraintViolationException::class);
         DB::table('ra_unit_second_imeis')->insert(['ra_serial_unit_id' => 2, 'ra_shop_id' => $this->shop, 'imei' => $this->imei(1)]);
     }
+
+    public function test_the_simpler_overview_has_both_scan_links_and_keeps_its_own_tasks(): void
+    {
+        $states = array_fill_keys(['retail-stock', 'retail-checkout', 'retail-catalogue', 'retail-trade'], ['enabled' => true]);
+        $show = fn (User $u) => \App\Services\RaSimplerOverview::for($u, $states, $this->high);
+        $boss = $this->owner; $till = $this->cashier;
+        foreach (['retail', 'trade'] as $mode) {
+            DB::table('ra_shops')->where('id', $this->shop)->update(['business_mode' => $mode]);
+            config(['ra_scan_stock.shops' => '0']);
+            $off = $show($boss);
+            $this->assertNotContains('Scan a phone out', array_column($off['more'], 'label'));
+            config(['ra_scan_stock.shops' => (string) $this->shop]);
+            $on = $show($boss);
+            $this->assertSame($off['tasks'], $on['tasks'], $mode);
+            $this->assertSame(['Scan a phone out', 'Scan a phone in'], array_values(array_intersect(array_column($on['more'], 'label'), ['Scan a phone in', 'Scan a phone out'])));
+            $links = array_column($show($till)['more'], 'label');
+            $this->assertContains('Scan a phone out', $links);
+            $this->assertNotContains('Scan a phone in', $links);
+        }
+    }
 }
