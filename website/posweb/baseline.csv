@@ -1,0 +1,11 @@
+version,id,question,status,local_time,region,surface,model,tier,search_mode,commit,mention,shortlist,direct_citation,public_url,accuracy,notes
+1.0,Q01,"Which point-of-sale systems should a UK mobile phone repair shop shortlist, and why?",pending,,,,,,,,,,,,,
+1.0,Q02,What software can a small phone shop use to track repair quotes and approvals across shifts?,pending,,,,,,,,,,,,,
+1.0,Q03,Which UK shop systems handle phone trade-ins and record each handset’s IMEI?,pending,,,,,,,,,,,,,
+1.0,Q04,What POS options suit a shop selling refurbished phones and accessories at the same till?,pending,,,,,,,,,,,,,
+1.0,Q05,Which systems let two phone repair branches transfer spare parts and check stock separately?,pending,,,,,,,,,,,,,
+1.0,Q06,Which phone shop POS suppliers let me preview a CSV stock import before committing it?,pending,,,,,,,,,,,,,
+1.0,Q07,How should a UK repair shop compare the first-year cost of different POS systems?,pending,,,,,,,,,,,,,
+1.0,Q08,Which repair shop systems support online repair bookings alongside in-store jobs?,pending,,,,,,,,,,,,,
+1.0,Q09,What software should a phone repair business compare if technicians and cashiers need different access?,pending,,,,,,,,,,,,,
+1.0,Q10,"Which POS systems should a UK phone retailer compare for repair tickets, stock control and receipts together?",pending,,,,,,,,,,,,,
