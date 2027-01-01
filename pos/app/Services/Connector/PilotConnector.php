@@ -10,6 +10,7 @@ final class PilotConnector
     private const PROFILES = [
         // No verified custom-connector callback yet. An environment variable cannot invent one.
         'grok' => ['Grok', 'New Connector → Custom', []],
+        'mistral' => ['Mistral Vibe Work', 'Custom MCP Connector · Keep manual approval on', []],
     ];
 
     public static function supports(string $key): bool

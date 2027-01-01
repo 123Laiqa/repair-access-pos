@@ -13,6 +13,7 @@ final class PilotConnectorTest extends ConnectorCase
     {
         return [
             'Grok Custom' => ['grok', 'https://grok.example.test/callback', 'New Connector'],
+            'Mistral Vibe Work 0' => ['mistral', 'https://mistral.example.test/callback', 'Custom MCP Connector · Keep manual approval on'],
         ];
     }
 
