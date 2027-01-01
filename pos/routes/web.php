@@ -338,6 +338,8 @@ require __DIR__ . '/ra_marketing_screens.php';
 require __DIR__ . '/ra_social_screens.php';
 require __DIR__ . '/ra_grow.php';
 require __DIR__ . '/ra_phone_trade.php';
+// Old POS match, 1 Jan 2027: one file for each part of the menu, so they can be read and undone apart.
+foreach (['stock', 'nonimei', 'accounts', 'trade', 'repairs', 'moves'] as $raPart) require __DIR__ . '/ra_phone_match_'.$raPart.'.php';
 require __DIR__ . '/ra_trade_site.php';
 require __DIR__ . '/ra_phone_layout.php';
 require __DIR__ . '/ra_wallet.php';
