@@ -3132,3 +3132,12 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - `sees` for each assistant in `pos/config/ra_connector.php`. No new migration; the column's own default stays off.
 - Sandbox proof, with main at aca6313b merged: full suite 3,913 tests, 2 skipped, only the three `RaSalesSiteTest` errors known from before. 35 connector tests. The run with the official MCP client and a browser, again all good.
 - Undo: `'sees' => false` for Claude, or revert the commit. Shops that already turned it on keep their setting until the owner changes it.
+
+## 1 Jan 2027: Stock In and Stock Out by IMEI scan (branch `claude/stoic-newton-p6w4es`, NOT released)
+
+- Owner's yes, 1 January 2027: build it switched off, then try it on the test shop (24) only. Shop 44 and every other shop need their own yes.
+- Switch `RA_SCAN_STOCK_SHOPS`, `0` by default. One new table, `ra_unit_second_imeis`. Nothing else in the database changes.
+- Full suite on the final code, in four parts at once: 3,993 tests, 3,988 passed, 2 skipped, 3 errors. The three are `RaSalesSiteTest`; they fail the same way on `main`, because they need built sales-website files that are not in the repository.
+- Two people at once on MariaDB: 30 pairs, one phone each time. Browser run with a pretend camera passed. Not tried: a real phone camera, the Android app, a handheld scanner.
+- Hand-over, release and undo: `docs/qa/2027-01-01-stock-by-imei-scan.md`.
+- Undo: `RA_SCAN_STOCK_SHOPS=0`. Stock already added stays.
