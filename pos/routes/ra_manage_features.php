@@ -34,3 +34,10 @@ Route::prefix('api/v1/ai-feature-chat')
         Route::post('/claim', 'claim');
         Route::post('/{job}/finish', 'finish')->whereUuid('job');
     });
+
+Route::middleware(['auth', 'throttle:12,1,eva-service'])->prefix('pos/ai-feature-chat/service')
+    ->name('ra.ai-feature-chat.service.')->controller(\App\Http\Controllers\EvaServiceRequestController::class)->group(function () {
+        Route::post('/preview', 'preview')->name('preview');
+        Route::post('/{id}/confirm', 'confirm')->whereUuid('id')->name('confirm');
+        Route::get('/{id}', 'status')->whereUuid('id')->name('status');
+    });

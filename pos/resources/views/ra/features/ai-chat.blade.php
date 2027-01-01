@@ -3,6 +3,9 @@
 @section('topbar', 'POS AI chat')
 @section('content')
 <h1>POS AI chat</h1>
+@if(isset($receipts))
+    @include('ra.features._eva-service')
+@endif
 <p class="sub">{{ $shopName }} · Feature settings for this shop</p>
 <p><a href="{{ route('ra.features.shop') }}">Plugins</a></p>
 
@@ -48,6 +51,65 @@
     }
 
     const label = (enabled) => enabled ? 'On' : 'Off';
+    @if(isset($receipts))
+    const request = document.getElementById('eva-request');
+    if (request) {
+        const fields = request.querySelector('fieldset');
+        const review = document.getElementById('eva-review');
+        const feedback = document.getElementById('eva-feedback');
+        const yes = document.getElementById('eva-yes');
+        const edit = document.getElementById('eva-edit');
+        const receipts = document.getElementById('eva-receipts');
+        let draft;
+        request.onsubmit = async event => {
+            event.preventDefault();
+            const payload = Object.fromEntries(new FormData(request));
+            fields.disabled = true;
+            feedback.textContent = 'Preparing preview…';
+            try {
+                draft = await call('/service/preview', payload);
+                review.textContent = [draft.summary, draft.warning, draft.body.subject, draft.body.description].join('\n\n');
+                feedback.textContent = '';
+                yes.hidden = edit.hidden = false;
+            } catch (error) {
+                fields.disabled = false;
+                feedback.textContent = error.message;
+            }
+        };
+        edit.onclick = () => {
+            draft = null;
+            review.textContent = feedback.textContent = '';
+            fields.disabled = false;
+            yes.hidden = edit.hidden = true;
+        };
+        yes.onclick = async () => {
+            yes.disabled = edit.disabled = true;
+            try {
+                const result = await call('/service/' + draft.id + '/confirm', {confirmation:'yes'});
+                const check = line(receipts, 'Check ' + result.ref, 'button');
+                check.className = 'btn';
+                check.dataset.service = result.id;
+                edit.onclick();
+                request.reset();
+                feedback.textContent = result.ref + ' received by the simulated CRM.';
+            } catch (error) {
+                feedback.textContent = 'Receipt unconfirmed. Retry the same request within ten minutes.';
+            } finally {
+                yes.disabled = edit.disabled = false;
+            }
+        };
+        receipts.onclick = async event => {
+            const id = event.target.dataset.service;
+            if (!id) return;
+            try {
+                const result = await call('/service/' + id);
+                feedback.textContent = result.ref + ' · ' + result.status.replaceAll('_', ' ');
+            } catch {
+                feedback.textContent = 'Current status unavailable.';
+            }
+        };
+    }
+    @endif
     function showResult(id, data, result) {
         if (data.status === 'inspect') {
             line(result, 'Current feature settings', 'strong');

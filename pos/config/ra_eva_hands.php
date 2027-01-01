@@ -43,6 +43,7 @@ return [
 
     // Never pressed by Eva, even with a tap: sign-in, staff security, what the shop pays us, and keys to other services.
     'person_only' => [
+        '/pos/ai-feature-chat/service/(preview|[^/]+/confirm)', // Only the owner may prepare or submit an Eva service ticket.
         '/(account|login|logout|admin|two-factor|password)(/.*)?', '/pos/(lock|unlock|change-person|my-pin)', '/pos/devices/.*',
         '/pos/staff/[^/]+/(reset-two-step|permanent)', '/pos/staff/rules/two-step', '/pos/customers/[^/]+/erase', '/pos/customer-service-access/.*',
         '/pos/settings/plan/.*', '/pos/subscriptions/.*', '/pos/billing/.*', '/pos/wallet/.*', '/pos/support-access/.*',

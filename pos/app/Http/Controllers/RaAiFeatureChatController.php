@@ -16,8 +16,14 @@ final class RaAiFeatureChatController extends Controller
 
     public function index(Request $request)
     {
-        [$shop] = $this->owner($request);
-        return view('ra.features.ai-chat', ['shopName' => DB::table('ra_shops')->where('id', $shop)->value('name')]);
+        [$shop, $actor] = $this->owner($request);
+        $shopName = DB::table('ra_shops')->where('id', $shop)->value('name');
+        $receipts = EvaServiceRequestController::enabled()
+            ? DB::table('ra_audit_logs')->where('ra_shop_id', $shop)->where('actor_id', $actor)
+                ->where('action', 'eva.service_received')->latest('id')->limit(20)->pluck('details')->map(fn ($d) => json_decode($d))
+            : null;
+
+        return response()->view('ra.features.ai-chat', compact('shopName', 'receipts'))->header('Cache-Control', 'no-store');
     }
 
     public function submit(Request $request)
