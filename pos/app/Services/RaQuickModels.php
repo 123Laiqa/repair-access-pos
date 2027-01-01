@@ -177,13 +177,40 @@ final class RaQuickModels
             $js = file_get_contents($dir.'picker.js');
             $icons = json_decode(file_get_contents($dir.'marks.json'), true, 16, JSON_THROW_ON_ERROR);
             $marks = array_intersect_key($icons, array_flip(self::catalogueEligible($shop) ? self::methods($shop) : []));
-            $js = str_replace('__RA_MARKS__', json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR), $js);
+            $js = str_replace(['__RA_MARKS__','/*__RA_POLICY_ALIASES__*/[]'], [
+                json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR),
+                json_encode(self::policyAliases($shop), JSON_HEX_TAG | JSON_THROW_ON_ERROR),
+            ], $js);
             $tag = '<style nonce="'.$nonce.'">'.$css.'</style><script nonce="'.$nonce.'">'.$js.'</script>';
             return substr_replace($candidate, $tag, $at, 0);
         } catch (\Throwable $e) {
             report($e);
             return $html;
         }
+    }
+
+    /** A policy for another domain is visible only when both signed testweb aliases are verified for this exact shop/branch. */
+    private static function policyAliases(int $shop): array
+    {
+        $host = (string) StorefrontTenant::domain();
+        $branch = StorefrontTenant::branch();
+        $scope = [$shop, $branch];
+        if ((self::VERIFIED[$host] ?? null) !== $scope) return [];
+        $candidates = array_keys(array_filter(self::VERIFIED, static fn ($pair) => $pair === $scope));
+        if (count($candidates) < 2) return [];
+        $valid = [];
+        foreach ($candidates as $alias) {
+            $rows = DB::table('ra_frontend_sites')->where('host', $alias)
+                ->get(['ra_shop_id','default_branch_id','status','preview_only','storefront_enabled']);
+            $row = $rows->first();
+            if ($rows->count() === 1 && (int) $row->ra_shop_id === $shop && (int) $row->default_branch_id === $branch
+                && $row->status === 'active' && (bool) $row->storefront_enabled && !(bool) $row->preview_only
+                && !DB::table('ra_storefront_domains')->where('domain', $alias)->where('ra_shop_id', '<>', $shop)->exists()) {
+                $valid[] = $alias;
+            }
+        }
+        if (!in_array($host, $valid, true)) return [];
+        return array_values(array_map(static fn ($alias) => substr($alias, 8), array_diff($valid, [$host])));
     }
 
     // Adapt #451 only on enrolled pages. Keep #453's existing form key and wire payload.

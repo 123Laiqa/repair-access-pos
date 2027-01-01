@@ -128,6 +128,16 @@ final class RaQuickModelsTest extends TestCase
         foreach (['testweb.houseofrepairs.co.uk','testweb.houseofrepairs.uk','testweb.westendrepairs.co.uk'] as $name) {
             $get($name,false)->assertDontSee('raq-picker',false);
         }
+        // Shared verified House aliases can link to the other domain's stored legal page; no other shop can.
+        $get('testweb.houseofrepairs.co.uk')->assertSee('const policyAliases = ["houseofrepairs.uk"];',false);
+        $get('testweb.houseofrepairs.uk')->assertSee('const policyAliases = ["houseofrepairs.co.uk"];',false);
+        $get('testweb.westendrepairs.co.uk')->assertSee('const policyAliases = [];',false);
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['default_branch_id'=>50]);
+        $get('testweb.houseofrepairs.co.uk')->assertSee('const policyAliases = [];',false);
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['default_branch_id'=>49]);
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['preview_only'=>true]);
+        $get('testweb.houseofrepairs.co.uk')->assertSee('const policyAliases = [];',false);
+        DB::table('ra_frontend_sites')->where('host','testweb.houseofrepairs.uk')->update(['preview_only'=>false]);
         // Enrollment stays per hostname even where two hosts share shop/branch.
         config(['ra_quick_models.targets'=>'testweb.houseofrepairs.co.uk=44:49']);
         $get('testweb.houseofrepairs.co.uk')->assertOk()->assertSee('raq-picker',false);

@@ -89,7 +89,7 @@ final class RaLocalBookingPage
                     "const klarna=requiresHostedRepairPayment&&S.hostedKlarna===type&&raKlarnaAvailable(type);\n  if(requiresHostedRepairPayment&&raUsesElements(type)&&!klarna&&typeof window.Stripe!=='function')throw Error('Stripe could not load. Please refresh and try again.');\n  const r=await raSubmitPayment({...d,key,...(requiresHostedRepairPayment&&raUsesElements(type)?{inline_elements:true}:{}),...(klarna?{hosted_klarna:true}:{})},slot,requiresHostedRepairPayment);",
                     'if(requiresHostedRepairPayment){if(r.payElements){await raInlineElementsMount(r.payElements,type,r.total);return;}if(r.paid===true&&/^(?:REP|ORD)-',
                     "if(!raRetailReady()&&!raNormalPaymentContract()&&S.pay!=='store' && !(a==='submitrepair'",
-                    "S.retailPayment==='pay_at_store'?'Confirm collection':'Continue to secure payment'",
+                    "raRetailSubmitLabel()",
                 ],$pilot);
             }
             if (RaQuickModels::eligible($shop)) {

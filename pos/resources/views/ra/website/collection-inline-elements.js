@@ -41,8 +41,8 @@ function raAmountTabs(total){
  const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';
  const due=raCollectionDue(S.collectionPaymentChoice,total);
  return '<div class="card stack"><h2>Payment amount</h2><div role="group" aria-label="Payment amount" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+tab('deposit','10% deposit',deposit)+tab('full','Pay in full',total)+'</div>'+
- (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>'+
- (due&&(raKlarnaAvailable('repair')||!raCardAvailable('repair'))?raOnlineChoice('online'):'');
+ (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+
+ (due?raOnlineChoice('online'):'')+'</div>';
 }
 function raKlarnaAvailable(type){
  if(SHOP.repairWays?.hostedKlarna?.[type]!==true||SHOP.repairWays.paymentMode!=='live')return false;
@@ -50,25 +50,59 @@ function raKlarnaAvailable(type){
  return Number.isSafeInteger(due)&&due>=100&&due<=800000;
 }
 function raOnlineChoice(selected,type='repair'){
- if(raKlarnaAvailable(type)){
-  const klarna=S.hostedKlarna===type;
-  return (raCardAvailable(type)?raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',selected==='online'&&!klarna,'ra-online','online'):'')+
-   raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&klarna,'ra-klarna',type,'',raPaymentBadge('klarna'));
- }
- if(!raCardAvailable(type))return '<p role="alert">Klarna is unavailable for this amount. Choose another amount or contact the shop.</p>';
- return raPaymentChoice('Pay online','Card or other available methods through Stripe','card',selected==='online','ra-online','online');
+ const klarna=raKlarnaAvailable(type),cardSelected=selected==='online'&&(!klarna||S.hostedKlarna!==type);
+ // Render one inline area under the card choice; selection itself never creates a provider session.
+ const card=raCardAvailable(type)?raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',cardSelected,'ra-online','online')+
+  (cardSelected&&raUsesElements(type)?'<div class="stack" data-ra-inline-payment-entry></div>':''):'';
+ if(klarna)return card+raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&!cardSelected,'ra-klarna',type,'',raPaymentBadge('klarna'));
+ return card||'<p role="alert">Klarna is unavailable for this amount. Choose another amount or contact the shop.</p>';
 }
 function raRetailReady(){
  const f=SHOP.repairWays?.retailPayment;
  return !!f&&(S.retailPayment==='online'&&f.online&&raTenderReady('buy')&&Math.round(cartTotal()*100)>=30||S.retailPayment==='pay_at_store'&&f.payAtStore&&S.fulfilment==='Click & collect');
 }
+function raRetailSubmitLabel(){
+ if(raRetailReady())return S.retailPayment==='pay_at_store'?'Confirm collection':'Continue to secure payment';
+ const f=SHOP.repairWays?.retailPayment;
+ const counter=f?.payAtStore&&S.fulfilment==='Click & collect';
+ const online=f?.online&&Math.round(cartTotal()*100)>=30&&(raCardAvailable('buy')||raKlarnaAvailable('buy'));
+ return counter||online?'Choose a payment method':'Payment unavailable';
+}
 payForOrder=function(){
  const f=SHOP.repairWays?.retailPayment;
  const store=f?.payAtStore&&S.fulfilment==='Click & collect', online=f?.online&&Math.round(cartTotal()*100)>=30;
+ // A counter-only order should not look like an online payment. Select the only available counter option,
+ // but never accept terms or submit for the customer. Clear a stale tender if fulfilment or availability changes.
+ const previous=S.retailPayment;
+ if(store&&!online)S.retailPayment='pay_at_store';
+ else if((previous==='pay_at_store'&&!store)||(previous==='online'&&!online))S.retailPayment='';
+ if(previous!==S.retailPayment){S.terms=false;S.hostedKlarna='';}
  return '<div class="card stack"><h2>Payment method</h2>'+
  (store?raPaymentChoice('Pay at Store','Pay when you collect your order.','store',S.retailPayment==='pay_at_store','ra-retail-store','pay_at_store'):'')+
  (online?raOnlineChoice(S.retailPayment,'buy'):'')+(!store&&!online?'<p role="alert">No payment method available. Please contact the shop.</p>':'')+'</div>';
 };
+// Leave a review with no currently eligible tender readable, but do not imply that payment can be started.
+const raRetailPaymentRender=render;
+render=function(){
+ const result=raRetailPaymentRender.apply(this,arguments);
+ const main=document.querySelector('main'),retail=S.view==='checkout'&&S.step===5;
+ const submit=main?.querySelector(retail?'[data-action="submitbuy"]':'[data-action="submitrepair"]');
+ if(retail&&submit&&!raRetailReady())submit.disabled=true;
+ // Move the existing consent and Continue, not copies, beside the card before the customer has to scroll.
+ const entries=main?.querySelectorAll('[data-ra-inline-payment-entry]');
+ const terms=main?.querySelector('[data-check="terms"]')?.closest('.card');
+ if(entries?.length===1&&submit&&terms&&terms.parentNode===submit.parentNode)entries[0].append(terms,submit);
+ return result;
+};
+function raBringEntry(result){
+ requestAnimationFrame(()=>{
+  const entry=document.querySelector('main [data-ra-inline-payment-entry]');
+  const submit=entry?.querySelector('[data-action="submitrepair"],[data-action="submitbuy"]');
+  const mobileNav=document.querySelector('.bottomnav'),covered=mobileNav&&mobileNav.getClientRects().length?mobileNav.getBoundingClientRect().height:0;
+  if(submit&&submit.getBoundingClientRect().bottom>innerHeight-covered-12)raShowPayment(entry.previousElementSibling||entry);
+ });
+ return result;
+}
 const raPaymentAction=action;
 action=function(a,v,el){
  if(a==='ra-online'&&!raCardAvailable(S.view==='checkout'?'buy':'repair'))return;
@@ -81,12 +115,13 @@ action=function(a,v,el){
  }
  if(['ra-online','ra-collection-payment','ra-retail-store','ra-repair-deferred-payment'].includes(a)){
   S.hostedKlarna='';S.terms=false;
-  if(a==='ra-online'&&raCollectionActive())return rerender();
+  if(a==='ra-online'&&raCollectionActive())return raBringEntry(rerender());
  }
  if((a==='ra-retail-store'||a==='ra-online')&&S.view==='checkout'){
-  S.retailPayment=a==='ra-online'?'online':'pay_at_store';S.terms=false;return rerender();
+  S.retailPayment=a==='ra-online'?'online':'pay_at_store';S.terms=false;const result=rerender();return a==='ra-online'?raBringEntry(result):result;
  }
- return raPaymentAction(a,v,el);
+ const result=raPaymentAction(a,v,el);
+ return ['ra-online','ra-collection-payment'].includes(a)?raBringEntry(result):result;
 };
 // Sends the booking. When the customer changed the amount or the way to pay, the server releases their own unpaid
 // hold first; an expired hold is started again once with a new key. Only random keys are kept, in this tab.
@@ -125,6 +160,8 @@ async function raSubmitPayment(payload,slot,online){
 function raHide(el,off){el.hidden=off;el.style.display=off?'none':''}
 // The card fields open directly under the option the customer picked, not at the end of the page.
 function raPaymentSpot(submit){
+ const entry=submit.closest('[data-ra-inline-payment-entry]'),picked=entry?.previousElementSibling;
+ if(picked?.matches('[data-action="ra-online"][aria-pressed="true"]'))return picked;
  const root=submit.parentNode,option=root.querySelector?.('[data-action="ra-online"][aria-pressed="true"]');
  if(option)return option;
  return root.querySelector?.('[data-action="ra-collection-payment"][aria-pressed="true"]')?.closest('.card')||null;
@@ -162,7 +199,7 @@ async function raInlineElementsMount(p,type,total){
  raHide(submit,true);
  let paymentElement=null,confirming=false,observer=null;
  // Once the server has reserved stock or a time, keep the amount and tender fixed.
- const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
+ const choices=(submit.closest('main')||submit.parentNode).querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
  const locked=[...choices].filter(el=>!el.disabled);
  locked.forEach(el=>el.disabled=true);
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);

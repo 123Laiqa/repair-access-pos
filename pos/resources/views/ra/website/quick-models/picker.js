@@ -4,6 +4,7 @@
   const root = document.getElementById('app');
   if (!root || typeof sourceProducts !== 'function' || typeof modelCards !== 'function') return;
   const marks = __RA_MARKS__;
+  const policyAliases = /*__RA_POLICY_ALIASES__*/[];
   const order = new Intl.Collator('en-GB', {numeric:true, sensitivity:'base'});
   const rank = brand => /^(apple|iphone|ipad)\b/i.test(brand) ? 0 : /^samsung\b/i.test(brand) ? (/\bgalaxy s\b/i.test(brand) ? 1 : 1.5) : 2;
   const brandOrder = (a,b) => rank(a)-rank(b) || order.compare(a,b);
@@ -366,7 +367,7 @@
         try { url = new URL(raw) } catch { link.remove(); continue }
         const domain = location.hostname.replace(/^testweb\./,'');
         if (url.protocol!=='https:' || url.username || url.password || url.port ||
-            ![domain,'www.'+domain].includes(url.hostname)) { link.remove(); continue }
+            ![domain,'www.'+domain,...policyAliases.flatMap(alias=>[alias,'www.'+alias])].includes(url.hostname)) { link.remove(); continue }
         link.removeAttribute('data-action');
         link.href=url.href;
         link.target='_blank';
