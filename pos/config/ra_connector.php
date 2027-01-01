@@ -13,6 +13,7 @@ return [
     'assistants' => [
         'grok' => \App\Services\Connector\PilotConnector::profile('grok', (string) env('RA_GROK_CONNECTOR_SHOPS', ''), (string) env('RA_GROK_CONNECTOR_REDIRECT', '')),
         'mistral' => \App\Services\Connector\PilotConnector::profile('mistral', (string) env('RA_MISTRAL_CONNECTOR_SHOPS', ''), (string) env('RA_MISTRAL_CONNECTOR_REDIRECT', '')),
+        'perplexity' => \App\Services\Connector\PilotConnector::profile('perplexity', (string) env('RA_PERPLEXITY_CONNECTOR_SHOPS', ''), (string) env('RA_PERPLEXITY_CONNECTOR_REDIRECT', '')),
         'claude' => ['name' => 'Claude', 'shops' => (string) env('RA_CLAUDE_CONNECTOR_SHOPS', ''), 'sees' => true, // owner, 31 Dec 2026: "Yes, let Claude see them"
             'redirects' => ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback']],
         // Copy the exact callback from ChatGPT's management page; blank stays off. DCR, POS sign-in and approval cards are shared.

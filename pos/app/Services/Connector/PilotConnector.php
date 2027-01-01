@@ -11,6 +11,7 @@ final class PilotConnector
         // No verified custom-connector callback yet. An environment variable cannot invent one.
         'grok' => ['Grok', 'New Connector → Custom', []],
         'mistral' => ['Mistral Vibe Work', 'Custom MCP Connector · Keep manual approval on', []],
+        'perplexity' => ['Perplexity', 'Add MCP connector · Per-member OAuth only', ['https://www.perplexity.ai/rest/connections/oauth_callback', 'https://enterprise.perplexity.ai/rest/connections/oauth_callback']],
     ];
 
     public static function supports(string $key): bool

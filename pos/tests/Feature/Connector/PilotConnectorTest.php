@@ -14,6 +14,8 @@ final class PilotConnectorTest extends ConnectorCase
         return [
             'Grok Custom' => ['grok', 'https://grok.example.test/callback', 'New Connector'],
             'Mistral Vibe Work 0' => ['mistral', 'https://mistral.example.test/callback', 'Custom MCP Connector · Keep manual approval on'],
+            'Perplexity 0' => ['perplexity', 'https://www.perplexity.ai/rest/connections/oauth_callback', 'Add MCP connector · Per-member OAuth only'],
+            'Perplexity 1' => ['perplexity', 'https://enterprise.perplexity.ai/rest/connections/oauth_callback', 'Add MCP connector · Per-member OAuth only'],
         ];
     }
 
