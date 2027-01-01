@@ -49,7 +49,7 @@ class RaLookupController extends Controller
 
         // 1. Identifier match (IMEI / serial): exact text comparison, leading zeros preserved.
         if (preg_match('/^[A-Z0-9]{5,30}$/', $norm)) {
-            $cands = array_values(array_unique([$norm, strtoupper(trim($raw))]));
+            $cands = array_values(array_unique([$norm, strtoupper(trim($raw)), strtoupper(\App\Services\RaScanStock::serial($shop, $norm))]));
             foreach (DB::table('ra_serial_units as s')->leftJoin('ra_products as p', 'p.id', '=', 's.ra_product_id')
                 ->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $ids)->whereIn(DB::raw('upper(s.serial)'), $cands)
                 ->get(['s.*', 'p.name as product_name', 'p.sku']) as $s) {

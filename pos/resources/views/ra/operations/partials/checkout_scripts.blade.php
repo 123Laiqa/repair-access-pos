@@ -262,6 +262,13 @@
              detail.textContent=money(item.unit_pence??item.price_pence)+' · '+item.available_quantity+' available'+(item.serial?' · IMEI / device serial: '+item.serial:'')+(reason?' · '+reason:'');button.appendChild(detail);
              button.addEventListener('click',()=>addLookupItem(item,generation,branchId));searchResults.appendChild(button);
          });
+@if(\App\Services\RaScanStock::on((int) auth()->user()->ra_shop_id))
+         // An IMEI that can't be added: say why (sold, at another branch, held, not known).
+         if(/^\d{15}$/.test(query.replace(/[\s-]+/g,'')) && !data.items.some(item=>item.can_add)){
+             const why=await fetch(@json(route('ra.scan-stock.out.look', [], false))+'?branch='+encodeURIComponent(branchId)+'&imei='+encodeURIComponent(query),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+             if(why && why.say && !why.can && current())searchStatus.textContent=why.say;
+         }
+@endif
      }catch(error){
          if(current() && error.name!=='AbortError')searchStatus.textContent='Search is unavailable. Try again or choose a product from the item row.';
      }finally{
@@ -447,6 +454,10 @@
  if(savedTenders.length)savedTenders.forEach(addTender); else addTender();
  if(savedItems.length)savedItems.forEach(add); else add();
  refreshPaymentMode();
+@if(!($exchangeContext ?? null) && !old('items') && \App\Services\RaScanStock::on((int) auth()->user()->ra_shop_id) && ($raScanned = \App\Services\RaScanStock::imei(is_string(request()->query('scan')) ? request()->query('scan') : null)))
+ // Sent here by Stock Out: that phone goes into the basket, and Scanner mode is on for the next one.
+ if(branch.value){scanMode.checked=true;searchButton.textContent='Add scanned item';window.raScanAdd(@json($raScanned));}
+@endif
 
  // 0104 bulk sales: check a pasted list, then add every ready device as its own row.
  const bulkBox=document.getElementById('ra-bulk-serials');

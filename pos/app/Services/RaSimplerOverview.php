@@ -22,6 +22,9 @@ final class RaSimplerOverview
         $boss = in_array($u->ra_role, ['owner', 'manager'], true);
         $mode = Schema::hasColumn('ra_shops', 'business_mode') ? (DB::table('ra_shops')->where('id', $u->ra_shop_id)->value('business_mode') ?: 'retail') : 'retail';
         $stock = RaOverviewStock::actions($u, $states, $branch);
+        // Shops with the IMEI scanner: both scan links go first under More; the big tasks stay as they are.
+        $scan = array_values(array_filter($stock['out'], fn ($a) => $a['url'] === route('ra.scan-stock.out')));
+        if ($scan) $stock['out'] = array_slice($stock['out'], 1);
         $t = fn (string $label, string $url, string $icon, string $note) => compact('label', 'url', 'icon', 'note');
         $tasks = [];
         if ($u->ra_role === 'technician' && $on('retail-repairs')) $tasks[] = $t('My jobs', route('ra.repairs'), 'repair', 'Repairs given to you');
@@ -34,7 +37,7 @@ final class RaSimplerOverview
         if ($on('retail-stock') && $boss && RaStarterMenus::available()) $tasks[] = $t('Stock', route('ra.starter.section', ['section' => 'stock']), 'in', 'Receive, adjust or transfer');
         elseif ($on('retail-catalogue')) $tasks[] = $t('Find a product', route('ra.products'), 'in', 'Price and stock');
 
-        $more = array_merge($mode === 'trade' ? [] : array_slice($stock['out'], 1), $stock['in']);
+        $more = array_merge($scan, $mode === 'trade' ? [] : array_slice($stock['out'], 1), $stock['in']);
         foreach ([['Find a receipt or return', 'ra.returns.index', $counter && $on('retail-returns')], ['Customers', 'ra.customers', $on('retail-customers')],
             ['Products', 'ra.products', $on('retail-catalogue')], ['Inventory', 'ra.inventory', $boss && $on('retail-stock')], ['Online payments', 'ra.stripe.payments.index', $counter && $on('retail-checkout')],
             ['Branches', 'ra.branches', $boss], ['Staff', 'ra.staff', $u->ra_role === 'owner']] as [$label, $route, $ok]) if ($ok) $more[] = ['label' => $label, 'url' => route($route)];

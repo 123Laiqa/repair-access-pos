@@ -107,6 +107,10 @@
      return is_scalar($value) ? (string) $value : '';
  };
  $matches = session('buyback_match_ids', []);
+ // Sent here by the IMEI scanner: the phone and its IMEI are filled in.
+ $scanOn = \App\Services\RaScanStock::on((int) auth()->user()->ra_shop_id);
+ $scanned = fn ($key) => $scanOn && !old('buyback_form') && is_string(request()->query($key)) ? (string) \App\Services\RaScanStock::imei(request()->query($key)) : '';
+ $scannedProduct = $scanOn && !old('buyback_form') ? (string) (int) (is_string(request()->query('product')) ? request()->query('product') : 0) : '';
  $selectedCustomer = $matches ? '' : $buybackValue('customer_id', $customers->isEmpty() && $canCreateCustomer ? 'new' : '');
 @endphp
 <form method="POST" action="{{ route('ra.catalog.intake') }}">
@@ -114,7 +118,7 @@
 <input type="hidden" name="buyback_form" value="1">
 <input type="hidden" name="customer_request_key" value="{{ $buybackValue('customer_request_key', (string) Illuminate\Support\Str::uuid()) }}">
 <div class="form-grid">
-<div class="field"><label for="intake-product">Buy product *</label><select id="intake-product" name="product_id" required><option value="">Select product</option>@foreach($products->where('channel','buy') as $p)<option value="{{ $p->id }}" data-offers-url="{{ route('ra.catalog.intake.offers',$p->id) }}" @selected($buybackValue('product_id') === (string)$p->id)>{{ $p->name }} ({{ $p->sku }})</option>@endforeach</select></div>
+<div class="field"><label for="intake-product">Buy product *</label><select id="intake-product" name="product_id" required><option value="">Select product</option>@foreach($products->where('channel','buy') as $p)<option value="{{ $p->id }}" data-offers-url="{{ route('ra.catalog.intake.offers',$p->id) }}" @selected(($buybackValue('product_id') ?: $scannedProduct) === (string)$p->id)>{{ $p->name }} ({{ $p->sku }})</option>@endforeach</select></div>
 <div class="field"><label for="intake-customer">Customer *</label>
 <select id="intake-customer" name="customer_id" required><option value="">Select customer</option>
 @if($canCreateCustomer)<option value="new" @selected($selectedCustomer === 'new')>Add new customer</option>@endif
@@ -129,7 +133,8 @@
 <div class="field"><label for="intake-email">Email (optional)</label><input id="intake-email" name="new_email" type="email" maxlength="255" value="{{ $buybackValue('new_email') }}"></div>
 </fieldset>
 <div class="field"><label for="intake-branch">Receiving branch *</label><select id="intake-branch" name="branch_id" required><option value="">Select branch</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(($buybackValue('branch_id') ?: ($branches->contains('id',(int)request('branch')) ? (string)(int)request('branch') : '')) === (string)$branch->id)>{{ $branch->name }}</option>@endforeach</select></div>
-<div class="field"><label for="intake-serial">IMEI / serial *</label><input data-camera-scan id="intake-serial" name="serial" required maxlength="120" value="{{ $buybackValue('serial') }}"></div>
+<div class="field"><label for="intake-serial">IMEI / serial *</label><input data-camera-scan id="intake-serial" name="serial" required maxlength="120" value="{{ $buybackValue('serial') ?: $scanned('imei') }}"></div>
+@if($scanOn)<div class="field"><label for="intake-imei2">Second IMEI (if it has two)</label><input id="intake-imei2" name="imei2" inputmode="numeric" maxlength="60" value="{{ $buybackValue('imei2') ?: $scanned('imei2') }}"></div>@endif
 <div class="field"><label for="intake-valuation">Trade-in condition</label>
 <select id="intake-valuation" name="trade_valuation_id" data-previous="{{ $buybackValue('trade_valuation_id') }}" aria-describedby="intake-offer-help"><option value="">Enter an agreed price</option></select>
 <small id="intake-offer-help" aria-live="polite">Choose a device to see its priced conditions.</small></div>

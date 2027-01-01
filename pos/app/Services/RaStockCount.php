@@ -95,7 +95,7 @@ class RaStockCount
                 $serial = trim((string) ($data['serial'] ?? ''));
                 if (!$serial) throw ValidationException::withMessages(['serial' => 'IMEI/serial is required for serialized stock.']);
                 if ($change === 1) {
-                    if (DB::table('ra_serial_units')->where('ra_shop_id', $shopId)->where('serial', $serial)->exists()) {
+                    if (DB::table('ra_serial_units')->where('ra_shop_id', $shopId)->where('serial', $serial)->exists() || RaScanStock::taken($shopId, $serial)) {
                         throw ValidationException::withMessages(['serial' => 'This IMEI/serial already exists in your shop.']);
                     }
                     DB::table('ra_serial_units')->insert(['ra_shop_id' => $shopId, 'ra_branch_id' => $branchId,

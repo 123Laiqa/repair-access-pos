@@ -3163,3 +3163,11 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - **Not part of what was approved at d1377de.** Release d1377de without this and without the Make a Payment commit before it.
 - Tests: `RaPhoneAccountPagesMatchTest` (7). Every phone test together: 207 passed. Full suite: being run on this code; the result is added here when it ends.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone. Numbers already saved stay.
+## 1 Jan 2027: Stock In and Stock Out by IMEI scan (branch `claude/stoic-newton-p6w4es`, NOT released)
+
+- Owner's yes, 1 January 2027: build it switched off, then try it on the test shop (24) only. Shop 44 and every other shop need their own yes.
+- Switch `RA_SCAN_STOCK_SHOPS`, `0` by default. One new table, `ra_unit_second_imeis`. Nothing else in the database changes.
+- Full suite on the final code, in four parts at once: 3,993 tests, 3,988 passed, 2 skipped, 3 errors. The three are `RaSalesSiteTest`; they fail the same way on `main`, because they need built sales-website files that are not in the repository.
+- Two people at once on MariaDB: 30 pairs, one phone each time. Browser run with a pretend camera passed. Not tried: a real phone camera, the Android app, a handheld scanner.
+- Hand-over, release and undo: `docs/qa/2027-01-01-stock-by-imei-scan.md`.
+- Undo: `RA_SCAN_STOCK_SHOPS=0`. Stock already added stays.

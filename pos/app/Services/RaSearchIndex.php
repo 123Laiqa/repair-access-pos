@@ -208,6 +208,8 @@ final class RaSearchIndex
         'ra.displays.index' => ['Customer displays', 'Hardware', 'second screen signature', self::OM],
         'ra.refurb.index' => ['Refurbishing', 'Stock', 'refurb grade devices', ['owner', 'manager', 'technician']],
 
+        'ra.scan-stock.in' => ['Stock In', 'Stock', 'scan imei phone add camera barcode', self::OM],
+        'ra.scan-stock.out' => ['Stock Out', 'Stock', 'scan imei phone sell faulty lost take out', ['owner', 'manager', 'cashier']],
         'ra.stock-wizard' => ['Add stock', 'Stock', 'new product item step by step', self::OM],
         'ra.stock.bulk-add' => ['Bulk stock add', 'Stock', 'add many items list', self::OM],
         'ra.stock-files.index' => ['Stock spreadsheets', 'Stock', 'excel csv import export upload download', self::OM],
@@ -357,6 +359,8 @@ final class RaSearchIndex
         return (bool) match ($route) {
             'ra.repair-grid' => config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote'),
             'ra.stock-wizard' => config('ra_pos_tools.stock_wizard'),
+            'ra.scan-stock.in' => RaScanStock::on((int) $u->ra_shop_id) && \App\Support\RaShopFeatures::allows((int) $u->ra_shop_id, 'retail-stock'),
+            'ra.scan-stock.out' => RaScanStock::on((int) $u->ra_shop_id) && \App\Support\RaShopFeatures::allows((int) $u->ra_shop_id, 'retail-checkout'),
             'ra.eva' => AgentPro\EvaVoice::on((int) $u->ra_shop_id),
             'ra.prices' => Prices\RaPriceGrades::on((int) $u->ra_shop_id) && \App\Http\Controllers\RaDevicePriceGridController::allowed($u),
             'ra.price-lists.trade' => Prices\RaTradePrices::on($u),

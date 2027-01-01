@@ -628,7 +628,7 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
 @auth @if(request()->headers->get('Sec-Fetch-Dest') === 'iframe' || \App\Services\RaAppWeb::inside()) <style>.sidebar,.topbar{display:none!important}@if(\App\Services\RaAppWeb::inside()) {!! \App\Services\RaAppWeb::css() !!}@endif </style> @elseif(\App\Services\AgentChat\RaAgentChat::for(auth()->user())) @include('ra.agent._chat', ['size' => 'corner', 'open' => null, 'chats' => []]) @else @include('ra.support_chat._widget') @endif @endauth
 @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))@include('ra.till-care._lock')@endif
 @if(config('ra_camera_scan.enabled'))
-<script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
+<script src="{{ asset('js/ra-camera-scan.js') }}?v=2" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
 @endif
 @if(auth()->check() && \App\Services\AgentPro\EvaReminders::on(auth()->user()))
 <script src="{{ asset('js/ra-eva-alerts.js') }}?v={{ filemtime(public_path('js/ra-eva-alerts.js')) }}" data-feed="{{ route('ra.eva.alerts.fresh', [], false) }}" data-change="{{ route('ra.eva.reminders', [], false) }}" data-csrf="{{ csrf_token() }}" data-who="{{ auth()->id() }}" data-poll="{{ config('ra_eva_reminders.poll_seconds') }}"></script>
