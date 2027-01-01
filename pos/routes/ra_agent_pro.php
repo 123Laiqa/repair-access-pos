@@ -34,6 +34,7 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaController::cla
 Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaRemindersController::class)->prefix('pos/eva')->group(function () {
     Route::get('/alerts', 'index')->middleware('throttle:60,1,ra-eva-alerts')->name('ra.eva.alerts');
     Route::get('/alerts/new', 'fresh')->middleware('throttle:30,1,ra-eva-fresh')->name('ra.eva.alerts.fresh');
+    Route::post('/alerts/marketplace', 'marketplace')->middleware('throttle:30,1,ra-eva-marketplace')->name('ra.eva.alerts.marketplace');
     Route::post('/alerts', 'choose')->middleware('throttle:60,1,ra-eva-choose')->name('ra.eva.alerts.choose');
     Route::post('/reminders', 'change')->middleware('throttle:60,1,ra-eva-reminders')->name('ra.eva.reminders');
 });

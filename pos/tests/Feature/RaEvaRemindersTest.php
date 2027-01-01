@@ -15,7 +15,6 @@ class RaEvaRemindersTest extends TestCase
     use RefreshDatabase;
 
     private User $test; private User $other; private User $mate;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -35,6 +34,73 @@ class RaEvaRemindersTest extends TestCase
 
     private function say(User $u, array $d) { return $this->actingAs($u)->postJson('/pos/eva/reminders', $d); }
     private function alerts(User $u, string $kind = '%') { return DB::table('ra_user_notifications')->where('user_id', $u->id)->where('kind', 'like', "eva-$kind"); }
+
+    public function test_marketplace_advice_is_owner_and_shop_specific_and_off_by_default(): void
+    {
+        $path = '/pos/eva/alerts';
+        $post = "$path/marketplace";
+        $shop = $this->test->ra_shop_id;
+        $on = ['shop' => $shop, 'action' => 'on'];
+        $this->assertSame('0', config('ra_eva_reminders.marketplace_shops'));
+        $this->actingAs($this->test)->get($path)->assertOk()->assertDontSee('Marketplace opportunities');
+        $this->post($post, $on)->assertNotFound();
+        config(['ra_eva_reminders.marketplace_shops' => (string) $shop]);
+        $this->actingAs($this->other)->get($path)->assertDontSee('Marketplace opportunities');
+        $this->post($post, ['shop' => $this->other->ra_shop_id, 'action' => 'on'])->assertNotFound();
+        $this->actingAs($this->mate)->post($post, $on)->assertNotFound();
+        $this->actingAs($this->test)->get($path)->assertSee('Turn on marketplace tips')->assertDontSee('Would one item');
+        $this->postJson($path, ['topics' => ['marketplace' => true]])->assertOk();
+        $this->assertDatabaseCount('ra_eva_marketplace_advice', 0);
+        $this->post($post, $on)->assertRedirect($path);
+        config(['ra_eva_reminders.marketplace_shops' => $shop.','.$this->other->ra_shop_id]);
+        $this->travel(31)->days();
+        $this->actingAs($this->other)->get($path)->assertSee('Turn on marketplace tips')->assertDontSee('Would one item');
+        $this->post($post, ['action' => 'off', 'shop' => $shop])->assertNotFound();
+        $this->test->ra_role = 'manager';
+        $this->actingAs($this->test)->get($path)->assertDontSee('Marketplace opportunities');
+        $this->test->ra_role = 'owner';
+        $this->test->ra_shop_id = $this->other->ra_shop_id;
+        $this->actingAs($this->test)->get($path)->assertSee('Turn on marketplace tips')->assertDontSee('Would one item');
+        $this->assertDatabaseCount('ra_eva_marketplace_advice', 1);
+    }
+
+    public function test_marketplace_cadence_dismissal_master_switch_and_opt_out(): void
+    {
+        $path = '/pos/eva/alerts';
+        $shop = $this->test->ra_shop_id;
+        config(['ra_eva_reminders.marketplace_shops' => (string) $shop]);
+        $this->actingAs($this->test);
+        config(['ra_spt.sample_shop_ids' => []]); // Isolate from unrelated dashboard alerts.
+        $change = fn ($action) => $this->post("$path/marketplace", ['shop' => $shop, 'action' => $action])->assertRedirect($path);
+        $change('on');
+        $this->travel(29)->days();
+        $change('on');
+        $this->assertDatabaseCount('ra_eva_marketplace_advice', 1);
+        $this->get($path)->assertSee('Turn off marketplace tips')->assertDontSee('Would one item');
+        $this->travel(1)->day();
+        $this->artisan('ra:eva-reminders')->assertSuccessful();
+        $this->getJson("$path/new")->assertJsonCount(0, 'alerts');
+        $this->assertSame([], EvaReminders::pushes(now()->subDay()));
+        $this->postJson($path, ['alerts' => false])->assertOk();
+        $this->get($path)->assertDontSee('Would one item')->assertSee('Tips are paused')->assertSee('Turn off marketplace tips');
+        $this->postJson($path, ['alerts' => true])->assertOk();
+        $page = $this->get($path)->assertOk()->assertSee('Profit is never guaranteed')->assertSee('approved wholesale supplier')
+            ->assertSee('Never buy from a retailer')->assertSee('Back Market')->assertSee('Etsy')->assertDontSee('guaranteed profit');
+        $this->assertSame(1, substr_count($page->getContent(), 'Would one item'));
+        $change('dismiss');
+        $this->travel(29)->days();
+        $change('dismiss');
+        $this->get($path)->assertDontSee('Would one item');
+        $this->travel(1)->day();
+        $this->get($path)->assertSee('Would one item');
+        $change('off');
+        $change('dismiss');
+        $this->travel(90)->days();
+        $this->get($path)->assertSee('Turn on marketplace tips')->assertDontSee('Would one item');
+        $this->assertDatabaseCount('ra_eva_marketplace_advice', 0);
+        Http::assertNothingSent();
+    }
+
 
     public function test_off_by_default_and_absent_everywhere(): void
     {

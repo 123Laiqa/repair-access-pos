@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AgentPro\EvaMarketplaceAdvice;
 use App\Services\AgentPro\EvaReminders;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,7 +19,18 @@ class RaEvaRemindersController extends Controller
     public function index(Request $r)
     {
         $u = $this->person($r);
-        return response()->view('ra.eva.alerts', ['mine' => EvaReminders::mine($u), 'waiting' => EvaReminders::waiting($u), 'topics' => EvaReminders::topics($u), 'choices' => EvaReminders::choices((int) $u->id)])->header('Cache-Control', 'no-store, private');
+        $choices = EvaReminders::choices((int) $u->id);
+        return response()->view('ra.eva.alerts', ['mine' => EvaReminders::mine($u), 'waiting' => EvaReminders::waiting($u), 'topics' => EvaReminders::topics($u), 'choices' => $choices,
+            'marketplace' => EvaMarketplaceAdvice::state($u, $choices['alerts'])])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function marketplace(Request $r)
+    {
+        $user = $this->person($r);
+        $data = $r->validate(['action' => 'required|in:on,off,dismiss', 'shop' => 'required|integer']);
+        abort_unless((int) $data['shop'] === (int) $user->ra_shop_id, 404);
+        EvaMarketplaceAdvice::change($user, $data['action']);
+        return redirect()->route('ra.eva.alerts');
     }
 
     public function fresh(Request $r)

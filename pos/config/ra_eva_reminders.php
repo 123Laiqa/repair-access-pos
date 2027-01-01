@@ -5,6 +5,8 @@
 return [
     // Shop ids, 'all' or '0' (off).
     'shops' => (string) env('RA_EVA_REMINDERS_SHOPS', '0'),
+    // Reviewed shop IDs only. No wildcard or implicit consent.
+    'marketplace_shops' => (string) env('RA_EVA_MARKETPLACE_ADVICE_SHOPS', '0'),
     'poll_seconds' => 60,
     'max' => 50, // open reminders per person
 ];

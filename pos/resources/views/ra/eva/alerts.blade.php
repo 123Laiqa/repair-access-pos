@@ -27,8 +27,12 @@
 <label class="sw"><span class="sub"><b>Play a sound</b><small>A short chime with each alert</small></span><input type="checkbox" role="switch" data-k="sound" aria-label="Play a sound" @checked($choices['sound'])></label>
 @foreach($topics as $k => $name)<label class="sw"><span class="sub">{{ $name }}</span><input type="checkbox" role="switch" data-k="topics.{{ $k }}" aria-label="{{ $name }}" @checked($choices['topics'][$k] ?? true)></label>@endforeach
 </div></section>
+@if($marketplace)
+    @include('ra.eva._marketplace')
+@endif
 </div>
 <script>(()=>{const b=document.querySelector('[data-ea]'),said=b.querySelector('[data-said]');b.addEventListener('change',async e=>{const i=e.target,k=i.dataset.k.split('.'),v=k[1]?{topics:{[k[1]]:i.checked}}:{[k[0]]:i.checked};if(k[0]==='alerts')b.querySelector('[data-rest]').classList.toggle('off',!i.checked);
 let ok=false;try{ok=(await fetch(b.dataset.ea,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':b.dataset.csrf},body:JSON.stringify(v)})).ok}catch(x){}
+if(ok && k[0]==='alerts' && document.querySelector('[data-marketplace]')){location.reload();return}
 if(!ok){i.checked=!i.checked;if(k[0]==='alerts')b.querySelector('[data-rest]').classList.toggle('off',!i.checked)}said.hidden=false;said.textContent=ok?'Saved.':'That did not save. Check your internet and try again.'})})()</script>
 @endsection
