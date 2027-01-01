@@ -25,14 +25,14 @@ final class Connector
     /** Is any shop named for any assistant? Until then every connector address answers "not found". */
     public static function live(): bool
     {
-        foreach (self::assistants() as $a) if (preg_match('/[1-9]|all/i', $a['shops'])) return Schema::hasTable('ra_connector_links');
+        foreach (self::assistants() as $key => $a) if (($key !== 'chatgpt' || $a['redirects'] !== []) && preg_match('/[1-9]|all/i', $a['shops'])) return Schema::hasTable('ra_connector_links');
         return false;
     }
 
     /** Repair Access named this shop. The owner still has to turn it on. */
     public static function offered(int $shop, string $assistant): bool
     {
-        return $shop > 0 && isset(self::assistants()[$assistant]) && EvaVoice::named(self::assistants()[$assistant]['shops'], $shop) && Schema::hasTable('ra_connector_links');
+        return $shop > 0 && isset(self::assistants()[$assistant]) && ($assistant !== 'chatgpt' || self::assistants()[$assistant]['redirects'] !== []) && EvaVoice::named(self::assistants()[$assistant]['shops'], $shop) && Schema::hasTable('ra_connector_links');
     }
 
     /** @return list<string> */

@@ -13,8 +13,9 @@ return [
     'assistants' => [
         'claude' => ['name' => 'Claude', 'shops' => (string) env('RA_CLAUDE_CONNECTOR_SHOPS', ''), 'sees' => true, // owner, 31 Dec 2026: "Yes, let Claude see them"
             'redirects' => ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback']],
-        // For Dot: add ChatGPT's published callback address here and name the shops. Tools, rules, cards, log and sign-in are shared already.
-        'chatgpt' => ['name' => 'ChatGPT', 'shops' => (string) env('RA_CHATGPT_CONNECTOR_SHOPS', ''), 'sees' => false, 'redirects' => []],
+        // Copy the exact callback from ChatGPT's management page; blank stays off. DCR, POS sign-in and approval cards are shared.
+        'chatgpt' => ['name' => 'ChatGPT', 'shops' => (string) env('RA_CHATGPT_CONNECTOR_SHOPS', ''), 'sees' => false,
+            'redirects' => \App\Services\Connector\ChatGptConnector::redirects((string) env('RA_CHATGPT_CONNECTOR_REDIRECT', ''))],
     ],
     // Lets a program on the person's own computer connect (Claude Code, a test client). Off: only the addresses above.
     'loopback' => (bool) env('RA_CONNECTOR_LOOPBACK', false),

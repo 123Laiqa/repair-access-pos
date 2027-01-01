@@ -68,6 +68,7 @@ final class Requests
                 'expires_at' => now()->addMinutes((int) config('ra_connector.yes_minutes')), 'created_at' => now(), 'updated_at' => now()]);
             return [DB::table('ra_connector_requests')->find($id), true];
         });
+        if (!$new && $link->assistant === 'chatgpt' && (int) $row->link_id !== (int) $link->id) return ['status' => $row->status, 'saved' => $row->status === 'done', 'note' => 'This exact save was already submitted in another connection. Open the POS to check it.'];
         if (!$new && $row->status !== 'waiting') return ['reference' => $row->ref, 'status' => $row->status] + ($row->status === 'done' ? ['saved' => true, 'note' => 'This exact save was already done a moment ago, so it was not done twice. If the person really wants a second one, send it again with second_one true.', 'result' => self::result($row)] : ['note' => 'This exact save is being done now.']);
         if ($needs === HandsRules::NONE) return self::run($u, $link, $row, 'chat');
         if ($new) Connector::log($link, 'asked', $needs === HandsRules::TAP ? 'waits_tap' : 'waits_yes', $name, $row->ref);

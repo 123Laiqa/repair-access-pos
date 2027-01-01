@@ -64,9 +64,9 @@ final class Links
     }
 
     /** Swaps the code for a connection, once. @return array|null the answer to the program, or null when it is refused */
-    public static function swap(string $code, string $clientId, string $redirect, string $verifier): ?array
+    public static function swap(string $code, string $clientId, string $redirect, string $verifier, string $resource = '', string $scope = ''): ?array
     {
-        return DB::transaction(function () use ($code, $clientId, $redirect, $verifier) {
+        return DB::transaction(function () use ($code, $clientId, $redirect, $verifier, $resource, $scope) {
             $c = DB::table('ra_connector_codes')->where('code_hash', hash('sha256', $code))->lockForUpdate()->first();
             if (!$c) return null;
             if ($c->used_at) { // somebody else had it first: end what it made
@@ -77,12 +77,13 @@ final class Links
             $ok = $client && hash_equals($client->client_id, $clientId) && hash_equals($c->redirect, $redirect) && now()->lessThan($c->expires_at)
                 && preg_match('/^[A-Za-z0-9._~-]{43,128}$/D', $verifier) && hash_equals($c->challenge, rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='));
             if (!$ok) return null;
+            if ($client->assistant === 'chatgpt' && (!ChatGptConnector::exactResource($resource) || !hash_equals((string) $c->resource, $resource) || self::assistantFor($redirect) !== 'chatgpt' || !in_array($scope, ['', 'pos'], true))) return null;
             $u = User::find($c->user_id);
             if (!$u || !Connector::eligible($u) || !Connector::on((int) $u->ra_shop_id, $client->assistant) || !hash_equals($c->credential_stamp, RaMobileStaff::stamp($u))) return null;
             // One connection for a person in one program: connecting again takes the place of the old one.
             self::end(DB::table('ra_connector_links')->where('user_id', $u->id)->where('client_id', $client->id), 'connected_again');
             $id = DB::table('ra_connector_links')->insertGetId(['ra_shop_id' => $u->ra_shop_id, 'user_id' => $u->id, 'client_id' => $client->id, 'assistant' => $client->assistant,
-                'credential_stamp' => $c->credential_stamp, 'expires_at' => now()->addDays((int) config('ra_connector.link_days')), 'last_used_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+                'credential_stamp' => $c->credential_stamp, 'resource' => $client->assistant === 'chatgpt' ? $resource : null, 'scope' => $client->assistant === 'chatgpt' ? 'pos' : null, 'expires_at' => now()->addDays((int) config('ra_connector.link_days')), 'last_used_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ra_connector_codes')->where('id', $c->id)->update(['used_at' => now(), 'link_id' => $id, 'updated_at' => now()]);
             DB::table('ra_connector_clients')->where('id', $client->id)->update(['used_at' => now()]);
             Connector::audit($u, 'connector.connected', ['link_id' => $id, 'assistant' => $client->assistant]);
@@ -92,12 +93,13 @@ final class Links
     }
 
     /** New keys for a connection. The key that asked for them stops working, apart from a minute for an answer that got lost. */
-    public static function renew(string $refresh, string $clientId): ?array
+    public static function renew(string $refresh, string $clientId, string $resource = '', string $scope = ''): ?array
     {
-        return DB::transaction(function () use ($refresh, $clientId) {
+        return DB::transaction(function () use ($refresh, $clientId, $resource, $scope) {
             $h = hash('sha256', $refresh);
             $l = DB::table('ra_connector_links')->where(fn ($q) => $q->where('refresh_hash', $h)->orWhere('last_refresh_hash', $h))->lockForUpdate()->first();
             if (!$l || $l->revoked_at || !DB::table('ra_connector_clients')->where('id', $l->client_id)->where('client_id', $clientId)->exists()) return null;
+            if ($l->assistant === 'chatgpt' && (!ChatGptConnector::exactResource($resource) || !hash_equals((string) $l->resource, $resource) || $l->scope !== 'pos' || !in_array($scope, ['', 'pos'], true))) return null;
             if (!hash_equals((string) $l->refresh_hash, $h) && Carbon::parse($l->refreshed_at)->lessThan(now()->subMinute())) {
                 self::end(DB::table('ra_connector_links')->where('id', $l->id), 'key_reused'); // two holders of one key: neither may stay
                 return null;
@@ -137,6 +139,11 @@ final class Links
         };
         if ($why) { self::end(DB::table('ra_connector_links')->where('id', $l->id), $why); return null; }
         // The shop's switch or a Privacy Lock stops it for now. The owner's own switch ends connections itself (Connector::set).
+        if ($l->assistant === 'chatgpt') {
+            if (!ChatGptConnector::exactResource((string) ($l->resource ?? '')) || ($l->scope ?? null) !== 'pos') return null;
+            $redirects = json_decode((string) DB::table('ra_connector_clients')->where('id', $l->client_id)->where('assistant', 'chatgpt')->value('redirects'), true);
+            if (!is_array($redirects) || !$redirects || array_diff($redirects, Connector::assistants()['chatgpt']['redirects'])) return null;
+        }
         return Connector::on((int) $l->ra_shop_id, $l->assistant) && Connector::eligible($u) ? $u : null;
     }
 

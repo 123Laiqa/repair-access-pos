@@ -29,16 +29,20 @@
 @if($a['key'] === 'claude')
 <li>Open Claude and go to Settings, then Connectors. On a work account, the account's owner adds it first.</li>
 <li>Press Add custom connector. Call it Repair Access and paste this address:
-<div class="copy"><label class="sr-only" for="ca-url">Connector address</label><input id="ca-url" readonly value="{{ $url }}"><button type="button" class="btn light" data-ca-copy>Copy</button></div></li>
+<div class="copy"><label class="sr-only" for="ca-url-{{ $a['key'] }}">Connector address</label><input id="ca-url-{{ $a['key'] }}" readonly value="{{ $url }}"><button type="button" class="btn light" data-ca-copy>Copy</button></div></li>
 <li>Press Connect, sign in with your POS login and press Yes, connect.</li>
 <li>In a new chat, ask: “What can you do in my POS?”</li>
 @else
-<li>In {{ $a['name'] }}, add a connector with this address:
-<div class="copy"><label class="sr-only" for="ca-url">Connector address</label><input id="ca-url" readonly value="{{ $url }}"><button type="button" class="btn light" data-ca-copy>Copy</button></div></li>
+<li>In ChatGPT, use the Repair Access plugin when published, or the approved custom MCP connection if your account supports it. For that testing connection, use this address:
+<div class="copy"><label class="sr-only" for="ca-url-{{ $a['key'] }}">Connector address</label><input id="ca-url-{{ $a['key'] }}" readonly value="{{ $url }}"><button type="button" class="btn light" data-ca-copy>Copy</button></div></li>
 <li>Sign in with your POS login and press Yes, connect.</li>
 @endif
 </ol>
+@if($a['key'] === 'chatgpt')
+<p class="tiny">This first connector supports prices, repair bookings, customer records and estimates using the same POS approvals. Payments, refunds, deletes and outgoing customer messages stay in the POS. Availability depends on the ChatGPT account and publication status.</p>
+@else
 <p class="tiny">Prices and everyday records are saved after you say yes in the chat. Payments, refunds, deletes and messages to customers wait here for your tap. Passwords, payment keys and your plan are never changed from a chat.</p>
+@endif
 @endif
 </div>
 @endforeach
