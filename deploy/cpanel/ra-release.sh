@@ -1357,6 +1357,11 @@ backupcompare)
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
   ;;
 
+storepaylook|storepayset|storepayundo)
+  # Owner, 1 Jan 2027: Pay at Store for repairs at shop 39 only; online payments stay off.
+  "$PHP" "$ROOT/deploy/cpanel/store-pay-on.php" "$L" 39 "$H/backups/store-pay-39.json" "${ACTION#storepay}" 2>&1 | tail -12
+  ;;
+
 sitepagevisits)
   # Read-only: counts and dates of visits to named pages of one website, from a private list. Never an address.
   timeout 280 "$PHP" "$ROOT/deploy/cpanel/site-page-visits.php" "$L" "$CTL/site-page-visits.json" 2>&1 | tail -400
