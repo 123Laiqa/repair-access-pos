@@ -28,7 +28,7 @@ class ConnectorSignInTest extends ConnectorCase
     public function test_seeing_starts_on_for_claude_is_said_first_and_the_owners_choice_stays(): void
     {
         $c = require config_path('ra_connector.php'); $this->assertSame([true, false], [$c['assistants']['claude']['sees'], $c['assistants']['chatgpt']['sees']]);
-        config(['ra_connector.assistants.chatgpt.shops' => (string) $this->shop->id]); DB::table('ra_connector_shops')->where('ra_shop_id', $this->shop->id)->delete();
+        config(['ra_connector.assistants.chatgpt.shops' => (string) $this->shop->id, 'ra_connector.assistants.chatgpt.redirects' => ['https://chatgpt.com/connector_platform_oauth_redirect']]); DB::table('ra_connector_shops')->where('ra_shop_id', $this->shop->id)->delete();
         $id = $this->shop->id; $press = fn ($a, $what, $to) => $this->actingAs($this->owner)->post('/pos/connected-apps/switch', ['assistant' => $a, 'what' => $what, 'to' => $to])->assertRedirect();
         $said = 'When you turn it on, Claude will see customers, stock, costs and sales. Each person\'s Claude sees only what their own POS login can see. These details are sent to Claude to answer.';
         // Said before the button, and nothing is seen or saved until it is pressed.

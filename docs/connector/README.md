@@ -30,7 +30,7 @@ Every page and save, its group and whether Claude can do it: [pos-pages.md](pos-
 - **Ends at once** on Disconnect, a changed password or role, a login switched off, a suspended shop, or the owner's switch.
 - **What Claude is told:** "Let Claude see customer details and sales" starts on when an owner first turns Claude on (owner's answer, 31 Dec 2026: "Yes, let Claude see them"). The page says so beside Turn on, before the owner presses it. The owner can turn it off, before or after, and that choice stays when the connector goes off and on. For ChatGPT it starts off. Off: selling prices and the POS's own wording only. On: what that person can see. Keys and private links are removed either way.
 - **Log:** person, tool, page and outcome. No customer details, prices or words typed.
-- **ChatGPT:** the same tools, rules, cards and log. Dot's part is `assistants.chatgpt` in `config/ra_connector.php` (its callback address is empty) and `RA_CHATGPT_CONNECTOR_SHOPS`.
+- **ChatGPT:** its own off-by-default adapter uses the shared authentication, roles, approvals and log. The initial tool allowlist and exact callback configuration, local package draft and separate release gates are in [the ChatGPT pilot guide](chatgpt/README.md). Neither public publication nor a real ChatGPT account has been verified.
 
 ## What Claude can't do yet
 
