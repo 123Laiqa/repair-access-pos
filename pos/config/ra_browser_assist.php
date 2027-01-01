@@ -9,8 +9,6 @@
  */
 return [
     'enabled' => (bool) env('RA_BROWSER_ASSIST', false),
-    'eva_trial' => false, // Synthetic tests only. No production transport.
-    'trial_limits' => [],
     // Shops' owners and managers may start sessions while Super Admin has not saved its own choice yet.
     'shops_default' => (bool) env('RA_BROWSER_ASSIST_SHOPS', false),
     // Hardware gate for the internal Ollama browser (a browser the model runs on our own server). Stays off until the

@@ -220,7 +220,7 @@ class RaBrowserAssistTest extends TestCase
             'global' => $cap, 'crm_tokens' => 100, 'request_tokens' => 200,
             'shops' => [$a->ra_shop_id => ['tokens' => 200] + $cap, $b->ra_shop_id => $cap],
         ]]);
-        return [app(\App\Services\BrowserAssist\EvaTrial::class), $a, $open($a), $b, $open($b), $assist];
+        return [app(\Tests\Support\EvaTrial::class), $a, $open($a), $b, $open($b), $assist];
     }
 
     private function reply(string $kind = 'read_page'): array

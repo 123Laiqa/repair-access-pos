@@ -113,6 +113,7 @@ class RaBrowserAssist
         $s = $this->find($id);
         $mine = $s && (self::isSuperAdmin($u) ? $s->ra_shop_id === null : (int) $s->ra_shop_id === (int) $u->ra_shop_id);
         abort_unless($mine, 404);
+        if (str_starts_with($s->controller, 'eva_')) abort_unless($u->ra_role === 'owner' && (int) $s->created_by === (int) $u->id, 404);
         return $s;
     }
 
@@ -120,6 +121,7 @@ class RaBrowserAssist
     {
         $q = DB::table('ra_browser_assist_sessions as s')->leftJoin('users as u', 'u.id', '=', 's.created_by')->select('s.*', 'u.name as helper_name');
         self::isSuperAdmin($u) ? $q->whereNull('s.ra_shop_id') : $q->where('s.ra_shop_id', $u->ra_shop_id);
+        $q->where(fn ($q) => $q->whereIn('s.controller', ['staff', 'ai'])->orWhere('s.created_by', $u->id));
         return $q->orderByDesc('s.id')->limit(25)->get()->map(fn ($s) => $this->refresh($s));
     }
 
@@ -149,12 +151,12 @@ class RaBrowserAssist
     // ---------- Customer (extension) side ----------
 
     /** @return array{0: object, 1: string} the session and the device token for the extension. */
-    public function pair(string $code): array
+    public function pair(string $code, ?string $scope = null): array
     {
         $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
         $s = strlen($code) === 8 ? DB::table('ra_browser_assist_sessions')->where('pair_code_hash', hash('sha256', $code))->where('status', 'waiting')->first() : null;
         $s = $s ? $this->refresh($s) : null;
-        if (!$s || $s->status !== 'waiting') throw ValidationException::withMessages(['code' => 'That code is not valid or has expired. Ask for a new one.']);
+        if (!$s || $s->status !== 'waiting' || ($scope ? $scope !== $s->controller : str_starts_with($s->controller, 'eva_'))) throw ValidationException::withMessages(['code' => 'That code is not valid or has expired. Ask for a new one.']);
         $token = Str::random(48);
         $now = now();
         $claimed = DB::table('ra_browser_assist_sessions')->where('id', $s->id)

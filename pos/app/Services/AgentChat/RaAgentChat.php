@@ -184,6 +184,11 @@ final class RaAgentChat
     {
         [$t, $new] = self::say($u, $chat, $body, $token);
         if (!$new || !self::spend($u, $t)) return [$t, null];
+        if (empty($screen['call']) && in_array(mb_strtolower(trim($body)), ['eva browser', 'browser assist'], true)
+            && \App\Services\BrowserAssist\EvaBrowser::available($u)) {
+            self::answer($t, 'Choose the approved page and action. Nothing is shared until you confirm.');
+            return [$t, route('ra.browser_assist', [], false)];
+        }
         // Where it is on, Google's AI reads the message. Not during a call, and not once a person from support has joined.
         if (empty($screen['call']) && RaAgentTyped::on($u) && !DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('sender', 'support')->exists()) return [$t, ...RaAgentTyped::send($u, $t, $body, $screen)];
         [$text, $data, $go] = self::reply($u, $body) + [2 => null];

@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Grant} from '../eva-test/policy.mjs';
+import {Grant} from '../eva-private/policy.mjs';
 
 const tab = {id: 1, active: true, windowId: 3, url: 'https://inventory.test/demo', status: 'complete'};
 function start() {
   const grant = new Grant();
-  grant.allow(tab, 'doc-A', 0);
+  grant.allow(tab, 'doc-A', 0, tab.url);
   return grant;
 }
-test('no ambient host access or egress', () => {
-  const manifest = JSON.parse(readFileSync(new URL('../eva-test/manifest.json', import.meta.url)));
+test('only the fixed POS endpoint is permitted', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../eva-private/manifest.json', import.meta.url)));
   assert.deepEqual(manifest.permissions, ['activeTab', 'scripting']);
-  assert.equal(manifest.host_permissions, undefined);
-  assert.match(manifest.content_security_policy.extension_pages, /connect-src 'none'/);
+  assert.deepEqual(manifest.host_permissions, ['https://pos.phonelabsburnley.co.uk/*']);
+  assert.match(manifest.content_security_policy.extension_pages, /connect-src https:\/\/pos\.phonelabsburnley\.co\.uk\/api\/v1\/browser-assist\/eva\/$/);
 });
 test('no implicit control or other commands', () => {
   for (const kind of ['scroll','type','click','collect_screen','navigate','collect_table','key','back'])

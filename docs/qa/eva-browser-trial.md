@@ -1,3 +1,5 @@
+> Historical offline baseline. For the current private branch see [pilot acceptance](eva-browser-pilot.md).
+
 # Eva Browser Assist | release owner handoff
 
 **Decision — hold both pilots.** One RA release owner controls both flags, budget approval and rollback. No production route, provider transport, migration, install, store submission, billing or deployment in this change. Keep the trial off. The paired Browser Assist service does receive two fixes wherever it already runs. A pairing code can only be claimed while waiting and unexpired. Revocation closes sent as well as queued commands so late results cannot be recorded after closure. This cannot recall actions already in flight.

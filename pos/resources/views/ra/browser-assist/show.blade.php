@@ -3,16 +3,26 @@
 @section('topbar', 'Browser assist')
 @section('content')
 <div class="pagehead"><div><div class="eyebrow"><a href="{{ route($rn) }}">Browser assist</a></div><h1>Session #{{ $s->id }}{{ $s->label ? ' · ' . $s->label : '' }}</h1>
-<p class="sub">Helper: {{ $s->controller === 'ai' ? 'Repair Agent (AI)' : ($helper ?? '—') }}. The customer decides what you can do and can stop at any time.</p></div>
+<p class="sub">Helper: {{ $s->controller !== 'staff' ? 'Repair Agent (AI)' : ($helper ?? '—') }}. The customer decides what you can do and can stop at any time.</p></div>
 <div class="actions">@if(in_array($s->status, ['waiting', 'paired'], true))<form method="POST" action="{{ route($rn.'.end', $s->id) }}">@csrf<button class="btn light" type="submit">End session</button></form>@endif</div></div>
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">{{ $errors->first() }}</div>@endif
 
 @if($code)
 <div class="card"><h2>Give the customer this code</h2><p style="font-size:32px;letter-spacing:6px;font-weight:700">{{ substr($code, 0, 4) }} {{ substr($code, 4) }}</p>
-<p class="tiny">They open the Repair Access extension in Chrome and type it. The code is shown only once and expires in {{ config('ra_browser_assist.code_minutes') }} minutes.</p></div>
+<p class="tiny">They open the {{ $s->controller === 'eva_tab' ? 'private Eva tab' : 'Repair Access' }} extension in Chrome and type it. The code is shown only once and expires in {{ config('ra_browser_assist.code_minutes') }} minutes.</p></div>
 @endif
 
+@if(str_starts_with($s->controller, 'eva_'))
+@php($usage = \App\Services\BrowserAssist\EvaLedger::rows()->where('session_id', $s->id)->first())
+<div class="card">Eva · {{ $usage->target }} · {{ $usage->kind }}
+@if($usage->phase === 'done')
+<p>{{ $usage->row_count === null ? 'Scrolled once.' : 'Table rows counted: '.$usage->row_count }}</p>
+@else
+<p>No result confirmed. Refresh to check or end this session.</p>
+@endif
+</div>
+@else
 <style>
 .ba-pic{border:1px solid #ddd;border-radius:8px;min-height:200px;background:#fafafa;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .ba-pic img{max-width:100%;display:none}.ba-pic.can img{cursor:crosshair}
@@ -94,4 +104,5 @@
     tick();
 })();
 </script>
+@endif
 @endsection

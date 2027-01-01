@@ -1,7 +1,8 @@
 // Self-contained for isolated-world execution and the network-denied simulator.
-export function step(kind, deadline) {
-  if (Date.now() >= deadline || document.hidden || location.href !== 'https://inventory.test/demo'
-      || document.querySelector('input, textarea, select, iframe, object, embed, [contenteditable]')) return null;
+export function step(kind, deadline, target) {
+  if (Date.now() >= deadline || document.hidden || location.href !== target || !target.startsWith('https://')
+      || document.querySelector('form, input, textarea, select, iframe, object, embed, [contenteditable], [role=textbox], [autocomplete], [data-private]')) return null;
+  if (document.designMode === 'on' || document.activeElement?.isContentEditable) return null;
   if (kind === 'read_page') return document.querySelectorAll('tbody tr').length;
   if (kind === 'scroll') {
     window.scrollBy({top: 120, behavior: 'instant'});
@@ -20,9 +21,9 @@ export class Grant {
     this.#ended = true;
   }
 
-  allow({id, url, active, windowId}, documentId, now) {
+  allow({id, url, active, windowId}, documentId, now, target) {
     if (this.#ended || this.#binding || !active || !Number.isInteger(id) || !documentId
-        || url !== 'https://inventory.test/demo') return this.stop();
+        || url !== target || !target.startsWith('https://')) return this.stop();
     this.#binding = {id, url, windowId, documentId, deadline: now + 30000};
   }
 

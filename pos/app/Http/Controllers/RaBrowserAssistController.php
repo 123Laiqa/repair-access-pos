@@ -37,6 +37,7 @@ class RaBrowserAssistController extends Controller
     {
         $u = $this->helper($r);
         $d = $r->validate(['controller' => 'required|in:staff,ai', 'label' => 'nullable|string|max:120']);
+        abort_if($d['controller'] === 'ai' && \App\Services\BrowserAssist\EvaBrowser::scoped($u), 403);
         [$s, $code] = $this->ba->create($u, $d['controller'], $d['label'] ?? null);
         return redirect()->route($this->rn($r).'.show', $s->id)->with('ra_ba_code', $code)->with('ra_ba_code_for', $s->id);
     }
@@ -66,7 +67,7 @@ class RaBrowserAssistController extends Controller
     {
         $u = $this->helper($r);
         $s = $this->ba->forHelper($u, $id);
-        abort_if($s->controller === 'ai', 403, 'This session is driven by the Repair Agent.');
+        abort_if($s->controller !== 'staff', 403, 'This session is driven by the Repair Agent.');
         $d = $r->validate(['kind' => 'required|string|max:20', 'url' => 'nullable|string|max:2000', 'selector' => 'nullable|string|max:300',
             'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer', 'fx' => 'nullable|numeric|between:0,1', 'fy' => 'nullable|numeric|between:0,1', 'record' => 'nullable|string|max:20', 'screen' => 'nullable|string|max:20', 'table' => 'nullable|integer|between:0,4']);
         $this->ba->queue($s, $u, false, $d['kind'], $d);

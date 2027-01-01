@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\BrowserAssist;
+namespace Tests\Support;
 
 use App\Models\User;
 use App\Services\RaBrowserAssist;

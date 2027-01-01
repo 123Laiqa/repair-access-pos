@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Eva private pilot</title>
+<style>
+body{min-width:315px;margin:18px;font:15px/1.45 system-ui;color:#172e37}
+button,input{padding:9px;margin:4px 0;border-radius:6px;border:1px solid #516976}
+button{background:#174459;color:white}button:disabled{opacity:.4}
+#stop{background:#982e25}p{overflow-wrap:anywhere}
+</style>
+<h3>Eva · one tab</h3>
+<p>Sign in yourself before pairing. Never enter passwords here. Closing this panel stops access.</p>
+<label>Shop pairing code <input id="code" autocomplete="off" maxlength="9" size="10"></label>
+<button id="pair">Pair</button>
+<p id="prompt"></p>
+<p role="status">Off</p>
+<button disabled id="view">Allow view</button>
+<button disabled id="control" hidden>Allow control</button>
+<button disabled id="scroll" hidden>Approve one scroll</button>
+<button id="stop">Stop</button>
+<script type="module" src="popup.js"></script>

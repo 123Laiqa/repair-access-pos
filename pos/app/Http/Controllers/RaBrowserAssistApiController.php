@@ -20,7 +20,7 @@ class RaBrowserAssistApiController extends Controller
     {
         $this->on();
         $s = $this->ba->byDeviceToken($r->bearerToken());
-        abort_unless($s, 401);
+        abort_unless($s && !str_starts_with($s->controller, 'eva_'), 401);
         return $s;
     }
 
