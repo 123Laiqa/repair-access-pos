@@ -26,6 +26,7 @@ class RaGoogleConnectTest extends TestCase
     private string $scope = '';
     private array $customers = ['customers/1112223334'];
     private array $sites = ['sc-domain:shop.example.test'];
+    private string $managerCid = '1112223334';
 
     protected function setUp(): void
     {
@@ -51,6 +52,7 @@ class RaGoogleConnectTest extends TestCase
                 str_contains($u, 'accountSummaries') => Http::response(['accountSummaries' => [['displayName' => 'Shop', 'propertySummaries' => [['property' => 'properties/77', 'displayName' => 'Site']]]]]),
                 str_contains($u, 'webmasters/v3/sites') => Http::response(['siteEntry' => array_map(fn ($s) => ['siteUrl' => $s, 'permissionLevel' => 'siteOwner'], $this->sites)]),
                 str_contains($u, 'listAccessibleCustomers') => Http::response(['resourceNames' => $this->customers]),
+                str_contains($u, 'searchStream') && str_contains((string) $r['query'], 'SELECT customer.id, customer.manager') => Http::response([['results' => [['customer' => ['id' => explode('/', $u)[5], 'manager' => explode('/', $u)[5] === $this->managerCid]]]]]),
                 str_contains($u, 'searchStream') => Http::response([]),
                 str_contains($u, '/drive/v3/about') => Http::response(['user' => ['emailAddress' => 'shop@example.test']]),
                 str_contains($u, '/drive/v3/files') => Http::response(['id' => 'f1', 'modifiedTime' => 't1']),
@@ -279,5 +281,104 @@ class RaGoogleConnectTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Your channels')->assertSee('Facebook page')->assertSee('Connect (coming soon)')->assertSee('data-channel="google_ads"', false);
         $this->get(route('ra.starter.section', ['section' => 'stock']))->assertOk()->assertDontSee('Your channels');
         $this->actingAs($this->cashier)->get($url)->assertDontSee('Your channels');
+    }
+
+    public function test_staged_direct_advertiser_selection_and_optional_review_are_fail_closed(): void
+    {
+        config(['ra_marketing.google_ads.verified_shop_links' => true, 'ra_marketing.google_ads.verified_shop_links_shops' => 'all', 'ra_marketing.google_ads.login_customer_id' => '9990001112']);
+        $this->customers = ['customers/1112223334', 'customers/5556667778'];
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords')->assertRedirect('/pos/google?choose=ads');
+        $this->assertSame(0, DB::table('ra_marketing_connections')->count());
+        $this->assertSame(0, DB::table('ra_ads_agency_requests')->count());
+        $this->get('/pos/google?choose=ads')->assertOk()->assertSee('request_agency')->assertDontSee('name="request_agency" value="1" checked', false);
+        $this->post('/pos/google/ads-account', ['account' => '9999999999'])->assertStatus(422);
+        $this->post('/pos/google/ads-account', ['account' => '1112223334'])->assertStatus(422);
+        $this->assertSame(0, DB::table('ra_marketing_connections')->count());
+        $this->actingAs($this->rival)->post('/pos/google/ads-account', ['account' => '5556667778'])->assertStatus(409);
+        $this->actingAs($this->owner)->post('/pos/google/ads-account', ['account' => '5556667778'])->assertRedirect('/pos/google');
+        $this->assertDatabaseHas('ra_marketing_connections', ['ra_shop_id' => $this->shop, 'account_id' => '5556667778', 'ads_auth_context' => 'direct']);
+        $this->assertSame(0, DB::table('ra_ads_agency_requests')->count());
+        $this->post('/pos/google/ads-account', ['account' => '5556667778'])->assertStatus(409);
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $this->post('/pos/google/ads-account', ['account' => '5556667778', 'request_agency' => '1'])->assertRedirect('/pos/google');
+        $this->assertDatabaseHas('ra_ads_agency_requests', ['ra_shop_id' => $this->shop, 'customer_id' => '5556667778', 'status' => 'pending']);
+        $this->actingAs($this->manager)->post('/pos/google/ads-agency/withdraw')->assertForbidden();
+        $this->actingAs($this->owner)->post('/pos/google/ads-agency/withdraw')->assertRedirect('/pos/google');
+        $this->assertDatabaseHas('ra_ads_agency_requests', ['ra_shop_id' => $this->shop, 'status' => 'withdrawn']);
+        foreach ($this->sent as $call) {
+            if (!str_contains($call->url(), 'googleads.googleapis.com')) continue;
+            $this->assertFalse($call->hasHeader('login-customer-id'));
+            $this->assertMatchesRegularExpression('/(listAccessibleCustomers|searchStream)$/', $call->url());
+        }
+    }
+
+    public function test_staged_preserves_legacy_context_until_verified_selection(): void
+    {
+        config(['ra_marketing.google_ads.login_customer_id' => '9990001112']);
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $old = DB::table('ra_marketing_connections')->first();
+        $this->assertNull($old->ads_auth_context);
+        $this->assertTrue(collect($this->sent)->contains(fn ($r) => str_contains($r->url(), 'googleads.googleapis.com') && $r->hasHeader('login-customer-id', '9990001112')));
+        config(['ra_marketing.google_ads.verified_shop_links' => true, 'ra_marketing.google_ads.verified_shop_links_shops' => 'all']);
+        $this->customers = ['customers/5556667778'];
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $this->assertSame($old->account_id, DB::table('ra_marketing_connections')->first()->account_id);
+        $this->assertNull(DB::table('ra_marketing_connections')->first()->ads_auth_context);
+        $this->post('/pos/google/ads-account', ['account' => '5556667778', 'request_agency' => '1'])->assertRedirect('/pos/google');
+        $this->assertDatabaseHas('ra_marketing_connections', ['account_id' => '5556667778', 'ads_auth_context' => 'direct']);
+        $this->post('/pos/marketing/disconnect/google_ads')->assertRedirect();
+        $this->assertDatabaseHas('ra_ads_agency_requests', ['status' => 'withdrawn']);
+    }
+
+    public function test_staged_report_scope_and_human_review_cannot_cross_tenants_or_branches(): void
+    {
+        config(['ra_marketing.google_ads.verified_shop_links' => true, 'ra_marketing.google_ads.verified_shop_links_shops' => 'all', 'ra_marketing.screens' => 'all']);
+        $this->customers = ['customers/5556667778'];
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $this->post('/pos/google/ads-account', ['account' => '5556667778', 'request_agency' => '1'])->assertRedirect('/pos/google');
+        $req = DB::table('ra_ads_agency_requests')->first();
+        $this->actingAs($this->rival)->post('/admin/marketing/ads-agency/'.$req->id.'/review')->assertForbidden();
+        $this->actingAs($this->owner)->post('/admin/marketing/ads-agency/'.$req->id.'/review')->assertForbidden();
+        $admin = User::create(['name'=>'Reviewer', 'email'=>'reviewer@example.test', 'password'=>'synthetic-password', 'ra_role'=>'super_admin', 'ra_status'=>'active']);
+        $this->actingAs($admin)->post('/admin/marketing/ads-agency/'.$req->id.'/review')->assertRedirect();
+        $this->assertDatabaseHas('ra_ads_agency_requests', ['id'=>$req->id, 'status'=>'reviewed', 'decided_by'=>$admin->id]);
+        $this->post('/admin/marketing/ads-agency/'.$req->id.'/review')->assertStatus(409);
+        $day = now('Europe/London')->subDay()->toDateString();
+        foreach ([[$this->shop, '5556667778', 11], [$this->shop, '1112223334', 900], [$this->other, '5556667778', 999]] as [$shop, $cid, $clicks]) {
+            DB::table('ra_google_ads_daily')->insert(['ra_shop_id'=>$shop, 'customer_id'=>$cid, 'day'=>$day, 'clicks'=>$clicks, 'created_at'=>now(), 'updated_at'=>now()]);
+        }
+        $this->assertSame(11, \App\Services\Marketing\Screens\Screens::reported($this->shop,'google_ads',$day,$day)['taps']);
+        $this->assertSame(11, \App\Services\RaMarketing::adsSummary($this->shop)['totals']['clicks']);
+        $this->assertNull(\App\Services\Marketing\Screens\Screens::reported($this->other,'google_ads',$day,$day)['taps']);
+        $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id'=>$this->shop,'name'=>'Main','is_active'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        $branch2 = DB::table('ra_branches')->insertGetId(['ra_shop_id'=>$this->shop,'name'=>'Other','is_active'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('ra_branch_user')->insert(['ra_shop_id'=>$this->shop,'ra_branch_id'=>$branch,'user_id'=>$this->manager->id,'created_at'=>now(),'updated_at'=>now()]);
+        $this->actingAs($this->manager)->get('/pos/marketing')->assertForbidden();
+        $this->get('/pos/marketing/summary')->assertForbidden();
+        $this->post('/pos/marketing/ads/sync')->assertForbidden();
+        foreach (['5556667778','1112223334'] as $cid) {
+            DB::table('ra_marketing_contacts')->insert(['ra_shop_id'=>$this->shop,'channel'=>'google_ads','kind'=>'call','external_id'=>'customers/'.$cid.'/callViews/sample','happened_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+        }
+        $this->assertSame(0, \App\Services\Marketing\Screens\JobChannels::open($this->shop,[$branch])->count());
+        $this->assertSame(1, \App\Services\Marketing\Screens\JobChannels::open($this->shop,[$branch,$branch2])->count());
+        $this->assertSame(0, \App\Services\Marketing\Screens\JobChannels::open($this->other,[$branch,$branch2])->count());
+        $this->actingAs($this->rival);
+        $go=$this->press('ads',$this->rival);
+        $this->get('/pos/google/return?'.http_build_query(['code'=>'c','state'=>$go['state']]))->assertRedirect('/pos/google?choose=ads');
+        $this->post('/pos/google/ads-account',['account'=>'5556667778'])->assertStatus(409);
+        $this->assertDatabaseMissing('ra_marketing_connections',['ra_shop_id'=>$this->other]);
+        foreach ($this->sent as $call) if (str_contains($call->url(),'googleads.googleapis.com')) $this->assertMatchesRegularExpression('/(listAccessibleCustomers|searchStream)$/',$call->url());
+    }
+
+    public function test_staged_allowlist_keeps_other_existing_links_on_legacy_path(): void
+    {
+        config(['ra_marketing.google_ads.verified_shop_links'=>true,
+            'ra_marketing.google_ads.verified_shop_links_shops'=>(string)$this->other,
+            'ra_marketing.google_ads.login_customer_id'=>'9990001112']);
+        $this->finish('ads','https://www.googleapis.com/auth/adwords')->assertRedirect('/pos/google');
+        $c=DB::table('ra_marketing_connections')->first();
+        $this->assertNull($c->ads_auth_context);
+        $this->assertTrue(collect($this->sent)->contains(fn ($r)=>str_contains($r->url(),'googleads.googleapis.com') && $r->hasHeader('login-customer-id','9990001112')));
+        $this->assertSame(0,DB::table('ra_ads_agency_requests')->count());
     }
 }
