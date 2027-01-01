@@ -157,9 +157,12 @@ class RaBrowserAssist
         if (!$s || $s->status !== 'waiting') throw ValidationException::withMessages(['code' => 'That code is not valid or has expired. Ask for a new one.']);
         $token = Str::random(48);
         $now = now();
-        DB::table('ra_browser_assist_sessions')->where('id', $s->id)->update(['status' => 'paired', 'pair_code_hash' => null,
+        $claimed = DB::table('ra_browser_assist_sessions')->where('id', $s->id)
+            ->where('status', 'waiting')->where('pair_code_hash', hash('sha256', $code))
+            ->where('pair_expires_at', '>', $now)->update(['status' => 'paired', 'pair_code_hash' => null,
             'device_token_hash' => hash('sha256', $token), 'paired_at' => $now, 'last_seen_at' => $now,
             'expires_at' => $now->copy()->addMinutes(max(5, (int) config('ra_browser_assist.session_minutes'))), 'updated_at' => $now]);
+        if ($claimed !== 1) throw ValidationException::withMessages(['code' => 'That code is not valid or has expired. Ask for a new one.']);
         $this->event($s->id, 'customer', null, 'paired');
         return [$this->find($s->id), $token];
     }
@@ -309,7 +312,7 @@ class RaBrowserAssist
 
     private function closeQueue(int $sessionId, string $why, ?array $kinds = null): void
     {
-        $q = DB::table('ra_browser_assist_commands')->where('session_id', $sessionId)->where('status', 'queued');
+        $q = DB::table('ra_browser_assist_commands')->where('session_id', $sessionId)->whereIn('status', ['queued', 'sent']);
         if ($kinds) $q->whereIn('kind', $kinds);
         $q->update(['status' => 'refused', 'result' => $why, 'updated_at' => now()]);
     }
