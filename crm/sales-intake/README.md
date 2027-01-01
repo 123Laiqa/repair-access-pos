@@ -16,3 +16,9 @@ Disable the public link first by rebuilding with the ordinary build.py; disable 
 
 ## Test method
 POS: SQLite and test app key, HTTP and email fakes, actual Laravel request and trial service. CRM: existing `crm/contacts/standin/stubs` fixture plus a synthetic work_tasks migration matching columns used by the overlay. Run the overlay's feature test with Laravel 12. The stand-in is not proof of live CRM schema compatibility.
+
+## Client UUID and strict stand-in checks
+
+New clients receive an independent server-generated UUID because the query builder skips model creation hooks. Matching and replay never regenerate a client's UUID. A uniqueness collision aborts the transaction and returns the generic 503 so the existing sender can retry the same source. No new CRM schema change is required for this insert.
+
+For synthetic testing only, build a new contacts stand-in with Laravel 12, install this overlay and copy tools/crm-verification/2027_01_01_080000_fixture_tasks.php into its database/migrations directory. That fixture also enforces a mandatory unique UUID on an empty clients table. Never install it into a real CRM. Use an isolated testing environment with array mail/cache/session, test key and no inherited app config or DB URL. Run php vendor/bin/phpunit tests/Feature/SalesIntakeTest.php on SQLite memory and separately on throwaway strict MySQL and MariaDB databases named ra_crm_uuid_ci at 127.0.0.1. RefreshDatabase wipes the selected database. Use only disposable local servers. Confirm the UUID has no default and rejects nulls and duplicates. Verify unrelated clients retain their UUID and a failed event leaves no side effects.

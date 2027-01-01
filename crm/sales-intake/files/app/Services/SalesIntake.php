@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PosInstallation;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\{Crypt, DB};
 
 final class SalesIntake
@@ -41,6 +42,8 @@ final class SalesIntake
                 $review = !$client || ($candidates->isNotEmpty() && $candidates->diff([$mapped->client_id])->isNotEmpty());
             } elseif ($candidates->isEmpty()) {
                 $clientId = DB::table('clients')->insertGetId([
+                    // Query-builder inserts do not run the client model creation hook.
+                    'uuid' => (string) Str::uuid(),
                     'legal_name' => trim($d['business']), 'status' => $trial ? 'onboarding' : 'prospect',
                     'account_owner_id' => $owner, 'timezone' => 'Europe/London', 'created_at' => now(), 'updated_at' => now(),
                 ]);

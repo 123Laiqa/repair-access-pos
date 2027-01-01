@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PosInstallation;
+use Illuminate\Support\Str;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -72,7 +73,7 @@ final class SalesIntakeTest extends TestCase
         \Illuminate\Support\Facades\Mail::fake();
         $data = ['business'=>'Fixture Store','email'=>'owner@example.test','contact'=>'Synthetic'];
         foreach ([false,true] as $consent) {
-            $id = DB::table('clients')->insertGetId(['legal_name'=>'FIXTURE STORE','status'=>'prospect']);
+            $id = DB::table('clients')->insertGetId(['uuid'=>(string) Str::uuid(), 'legal_name'=>'FIXTURE STORE','status'=>'prospect']);
             DB::table('contacts')->insert(['client_id'=>$id,'name'=>'Synthetic','email'=>$data['email'],
                 'marketing_consent'=>$consent,'suppressed'=>!$consent]);
         }
@@ -94,5 +95,68 @@ final class SalesIntakeTest extends TestCase
         }
         \Illuminate\Support\Facades\Http::assertNothingSent();
         \Illuminate\Support\Facades\Mail::assertNothingOutgoing();
+    }
+
+    public function test_new_enquiry_and_independent_trial_get_distinct_stable_client_uuids(): void
+    {
+        $enquiry = ['business'=>'Fixture One','contact'=>'Owner One','email'=>'one@example.test','message'=>'Demo'];
+        $trial = ['business'=>'Fixture Two','contact'=>'Owner Two','email'=>'two@example.test','shop_id'=>24,'business_mode'=>'retail'];
+        $ids = [];
+        foreach (['enquiry'=>$enquiry, 'trial_provisioned'=>$trial] as $kind=>$data) {
+            $source = (string) Str::uuid();
+            $this->sendEvent($source, $kind, $data)->assertOk()->assertJson(['result'=>'recorded']);
+            $client = DB::table('clients')->where('legal_name', $data['business'])->sole();
+            $this->assertTrue(Str::isUuid($client->uuid));
+            $this->assertNotSame($source, $client->uuid);
+            $ids[] = $client->uuid;
+            $this->sendEvent($source, $kind, $data)->assertOk()->assertJson(['result'=>'recorded']);
+            $this->assertDatabaseHas('clients', ['id'=>$client->id, 'uuid'=>$client->uuid]);
+        }
+        $this->assertNotSame($ids[0], $ids[1]);
+        $this->assertDatabaseCount('clients', 2);
+        $this->assertDatabaseCount('contacts', 2);
+        $this->assertDatabaseCount('activities', 2);
+        $this->assertDatabaseCount('sales_intake_events', 2);
+        $this->assertDatabaseCount('work_tasks', 1);
+        $this->assertDatabaseCount('pos_mappings', 1);
+    }
+
+    public function test_existing_match_retains_its_client_uuid_and_replay_creates_no_second_task(): void
+    {
+        $uuid = (string) Str::uuid();
+        $id = DB::table('clients')->insertGetId(['uuid'=>$uuid,'legal_name'=>'Fixture Match','status'=>'prospect']);
+        DB::table('contacts')->insert(['client_id'=>$id,'name'=>'Owner','email'=>'match@example.test']);
+        $source = (string) Str::uuid();
+        $trial = ['business'=>'Fixture Match','contact'=>'Owner','email'=>'match@example.test','shop_id'=>24,'business_mode'=>'retail'];
+        for ($i=0; $i<2; $i++) {
+            $this->sendEvent($source, 'trial_provisioned', $trial)->assertOk()->assertJson(['result'=>'recorded']);
+            $this->assertSame($uuid, DB::table('clients')->sole()->uuid);
+            $this->assertSame($id, DB::table('pos_mappings')->sole()->client_id);
+        }
+        $this->assertDatabaseCount('work_tasks', 1);
+        $this->assertDatabaseCount('activities', 1);
+    }
+
+    public function test_uuid_collision_rolls_back_and_same_source_can_retry_safely(): void
+    {
+        $taken = Str::uuid();
+        $id = DB::table('clients')->insertGetId(['uuid'=>(string) $taken,'legal_name'=>'Unrelated Fixture','status'=>'active']);
+        $source = (string) Str::uuid();
+        $data = ['business'=>'New Fixture','contact'=>'Owner','email'=>'new@example.test','shop_id'=>24,'business_mode'=>'retail'];
+        Str::createUuidsUsing(fn () => $taken);
+        try {
+            $this->sendEvent($source, 'trial_provisioned', $data)->assertStatus(503);
+        } finally {
+            Str::createUuidsNormally();
+        }
+        $this->assertDatabaseCount('clients', 1);
+        foreach (['contacts','activities','sales_intake_events','pos_mappings','work_tasks','sales_intake_onboarding'] as $table) {
+            $this->assertDatabaseCount($table, 0);
+        }
+        $this->sendEvent($source, 'trial_provisioned', $data)->assertOk()->assertJson(['result'=>'recorded']);
+        $this->assertDatabaseHas('clients', ['id'=>$id,'uuid'=>(string) $taken,'legal_name'=>'Unrelated Fixture','status'=>'active']);
+        $this->assertNotSame($id, DB::table('pos_mappings')->sole()->client_id);
+        $this->assertDatabaseCount('clients', 2);
+        $this->assertDatabaseCount('sales_intake_events', 1);
     }
 }
