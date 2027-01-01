@@ -13,6 +13,16 @@ final class RaAppBuilder
 {
     public const THEMES = ['retail' => ['match@1' => 'Match my website', 'studio@1' => 'Studio'], 'trade' => ['bench@1' => 'Parts desk', 'studio@1' => 'Studio']];
 
+    public const CONCEPTS = [
+        'retail' => ['signature@2' => 'Match my website', 'care@2' => 'Pocket Care'],
+        'trade' => ['supply@2' => 'Supply Desk', 'workshop@2' => 'Workshop', 'ledger@2' => 'Ledger'],
+    ];
+
+    public static function catalogue(string $kind): array
+    {
+        return config('ra_mobile_builder.concepts') === true ? self::CONCEPTS[$kind] : self::THEMES[$kind];
+    }
+
     public const NEXT = [
         'draft' => ['submitted'],
         'submitted' => ['in review', 'blocked'],
@@ -95,6 +105,9 @@ final class RaAppBuilder
             }
         }
 
+        if ($kind === 'retail' && $out && config('ra_mobile_builder.concepts') === true) {
+            $out['test'] = 'Test My Phone';
+        }
         if ($kind === 'trade' && RaTradeWebsiteBulk::enabled()) {
             if (isset($out['parts'])) {
                 $out['history'] = 'Orders';
@@ -129,14 +142,18 @@ final class RaAppBuilder
         return DB::table('ra_app_revisions')->where($this->scope() + ['kind' => $kind, 'binding' => $this->binding()->id])->orderByDesc('id');
     }
 
-    public static function renderer(): string
+    public static function renderer(string $theme): string
     {
-        return hash_file('sha256', resource_path('views/ra/mobile-builder/phone.blade.php'));
+        $dir = resource_path('views/ra/mobile-builder/');
+        $hash = hash_file('sha256', $dir.'phone.blade.php');
+
+        return str_ends_with($theme, '@2') ? hash('sha256', $hash.hash_file('sha256', $dir.'concept.blade.php')) : $hash;
     }
 
     public function usable(string $kind, array $data): bool
     {
-        return isset(self::THEMES[$kind][$data['theme']]) && $data['renderer'] === self::renderer()
+        return (isset(self::THEMES[$kind][$data['theme']]) || isset(self::catalogue($kind)[$data['theme']]))
+            && $data['renderer'] === self::renderer($data['theme'])
             && ! array_diff($data['services'], array_keys($this->services($kind)));
     }
 

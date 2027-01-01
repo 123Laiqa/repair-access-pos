@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\RaAppBuilder;
+use App\Services\RaThemeShop;
 use App\Services\RaWebsiteSections;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -198,5 +200,35 @@ class RaAppBuilderTest extends TestCase
         }
         $this->assertDatabaseHas('ra_storefront_domains', ['domain' => 'example.test', 'ra_shop_id' => $this->shop]);
         $migration->up();
+    }
+
+    public function test_concepts_persist_layout_and_reject_cross_mode_shortcuts(): void
+    {
+        $this->bindHost();
+        $draft = ['theme' => 'care@2', 'services' => ['test', 'repair'], 'bottom' => ['repair', 'test']] + $this->draft;
+        $this->postJson(self::POS.'/draft', $draft)->assertUnprocessable();
+        config(['ra_mobile_builder.concepts' => true, 'ra_mobile_builder.trade' => true,
+            'ra_trade_website.enabled' => true, 'ra_trade_website.bulk_enabled' => true,
+            'ra_trade_website.accounts_enabled' => true, 'ra_trade_website.parts_section_enabled' => true]);
+        RaWebsiteSections::set($this->shop, 'parts', true);
+        $this->get(self::POS)->assertOk()->assertSee('Pocket Care')->assertSee('Test My Phone');
+        $this->postJson(self::POS.'/draft', ['bottom' => ['parts']] + $draft)->assertUnprocessable();
+        $this->postJson(self::POS.'/draft', ['bottom' => ['test', 'test']] + $draft)->assertUnprocessable();
+        $this->postJson(self::POS.'/draft', ['kind' => 'trade', 'theme' => 'supply@2'] + $draft)->assertUnprocessable();
+        $this->postJson(self::POS.'/draft', $draft)->assertRedirect();
+        $payload = json_decode(DB::table('ra_app_revisions')->value('snapshot'), true);
+        $this->assertSame(['repair', 'test'], $payload['bottom']);
+        $this->assertSame(['test', 'repair'], $payload['services']);
+        $url = $this->post(self::POS.'/launch', ['kind' => 'retail', 'id' => 1])->assertStatus(303)->headers->get('Location');
+        $this->capture('saved', $this->post(self::MOBILE, ['code' => parse_url($url, PHP_URL_FRAGMENT)])->assertOk()->assertSee('Submit App for Review'));
+        $this->capture('studio', $this->get(self::POS)->assertOk());
+        $this->postJson(self::POS.'/draft', ['base' => 1, 'services' => ['repair'], 'bottom' => []] + $draft)->assertRedirect();
+        $this->assertSame(['repair'], json_decode(DB::table('ra_app_revisions')->find(2)->snapshot, true)['services']);
+        $builder = new RaAppBuilder($this->owner, $this->shop, $this->branch);
+        $this->capture('concepts', response()->view('ra.mobile-builder.demo', [
+            'brand' => ['name' => 'Field & Loop', 'font' => 'system-ui', 'colour' => '#2347b3', 'logo' => null],
+            'choices' => ['retail' => $builder->services('retail'), 'trade' => $builder->services('trade')],
+            'catalogue' => RaAppBuilder::CONCEPTS, 'items' => RaThemeShop::sampleItems(true), 'data' => null,
+        ]));
     }
 }

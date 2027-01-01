@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'concepts' => env('RA_APP_BUILDER_CONCEPTS', false),
     'enabled' => env('RA_APP_BUILDER_ENABLED', false),
     'shop' => env('RA_APP_BUILDER_SHOP'),
     'branch' => env('RA_APP_BUILDER_BRANCH'),

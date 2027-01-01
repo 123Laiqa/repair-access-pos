@@ -1,6 +1,6 @@
 @extends('ra.layout')
-@section('title','Mobile App Builder')
-@section('topbar','Mobile App Builder')
+@section('title','My Mobile App')
+@section('topbar','My Mobile App')
 @section('content')
 <style>
 .mb-wrap{max-width:1150px;margin:auto;color:#182f4c}
@@ -23,11 +23,16 @@
 <a class="action" href="?kind={{ $key }}" @if($kind===$key) aria-current="page" @endif>{{ $kind===$key?'✓ ':'' }}{{ ucfirst($key) }} app</a>
 @endforeach
 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+@php($editing = !$manager && !request()->has('confirm') && (!$row || in_array($row->status,['draft','blocked','changes requested'])))
+@php($concept = $editing ? config('ra_mobile_builder.concepts') === true : isset($data['bottom']))
 <div class="columns"><div>
-@if(!$manager && !request()->has('confirm') && (!$row || in_array($row->status,['draft','blocked','changes requested'])))
+@if($editing)
 <article>
 <form id="design" method="post" action="{{ route('ra.builder.draft') }}">@csrf
 <input type="hidden" name="kind" value="{{ $kind }}"><input type="hidden" name="base" value="{{ $row->id??0 }}">
+@if($concept)
+@include('ra.mobile-builder.editor',['catalogue'=>[$kind=>$themes],'choices'=>[$kind=>$options[$kind]]])
+@else
 <h2>Choose a design</h2>
 <div class="tiles">
 @foreach($themes as $key=>$label)
@@ -44,6 +49,7 @@
 @endif
 @endforeach
 </div>
+@endif
 <label>App colour <input type="color" name="colour" value="{{ $data['brand']['colour']??$brand['colour'] }}"></label>
 <p>Website logo and typeface where available. Light colours are darkened for readability.</p>
 @foreach(['iOS','Android'] as $platform)
@@ -71,6 +77,7 @@
 <article id="review"><h2>Saved version #{{ $row->id }} · {{ ucfirst($row->status) }}</h2>
 <p>{{ $data['theme'] }} · {{ implode(' + ',$data['platforms']) }} · {{ implode(' → ',$data['services']) }}</p>
 <p>{{ $data['brand']['name'] }} · {{ $data['brand']['colour'] }} · {{ $data['preview'] }}</p>
+@isset($data['bottom'])<p>Bottom bar · Home {{ implode(' → ',$data['bottom']) }}</p>@endisset
 <p>{{ $data['notes'] }}</p>
 @if($ticket)
 <p>Developer request {{ $ticket['key'] }} · Branch {{ $ticket['branch'] }}</p>
@@ -102,10 +109,17 @@
 @if((!$manager && !$row)||$valid||(!$manager && $row && in_array($row->status,['draft','blocked','changes requested'])))
 <div class="sticky">
 <p>Interactive browser preview · {{ $manager||request()->has('confirm')?'Saved version':'Save edits before review' }}</p>
+@if($concept)
+@include('ra.mobile-builder.concept')
+@else
 @include('ra.mobile-builder.phone')
+@endif
 </div>
 @endif
 </div></div>
+@if($concept && $editing)
+@include('ra.mobile-builder.customize')
+@else
 <script>
 (()=>{
 const form=document.querySelector('#design');
@@ -122,4 +136,5 @@ form.onchange=e=>{
 refresh()
 })();
 </script>
+@endif
 @endsection

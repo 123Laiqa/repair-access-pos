@@ -30,3 +30,17 @@ python tools/test-mobile-builder.py "$RA_BUILDER_TEST_DIR"
 Chromium uses offline rendered responses at 1440, 1280, 375 and 320 pixels. Retail exercises repair, buy, sell and accessories. Trade exercises parts on account, invoice history and bulk repair. This verifies sample journeys. No customer catalogue, remote website imagery, real pricing, live CRM, physical phone, real certificate or public vhost was tested.
 
 Rollback by disabling RA_APP_BUILDER_ENABLED, clearing the binding attestation and rebuilding configuration on all nodes. Deny the isolated vhost at the edge. Verify navigation is gone and POS and preview paths reject access. Let pending grants expire. Preserve review history. Revert the release through normal change control. Only on a disposable database after backup and confirming the migration is the isolated latest batch, use `php artisan migrate:rollback --path=database/migrations/2027_01_01_151000_mobile_builder.php` before removing migration code. This deletes builder records. Verify all pre-existing domain and website rows remain unchanged.
+
+## Five concepts for private owner review
+
+Leave RA_APP_BUILDER_CONCEPTS off pending design approval. The staging-only switch selects two retail and three trade concepts in My Mobile App. It does not alter the website theme inventory, delete earlier choices, or grant access to additional shops. The original renderer stays in place and its digest remains unchanged. New revisions pin both the service renderer and the concept view. Disable the concept switch to stop new concept selection and prevent reopening those revisions. Preserve their records for later review. No additional migration is needed.
+
+The saved services list controls home tile visibility and order. Bottom shortcuts are an ordered, unique subset of up to four services plus fixed Home. The retail owner can remove Test My Phone like any other tile. Voluntary touch targets and user-paced display panels use local UI state only. They cannot certify a device or access sensors, private files or hardware health. The first concept uses registered website branding where available. The offline example uses a fictional shop, sample catalogue and original illustrations.
+
+Rebuild the private review files by running the PHPUnit command above with the temporary directory set. The test renders concepts.html with the real Blade editor and service flows. It has no public route. Run the following with an empty output directory, Playwright, Chromium and an installed copy of axe-core (tested with 4.14.1).
+
+```sh
+python tools/test-app-concepts.py "$RA_BUILDER_TEST_DIR" /path/to/axe.min.js /path/to/output
+```
+
+The script runs the five primary journeys at 320, 420 and 1280 CSS pixels, tests keyboard moves, toggles, the demo review action, the saved preview and the POS editor, and captures five 3x screenshots. Automated accessibility checks cover the five default screens and five journey endpoints at 420 CSS pixels. Manual screen reader and real-device validation are still needed. The private HTML review action is simulated. Authenticated POS and phone requests retain the existing manager queue and CRM adapter boundary.

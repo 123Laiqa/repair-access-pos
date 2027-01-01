@@ -69,7 +69,7 @@ final class RaAppBuilderController extends Controller
         $ticket = $manager && $valid ? RaAppReviewQueue::ticket($b, $kind, $row->id) : null;
 
         return $this->page('index', compact('ticket', 'manager', 'binding', 'ready', 'options', 'kind', 'events', 'row', 'data', 'valid', 'brand')
-            + ['themes' => Builder::THEMES[$kind], 'host' => Builder::host(), 'items' => $this->samples(array_keys($options[$kind]))]);
+            + ['themes' => Builder::catalogue($kind), 'host' => Builder::host(), 'items' => $this->samples(array_keys($options[$kind]))]);
     }
 
     public function requestHost(Request $r)
@@ -90,14 +90,21 @@ final class RaAppBuilderController extends Controller
     {
         $b = $this->context($r);
         $kind = $r->validate(['kind' => 'required|in:retail,trade'])['kind'];
-        $in = $r->validate(['theme' => ['required', Rule::in(array_keys(Builder::THEMES[$kind]))],
+        $in = $r->validate(['theme' => ['required', Rule::in(array_keys(Builder::catalogue($kind)))],
             'services' => 'required|array|list|min:1', 'services.*' => ['string', 'distinct', Rule::in(array_keys($b->services($kind)))],
             'platforms' => 'required|array|list|min:1', 'platforms.*' => 'distinct|in:iOS,Android',
             'colour' => 'required|regex:/^#[0-9a-fA-F]{6}$/D', 'notes' => 'nullable|string|max:1500', 'rights' => 'accepted', 'base' => 'required|integer|min:0']);
         $brand = $b->brand();
         $brand['colour'] = RaThemeShop::readable($in['colour']);
-        $payload = ['theme' => $in['theme'], 'renderer' => Builder::renderer(), 'services' => $in['services'], 'platforms' => $in['platforms'], 'brand' => $brand,
+        $payload = ['theme' => $in['theme'], 'renderer' => Builder::renderer($in['theme']), 'services' => $in['services'], 'platforms' => $in['platforms'], 'brand' => $brand,
             'notes' => $in['notes'] ?? '', 'preview' => 'https://'.Builder::host().'/app-preview', 'branding_approved_by' => $b->actor->id];
+        if (isset(Builder::CONCEPTS[$kind][$in['theme']])) {
+            $layout = $r->validate([
+                'bottom' => 'sometimes|array|list|max:4',
+                'bottom.*' => ['string', 'distinct', Rule::in($in['services'])],
+            ]);
+            $payload['bottom'] = $layout['bottom'] ?? [];
+        }
         DB::transaction(function () use ($b, $kind, $in, $payload) {
             DB::table('ra_shops')->where('id', $b->shop)->lockForUpdate()->first();
             $previous = $b->revisions($kind)->first();
