@@ -30,11 +30,11 @@ async function open(browser, view, answers) {
     const how = answers.shift() ?? 'ok';
     if (how === 'check') return r.fulfill({status: 200, contentType: 'text/html', body: CHECK});           // never reached the shop
     if (how === 'drop') return r.abort('connectionreset');                                                  // never reached the shop
-    if (p.action === 'request_state') { const m = shop.made.get(p.key); return r.fulfill({json: m ? {found: true, ref: m.ref} : {found: false}}); }
-    if (!shop.made.has(p.key)) shop.made.set(p.key, {ref: ({buy: 'ORD', repair: 'REP', sell: 'TRD'})[p.type]+'-'+String(shop.made.size+1).padStart(12, '0'), type: p.type, total: p.total, status: 'pending', email: 'sent', method: p.method, branch: 'Example'});
+    if (p.action === 'request_state') { const m = shop.made.get(p.key); return r.fulfill({json: m ? (m.online ? {found: false, waiting: true} : {found: true, ref: m.ref}) : {found: false}}); }
+    if (how === 'refuse') return r.fulfill({status: 422, json: {error: 'Too many requests. Please try again in a minute.'}});
+    if (!shop.made.has(p.key)) shop.made.set(p.key, {ref: ({buy: 'ORD', repair: 'REP', sell: 'TRD'})[p.type]+'-'+String(shop.made.size+1).padStart(12, '0'), type: p.type, online: !!p.inline_elements, total: p.total, status: 'pending', email: 'sent', method: p.method, branch: 'Example'});
     if (how === 'lost') return r.abort('connectionreset');                                                  // the shop has it, the answer was lost
     if (how === 'lost502') return r.fulfill({status: 502, contentType: 'text/html', body: 'Bad gateway'});
-    if (how === 'refuse') return r.fulfill({status: 422, json: {error: 'Too many requests. Please try again in a minute.'}});
     const m = shop.made.get(p.key);
     return r.fulfill({json: {...m, ...(p.inline_elements && !p.hosted_klarna ? {payElements: {id: m.ref}} : {}), ...(p.hosted_klarna ? {payUrl: 'https://checkout.stripe.com/c/pay/cs_test_example'} : {})}});
   });
@@ -95,11 +95,15 @@ const done = async (page, n, refs = 1) => {
       ok(/first booking did go through/.test(await note(p).innerText())); ok((await note(p).innerText()).includes('REP-000000000001')); await shot(p, 'first-went-through');
       eq(p.shop.made.size, 1); eq(await kept(p), null); await p.close();
 
-      // It never arrived, and the customer changes the day: the new one is booked, once.
-      p = await open(browser, view, ['drop']); await review(p); await send(p); await p.evaluate(() => { S.visitTime = '12:00'; rerender(); }); await send(p); await done(p, 1);
+      // An absent status is ambiguous: the changed day must not be sent, even if the old POST never reached the mock.
+      p = await open(browser, view, ['drop']); await review(p); await send(p); await p.evaluate(() => { S.visitTime = '12:00'; rerender(); }); await send(p);
+      eq(p.shop.made.size, 0); eq(p.shop.posts.length, 2); eq(p.shop.posts[1].action, 'request_state');
+      await note(p).getByRole('button', {name:'Review original details'}).click(); eq(await p.evaluate(() => S.visitTime), '11:00');
+      await again(p); eq(p.shop.posts[0].key, p.shop.posts[2].key); await done(p, 1);
       // Changed, and the question itself gets no answer either: still nothing sent twice.
       p = await open(browser, view, ['lost', 'drop']); await review(p); await send(p); await p.evaluate(() => { S.visitTime = '12:00'; rerender(); }); await send(p); eq(p.shop.made.size, 1);
-      ok(/couldn't confirm/.test(await note(p).innerText())); await again(p); ok(/did go through/.test(await note(p).innerText())); eq(p.shop.made.size, 1); await p.close();
+      ok(/earlier booking is not confirmed/.test(await note(p).innerText()));
+      await note(p).getByRole('button', {name:'Review original details'}).click(); await again(p); await done(p, 1);
       // Lost answer, then the retry is refused: the first one is found.
       p = await open(browser, view, ['lost', 'refuse']); await review(p); await send(p); await again(p); ok(/did go through/.test(await note(p).innerText())); eq(p.shop.made.size, 1); await p.close();
       // A plain refusal looks as it always did.
@@ -111,13 +115,20 @@ const done = async (page, n, refs = 1) => {
         await again(p); if (how === 'check') { await p.waitForFunction(() => catalogueLoaded && document.querySelector('.ra-retry')); ok(/details are back/.test(await note(p).innerText())); await again(p).catch(() => {}); }
         await p.waitForURL('https://checkout.stripe.com/**').catch(async () => console.log(how, await p.locator('main').innerText().catch(() => ''), p.shop.posts)); eq(p.shop.left.length, 1, 'one payment page '+how); eq(p.shop.made.size, 1); eq(new Set(p.shop.posts.map(x => x.key)).size, 1); eq(p.shop.errors, []); await p.close();
       }
-      // Card on the page: the answer is lost, then one hold and one card box for it. Changed after that: the shop is told which hold to close.
+      // Card on the page: an unanswered online hold uses the original key; previous_key is not a fence for the unknown hold.
       for (const change of [false, true]) {
         p = await open(browser, view, ['lost']); await review(p, 'store', 'card'); await send(p);
         ok(await note(p).count(), 'card: '+await p.locator('#toast').innerText()); eq(await p.evaluate(() => cardBoxes.length), 0);
         if (change) await p.evaluate(() => { S.form.notes = 'Cracked corner and no sound'; rerender(); });
-        await again(p); const keys = p.shop.posts.map(x => x.key); eq(await p.evaluate(() => cardBoxes.length), 1, 'one card box');
-        ok(p.shop.posts.every(x => x.inline_elements && x.type === 'repair')); eq(keys.length, 2); eq(keys[0] === keys[1], !change); eq(p.shop.posts[1].previous_key, change ? keys[0] : undefined);
+        await again(p);
+        if (change) {
+          eq(p.shop.posts.length, 2); eq(p.shop.posts[1].action, 'request_state');
+          await note(p).getByRole('button', {name:'Review original details'}).click();
+          eq(await p.evaluate(() => S.form.notes), 'Cracked corner'); await again(p);
+        }
+        const bookings = p.shop.posts.filter(x => !x.action);
+        eq(await p.evaluate(() => cardBoxes.length), 1, 'one card box');
+        ok(bookings.every(x => x.inline_elements && x.type === 'repair')); eq(bookings.length, 2); eq(bookings[0].key, bookings[1].key); eq(bookings[1].previous_key, undefined);
         eq(await note(p).count(), 0); eq(await kept(p), null); eq(p.shop.errors, []); await p.close();
       }
       // Half an hour later, or on another page, the details do not come back.
