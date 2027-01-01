@@ -22,6 +22,10 @@ final class RaOverviewStock
         $on = fn (string $f) => $states[$f]['enabled'] ?? false;
         $act = fn (string $label, string $url) => ['label' => $label, 'url' => $url];
         $in = $out = [];
+        // Shops with the IMEI scanner (RA_SCAN_STOCK_SHOPS): it comes first, so each card opens straight into it.
+        $scan = \App\Services\RaScanStock::on($shop);
+        if ($scan && $on('retail-stock')) $in[] = $act('Scan a phone in', route('ra.scan-stock.in'));
+        if ($scan && $on('retail-checkout')) $out[] = $act('Scan a phone out', route('ra.scan-stock.out'));
         if ($mode !== 'trade') {
             if ($on('retail-stock')) $in[] = $act('Add parts and accessories', config('ra_pos_tools.stock_wizard') ? route('ra.stock-wizard') : route('ra.inventory'));
             if ($on('retail-buyback')) $in[] = $act('Buy a device from a customer', route('ra.catalog.index', ['tab' => 'intakes', 'branch' => $branch]));
@@ -33,9 +37,10 @@ final class RaOverviewStock
             if (self::hasTrade($u, $on('retail-trade'))) $out[] = $act('Trade orders', route('ra.starter.section', ['section' => 'trade']));
             if ($on('retail-checkout')) $out[] = $act('Bulk sale', route('ra.checkout', ['branch' => $branch, 'bulk' => 1]));
         }
-        return ['in' => $in, 'out' => $out, 'text' => $mode === 'trade'
+        if ($scan) $words = ['in' => 'Scan a phone\'s IMEI to add it, or add parts and accessories.', 'out' => 'Scan a phone\'s IMEI to sell it, or start a sale.'];
+        return ['in' => $in, 'out' => $out, 'text' => $words ?? ($mode === 'trade'
             ? ['in' => 'Add a whole delivery at once, or receive an order from a supplier.', 'out' => 'See what your trade customers have ordered, or sell from a list.']
-            : ['in' => 'Add items to stock, or buy a device from a customer.', 'out' => 'Find an item by name, IMEI or barcode and sell it.']];
+            : ['in' => 'Add items to stock, or buy a device from a customer.', 'out' => 'Find an item by name, IMEI or barcode and sell it.'])];
     }
 
     /** The Trade Orders page has something for this person. With Trade off, old job history alone doesn't count. */

@@ -81,6 +81,7 @@ class RaStockWizardController extends Controller
             if (!$serials) throw ValidationException::withMessages(['serials' => 'Scan or type each IMEI/serial, one per line.']);
             if (count($serials) > 500) throw ValidationException::withMessages(['serials' => 'Add up to 500 serials at a time.']);
             $taken = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->pluck('serial')->all();
+            $taken = array_merge($taken, array_filter($serials, fn ($s) => \App\Services\RaScanStock::taken($shop, $s)));
             if ($taken) throw ValidationException::withMessages(['serials' => 'Already in your stock: '.implode(', ', array_slice($taken, 0, 10)).'.']);
         } elseif (empty($d['quantity'])) {
             throw ValidationException::withMessages(['quantity' => 'Enter how many you are adding.']);

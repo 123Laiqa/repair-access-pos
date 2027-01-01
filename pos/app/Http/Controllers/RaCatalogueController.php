@@ -123,7 +123,7 @@ class RaCatalogueController extends Controller {
    'new_email' => 'exclude_unless:customer_id,new|nullable|email:rfc|max:255',
    'new_phone' => 'exclude_unless:customer_id,new|nullable|string|max:40',
    'trade_valuation_id' => 'nullable|integer|min:1',
-   'serial' => 'required|string|max:120', 'acquisition_price' => 'required|numeric|min:0|max:1000000',
+   'imei2' => 'nullable|string|max:60', 'serial' => 'required|string|max:120', 'acquisition_price' => 'required|numeric|min:0|max:1000000',
    'payment_method' => 'required|in:cash,bank_transfer,other', 'notes' => 'nullable|string|max:2000',
    'seller_ownership_declared' => config('ra_buyback.hold_until_verified',false) ? 'accepted' : 'nullable',
    'seller_declaration_reference' => config('ra_buyback.hold_until_verified',false) ? 'required|string|min:5|max:160' : 'nullable|string|max:160',
@@ -134,11 +134,17 @@ class RaCatalogueController extends Controller {
   $this->scoped('ra_branches', $shop, $d['branch_id'], false);
   $customerId = $newCustomer ? null : $this->scoped('ra_customers', $shop, $d['customer_id'], false)->id;
   $serial = trim($d['serial']);
+  // With the IMEI scanner on, a phone the shop sold before can be bought back on its own record, and a second IMEI is kept.
+  $scan = \App\Services\RaScanStock::on($shop);
+  $imei = $scan ? \App\Services\RaScanStock::imei($serial) : null;
+  $second = $scan && trim((string) ($d['imei2'] ?? '')) !== '' ? \App\Services\RaScanStock::imei($d['imei2']) : null;
+  if ($scan && !$second && trim((string) ($d['imei2'] ?? '')) !== '') throw ValidationException::withMessages(['imei2' => 'The second IMEI is not right. An IMEI has 15 digits.']);
   $contact = $newCustomer ? ['name' => $d['new_name'], 'email' => $d['new_email'] ?? null, 'phone' => $d['new_phone'] ?? null] : [];
   $records = app(RaCustomerRecords::class);
   $intakeId = 0;
   try {
-   DB::transaction(function () use ($r, $shop, $d, $product, $customerId, $serial, $contact, $records, &$intakeId) {
+   DB::transaction(function () use ($r, $shop, $d, $product, $customerId, $serial, $contact, $records, &$intakeId, $scan, $imei, $second) {
+    if ($scan) DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']); // the same order as Stock In
     $holdForReview = (bool) config('ra_buyback.hold_until_verified', false);
     $purchasePence=$this->money($d['acquisition_price']);
     $rate=null;
@@ -156,13 +162,18 @@ class RaCatalogueController extends Controller {
     }
     $branch = RaBranch::availableTo($r->user())->whereKey($d['branch_id'])->lockForUpdate()->first();
     abort_unless($branch, 403, 'Branch is unavailable or not assigned to you.');
-    if (DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $serial)->exists()) {
+    $before = $imei ? \App\Services\RaScanStock::look($shop, $imei) : null;
+    $again = $before && in_array($before['k'], ['sold', 'gone'], true);
+    if (!$again && (($before && $before['k'] !== 'new') || DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $serial)->exists())) {
      throw ValidationException::withMessages(['serial' => 'IMEI or serial already exists in this shop.']);
     }
     if ($customerId === null) {
      $customerId = $records->save($r, null, $contact)['customer_id'];
     }
-    try {
+    if ($again) {
+     $unit = \App\Services\RaScanStock::buyBack($shop, (int) $branch->id, (int) $r->user()->id, (int) $product->id, $imei, $holdForReview ? 'pending_verification' : 'in_stock');
+     $serial = $before['unit']->serial;
+    } else try {
      $unit = DB::table('ra_serial_units')->insertGetId([
       'ra_shop_id' => $shop, 'ra_branch_id' => $branch->id, 'ra_product_id' => $product->id,
       'serial' => $serial, 'status' => $holdForReview ? 'pending_verification' : 'in_stock', 'created_at' => now(), 'updated_at' => now(),
@@ -170,7 +181,9 @@ class RaCatalogueController extends Controller {
     } catch (UniqueConstraintViolationException $exception) {
      throw ValidationException::withMessages(['serial' => 'IMEI or serial already exists in this shop.']);
     }
-    if (!$holdForReview) {
+    if ($second) \App\Services\RaScanStock::second($shop, (int) $unit, $second === $serial ? null : $second);
+    if ($again && $imei !== $serial && !$second) \App\Services\RaScanStock::second($shop, (int) $unit, $imei);
+    if (!$holdForReview && !$again) {
     $stockKey = ['ra_shop_id' => $shop, 'ra_branch_id' => $branch->id, 'ra_product_id' => $product->id];
     DB::table('ra_stocks')->insertOrIgnore($stockKey + ['quantity' => 0, 'created_at' => now(), 'updated_at' => now()]);
     DB::table('ra_stocks')->where($stockKey)->increment('quantity', 1, ['updated_at' => now()]);

@@ -30,6 +30,8 @@ class RaRetailCartLookupController extends Controller
         // This lookup never reserves stock or authorizes the eventual sale.
         $payload = DB::transaction(function () use ($request, $branchId, $term, $mode, $channel) {
             $shopId = $this->access($request, $branchId);
+            // A phone with two IMEIs is found by either; the reply still carries what was typed.
+            $serial = \App\Services\RaScanStock::serial($shopId, $term);
             $base = $this->products($shopId, $branchId, $channel)
                 ->selectRaw('CASE WHEN p.sku = ? THEN 1 ELSE 0 END AS matches_sku', [$term])
                 ->selectRaw('CASE WHEN p.barcode = ? THEN 1 ELSE 0 END AS matches_barcode', [$term]);
@@ -45,7 +47,7 @@ class RaRetailCartLookupController extends Controller
                     $join->on('u.ra_product_id', '=', 'p.id')
                         ->where('u.ra_shop_id', $shopId)->where('u.ra_branch_id', $branchId);
                 })
-                ->where('p.serialized', true)->where('u.serial', $term)
+                ->where('p.serialized', true)->where('u.serial', $serial)
                 ->addSelect('u.id as matched_serial_id', 'u.serial as matched_serial', 'u.status as matched_serial_status')
                 ->orderBy('p.name')->orderBy('p.id')->limit(self::LIMIT + 1)->get();
             foreach ($exactSerials as $row) {

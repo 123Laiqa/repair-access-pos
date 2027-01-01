@@ -27,6 +27,8 @@ switch ($argv[1] ?? '') {
         $db::table('ra_products')->insert($shop + ['name' => 'Sample handset', 'sku' => 'HAND', 'barcode' => '5012345678900', 'category' => 'Phones', 'price_pence' => 20000, 'serialized' => 1, 'is_active' => 1] + $now);
         break;
     case 'serials': echo json_encode($db::table('ra_serial_units')->where($shop)->orderBy('id')->pluck('serial')); break;
+    case 'units': // for scan-stock.cjs: every phone with its state, branch and second IMEI
+        echo json_encode($db::table('ra_serial_units as u')->leftJoin('ra_unit_second_imeis as s', 's.ra_serial_unit_id', '=', 'u.id')->where('u.ra_shop_id', 190)->orderBy('u.id')->get(['u.serial', 'u.status', 'u.ra_branch_id as branch', 's.imei as second'])); break;
     case 'phone':
         $u = App\Models\User::query()->where('email', 'owner@example.test')->first(); $token = 'ramob_'.Illuminate\Support\Str::random(48);
         $db::table('ra_mobile_sessions')->insert($shop + ['user_id' => $u->id, 'token_hash' => hash('sha256', $token), 'credential_stamp' => App\Services\RaMobileStaff::stamp($u), 'device_name' => 'Test phone', 'platform' => 'android', 'expires_at' => now()->addDay(), 'last_used_at' => now()] + $now);
