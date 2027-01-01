@@ -70,6 +70,19 @@ final class Tools
     /** @return array{0: array, 1: bool} the answer, and whether it went wrong */
     public function call(string $name, array $a): array
     {
+        if (PilotConnector::supports($this->link->assistant)) {
+            if (!PilotConnector::valid($this->u, $name, $a)) {
+                Connector::log($this->link, 'pilot', 'refused');
+                return [['refused' => 'Check the role and tool inputs.'], true];
+            }
+            $out = array_intersect_key($this->shopInfo([]), array_flip(['shop', 'role', 'branch_in_use']));
+            if ($name === 'preview_repair') {
+                if (!$out['branch_in_use']) return [['refused' => 'Select a permitted branch in the POS.'], true];
+                $out += ['draft' => $a, 'saved' => false, 'review' => 'Review and enter manually in the POS.'];
+            }
+            Connector::log($this->link, $name, 'ok');
+            return [$out, false];
+        }
         $chat = $this->link->assistant === 'chatgpt';
         if ($chat) {
             $schema = collect(ChatGptConnector::tools())->firstWhere('name', $name)['inputSchema'] ?? null;
@@ -143,7 +156,7 @@ final class Tools
     private function shopInfo(array $a): array
     {
         $now = $this->branch(); $name = Connector::name($this->link->assistant); $see = $this->sees();
-        if ($this->link->assistant === 'chatgpt') {
+        if (Connector::scoped($this->link->assistant)) {
             $reply=['role'=>$this->u->ra_role,'shop'=>DB::table('ra_shops')->where('id',$this->u->ra_shop_id)->value('name'),
                 'branch_in_use'=>$now?['name'=>$now->name]:null,'customer_visibility'=>$see?'Enabled for exact authorised matches only.':'Off; customer and stock lookups unavailable.'];
             if (($a['include_branch_choices']??false)===true) $reply['branches']=RaActiveBranch::allowed($this->u)->map(fn($b)=>['id'=>(int)$b->id,'name'=>$b->name])->values()->all();

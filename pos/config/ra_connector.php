@@ -11,6 +11,7 @@ return [
     // The thin part for each assistant. 'shops' is ids, 'all', or blank for nobody. Only these addresses may receive a sign-in.
     // 'sees' is how "Let it see customer details and sales" starts when an owner first turns the assistant on. After that the owner's own choice stays.
     'assistants' => [
+        'grok' => \App\Services\Connector\PilotConnector::profile('grok', (string) env('RA_GROK_CONNECTOR_SHOPS', ''), (string) env('RA_GROK_CONNECTOR_REDIRECT', '')),
         'claude' => ['name' => 'Claude', 'shops' => (string) env('RA_CLAUDE_CONNECTOR_SHOPS', ''), 'sees' => true, // owner, 31 Dec 2026: "Yes, let Claude see them"
             'redirects' => ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback']],
         // Copy the exact callback from ChatGPT's management page; blank stays off. DCR, POS sign-in and approval cards are shared.

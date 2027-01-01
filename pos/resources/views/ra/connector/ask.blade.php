@@ -10,6 +10,9 @@
 @if($local)<p class="sub"><b>This connects a program on this computer, called “{{ $program }}”.</b> Say yes only if you just started this yourself.</p>@endif
 <p class="sub">You are signed in as {{ $user->name }}. {{ $name }} will be able to do what your own login can do, and nothing more.</p>
 <ul style="padding-left:18px;line-height:1.5;margin:0 0 16px">
+@if($pilot ?? false)
+<li>Only shop, branch and role are shared. Owners and managers can preview anonymous repair drafts. No saves, messages, customer details or financial actions.</li>
+@else
 <li>It asks before it saves.</li>
 @if($name==='ChatGPT')
 <li>Financial reports, payments, refunds, deletes and messages are not available through ChatGPT.</li>
@@ -17,6 +20,7 @@
 @else
 <li>Payments, refunds, deletes and messages to customers wait for your tap in the POS.</li>
 <li>{{ $see ? 'It can see the customers, stock, costs and sales that your login can see. They are sent to '.$name.' to answer. The owner can turn that off.' : 'It can’t see customer details, stock counts or sales. The owner can change that.' }}</li>@endif
+@endif
 <li>You can disconnect at any time in Plugins.</li>
 </ul>
 <form method="POST" action="{{ route('ra.connector.allow') }}">@csrf<input type="hidden" name="ask" value="{{ $ask }}">

@@ -17,6 +17,11 @@ final class Connector
         return config('ra_connector.assistants');
     }
 
+    public static function scoped(string $assistant): bool
+    {
+        return $assistant === 'chatgpt' || PilotConnector::supports($assistant);
+    }
+
     public static function name(string $assistant): string
     {
         return self::assistants()[$assistant]['name'] ?? 'Assistant';
@@ -25,14 +30,14 @@ final class Connector
     /** Is any shop named for any assistant? Until then every connector address answers "not found". */
     public static function live(): bool
     {
-        foreach (self::assistants() as $key => $a) if (($key !== 'chatgpt' || $a['redirects'] !== []) && preg_match('/[1-9]|all/i', $a['shops'])) return Schema::hasTable('ra_connector_links');
+        foreach (self::assistants() as $key => $a) if ((!self::scoped($key) || $a['redirects'] !== []) && preg_match('/[1-9]|all/i', $a['shops'])) return Schema::hasTable('ra_connector_links');
         return false;
     }
 
     /** Repair Access named this shop. The owner still has to turn it on. */
     public static function offered(int $shop, string $assistant): bool
     {
-        return $shop > 0 && isset(self::assistants()[$assistant]) && ($assistant !== 'chatgpt' || self::assistants()[$assistant]['redirects'] !== []) && EvaVoice::named(self::assistants()[$assistant]['shops'], $shop) && Schema::hasTable('ra_connector_links');
+        return $shop > 0 && isset(self::assistants()[$assistant]) && (!self::scoped($assistant) || self::assistants()[$assistant]['redirects'] !== []) && EvaVoice::named(self::assistants()[$assistant]['shops'], $shop) && Schema::hasTable('ra_connector_links');
     }
 
     /** @return list<string> */
@@ -67,6 +72,7 @@ final class Connector
     /** One of the owner's two switches. Turning the connector off ends every connection at once. */
     public static function set(User $owner, string $assistant, string $what, bool $to): void
     {
+        abort_if(PilotConnector::supports($assistant) && $what !== 'enabled', 403);
         abort_unless($owner->ra_role === 'owner' && self::offered((int) $owner->ra_shop_id, $assistant) && in_array($what, ['enabled', 'see_data'], true), 403);
         DB::transaction(function () use ($owner, $assistant, $what, $to) {
             DB::table('ra_connector_shops')->insertOrIgnore(['ra_shop_id' => $owner->ra_shop_id, 'assistant' => $assistant, 'enabled' => false, 'see_data' => self::startsSeeing($assistant), 'created_at' => now(), 'updated_at' => now()]);

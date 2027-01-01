@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Connector\{ChatGptConnector, Connector, Links, Tools};
+use App\Services\Connector\{ChatGptConnector, Connector, Links, PilotConnector, Tools};
 use App\Services\{RaPrivacyLock, RaWebsiteRenewal};
 use Illuminate\Http\{JsonResponse, Request};
 use Illuminate\Support\Facades\{Auth, RateLimiter};
@@ -85,7 +85,7 @@ class RaConnectorController extends Controller
         if (!$r->isMethod('POST')) return self::plain(['error' => 'Only POST here.'], 405)->header('Allow', 'POST'); // no stream from our side, no session to end
         RaPrivacyLock::flush(); RaWebsiteRenewal::flush();
         $who = Links::who($r->bearerToken());
-        if ($who && $who[1]->assistant === 'chatgpt' && !ChatGptConnector::exactResource($r->getSchemeAndHttpHost().$r->getPathInfo())) $who = null;
+        if ($who && Connector::scoped($who[1]->assistant) && !ChatGptConnector::exactResource($r->getSchemeAndHttpHost().$r->getPathInfo())) $who = null;
         if (!$who) return self::plain(['error' => 'invalid_token', 'error_description' => 'Connect again.'], 401)
             ->header('WWW-Authenticate', 'Bearer '.($r->bearerToken() ? 'error="invalid_token", ' : '').'resource_metadata="'.Connector::page('/.well-known/oauth-protected-resource/mcp').'", scope="pos"');
         [$u, $link] = $who;
@@ -100,20 +100,25 @@ class RaConnectorController extends Controller
 
         // The page code reads who is signed in from here, as on any POS page.
         Auth::setUser($u);
+        $pilot = PilotConnector::supports($link->assistant);
+        if ($pilot && $m['method'] === 'tools/call' && array_key_exists('arguments', $p) && !is_array($p['arguments'])) {
+            return $this->wrong($id, -32602, 'Invalid arguments.');
+        }
+        $available = $pilot ? PilotConnector::tools($u) : ($link->assistant === 'chatgpt' ? ChatGptConnector::tools() : Tools::all());
         return match ($m['method']) {
             'initialize' => $this->right($id, ['protocolVersion' => in_array($p['protocolVersion'] ?? null, self::SPEAKS, true) ? $p['protocolVersion'] : self::SPEAKS[0], 'capabilities' => ['tools' => (object) []],
-                'serverInfo' => ['name' => 'repair-access-pos', 'title' => 'Repair Access POS', 'version' => (string) config('ra_connector.version')], 'instructions' => $link->assistant === 'chatgpt' ? ChatGptConnector::guide() : Tools::guide()]),
+                'serverInfo' => ['name' => 'repair-access-pos', 'title' => 'Repair Access POS', 'version' => (string) config('ra_connector.version')], 'instructions' => $pilot ? PilotConnector::guide() : ($link->assistant === 'chatgpt' ? ChatGptConnector::guide() : Tools::guide())]),
             'ping' => $this->right($id, (object) []),
-            'tools/list' => $this->right($id, ['tools' => $link->assistant === 'chatgpt' ? ChatGptConnector::tools() : Tools::all()]),
-            'tools/call' => $this->call($id, $p, new Tools($u, $link), $link->assistant),
+            'tools/list' => $this->right($id, ['tools' => $available]),
+            'tools/call' => $this->call($id, $p, new Tools($u, $link), $available),
             default => $this->wrong($id, -32601, 'This connector does not do that.'),
         };
     }
 
-    private function call(string|int $id, array $p, Tools $tools, string $assistant): JsonResponse
+    private function call(string|int $id, array $p, Tools $tools, array $available): JsonResponse
     {
         $name = $p['name'] ?? null; $a = $p['arguments'] ?? [];
-        if (!is_string($name) || !in_array($name, array_column($assistant === 'chatgpt' ? ChatGptConnector::tools() : Tools::all(), 'name'), true)) return $this->wrong($id, -32602, 'There is no such tool.');
+        if (!is_string($name) || !in_array($name, array_column($available, 'name'), true)) return $this->wrong($id, -32602, 'There is no such tool.');
         try {
             [$out, $bad] = $tools->call($name, is_array($a) ? $a : []);
         } catch (\Throwable $e) {
