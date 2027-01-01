@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Connector\{Connector, Links, Tools};
+use App\Services\Connector\{ChatGptConnector, Connector, Links, Tools};
 use App\Services\{RaPrivacyLock, RaWebsiteRenewal};
 use Illuminate\Http\{JsonResponse, Request};
 use Illuminate\Support\Facades\{Auth, RateLimiter};
@@ -61,8 +61,8 @@ class RaConnectorController extends Controller
         $for = $f('resource');
         if ($for !== '' && rtrim($for, '/') !== Connector::url()) return self::plain(['error' => 'invalid_target', 'error_description' => 'That is not this connector.'], 400);
         $keys = match ($f('grant_type')) {
-            'authorization_code' => Links::swap($f('code'), $f('client_id'), $f('redirect_uri'), $f('code_verifier')),
-            'refresh_token' => Links::renew($f('refresh_token'), $f('client_id')),
+            'authorization_code' => Links::swap($f('code'), $f('client_id'), $f('redirect_uri'), $f('code_verifier'), $for, $f('scope')),
+            'refresh_token' => Links::renew($f('refresh_token'), $f('client_id'), $for, $f('scope')),
             default => false,
         };
         if ($keys === false) return self::plain(['error' => 'unsupported_grant_type'], 400);
@@ -85,6 +85,7 @@ class RaConnectorController extends Controller
         if (!$r->isMethod('POST')) return self::plain(['error' => 'Only POST here.'], 405)->header('Allow', 'POST'); // no stream from our side, no session to end
         RaPrivacyLock::flush(); RaWebsiteRenewal::flush();
         $who = Links::who($r->bearerToken());
+        if ($who && $who[1]->assistant === 'chatgpt' && !ChatGptConnector::exactResource($r->getSchemeAndHttpHost().$r->getPathInfo())) $who = null;
         if (!$who) return self::plain(['error' => 'invalid_token', 'error_description' => 'Connect again.'], 401)
             ->header('WWW-Authenticate', 'Bearer '.($r->bearerToken() ? 'error="invalid_token", ' : '').'resource_metadata="'.Connector::page('/.well-known/oauth-protected-resource/mcp').'", scope="pos"');
         [$u, $link] = $who;
@@ -101,18 +102,18 @@ class RaConnectorController extends Controller
         Auth::setUser($u);
         return match ($m['method']) {
             'initialize' => $this->right($id, ['protocolVersion' => in_array($p['protocolVersion'] ?? null, self::SPEAKS, true) ? $p['protocolVersion'] : self::SPEAKS[0], 'capabilities' => ['tools' => (object) []],
-                'serverInfo' => ['name' => 'repair-access-pos', 'title' => 'Repair Access POS', 'version' => (string) config('ra_connector.version')], 'instructions' => Tools::guide()]),
+                'serverInfo' => ['name' => 'repair-access-pos', 'title' => 'Repair Access POS', 'version' => (string) config('ra_connector.version')], 'instructions' => $link->assistant === 'chatgpt' ? ChatGptConnector::guide() : Tools::guide()]),
             'ping' => $this->right($id, (object) []),
-            'tools/list' => $this->right($id, ['tools' => Tools::all()]),
-            'tools/call' => $this->call($id, $p, new Tools($u, $link)),
+            'tools/list' => $this->right($id, ['tools' => $link->assistant === 'chatgpt' ? ChatGptConnector::tools() : Tools::all()]),
+            'tools/call' => $this->call($id, $p, new Tools($u, $link), $link->assistant),
             default => $this->wrong($id, -32601, 'This connector does not do that.'),
         };
     }
 
-    private function call(string|int $id, array $p, Tools $tools): JsonResponse
+    private function call(string|int $id, array $p, Tools $tools, string $assistant): JsonResponse
     {
         $name = $p['name'] ?? null; $a = $p['arguments'] ?? [];
-        if (!is_string($name) || !in_array($name, array_column(Tools::all(), 'name'), true)) return $this->wrong($id, -32602, 'There is no such tool.');
+        if (!is_string($name) || !in_array($name, array_column($assistant === 'chatgpt' ? ChatGptConnector::tools() : Tools::all(), 'name'), true)) return $this->wrong($id, -32602, 'There is no such tool.');
         try {
             [$out, $bad] = $tools->call($name, is_array($a) ? $a : []);
         } catch (\Throwable $e) {

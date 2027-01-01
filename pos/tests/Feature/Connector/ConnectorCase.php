@@ -23,7 +23,7 @@ abstract class ConnectorCase extends TestCase
     {
         parent::setUp();
         Http::preventStrayRequests();
-        $this->shop = RaShop::create(['name' => 'Sample Phones', 'slug' => 'sample-phones', 'contact_email' => 's@example.test', 'status' => 'approved']);
+        $this->shop = RaShop::forceCreate(['id' => 24, 'name' => 'Sample Phones', 'slug' => 'sample-phones', 'contact_email' => 's@example.test', 'status' => 'approved']);
         $this->two = RaShop::create(['name' => 'Next Door Sample', 'slug' => 'next-door-sample', 'contact_email' => 'n@example.test', 'status' => 'approved']);
         $branch = fn ($s, $n) => RaBranch::create(['ra_shop_id' => $s->id, 'name' => $n, 'is_active' => true]);
         [$this->a, $this->b, $this->c] = [$branch($this->shop, 'Main branch'), $branch($this->shop, 'Leeds'), $branch($this->two, 'Their branch')];

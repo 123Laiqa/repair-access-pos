@@ -70,6 +70,28 @@ final class Tools
     /** @return array{0: array, 1: bool} the answer, and whether it went wrong */
     public function call(string $name, array $a): array
     {
+        $chat = $this->link->assistant === 'chatgpt';
+        if ($chat) {
+            $schema = collect(ChatGptConnector::tools())->firstWhere('name', $name)['inputSchema'] ?? null;
+            if (!$schema || !ChatGptData::valid($a, $schema)) {
+                Connector::log($this->link, $name, 'refused');
+                return [['refused'=>'The request must match the bounded ChatGPT tool schema.'],true];
+            }
+            if (in_array($name,['prepare_customer','prepare_estimate'],true) || ($name==='prepare_repair_booking' && (!(($a['walk_in']??false)===true) || isset($a['customer_ref']) || isset($a['customer_name']) || isset($a['customer_phone']) || isset($a['customer_email'])))) {
+                if (!$this->sees()) {
+                    Connector::log($this->link,$name,'refused');
+                    return [$this->hidden('customer records'),true];
+                }
+            }
+            if (isset($a['customer_ref'])) {
+                $id=ChatGptData::customerId($this->u,$this->link,$a['customer_ref']);
+                if (!$id) {
+                    Connector::log($this->link,$name,'refused');
+                    return [['refused'=>'Select the exact customer again in this connection.'],true];
+                }
+                unset($a['customer_ref']); $a['customer_id']=$id;
+            }
+        }
         $do = [$this, Str::camel($name)];
         if (!in_array($name, array_column(self::all(), 'name'), true) || !is_callable($do)) return [['refused' => 'There is no such tool.'], true];
         $r = $do($a);
@@ -77,6 +99,8 @@ final class Tools
         if (!str_starts_with($name, 'prepare_') && $name !== 'confirm_request') Connector::log($this->link, $name, $bad ? 'refused' : 'ok', $r['_route'] ?? null);
         elseif ($bad) Connector::log($this->link, $name, 'refused');
         unset($r['_route']);
+        if ($chat && (str_starts_with($name,'prepare_') || in_array($name,['check_request','confirm_request','cancel_request'],true))) $r=ChatGptData::receipt($r);
+        if ($chat && $name==='look_up_prices' && isset($r['products'])) $r['products']=array_map(fn($i)=>array_intersect_key($i,array_flip(['name','price'])),$r['products']);
         return [$r, $bad];
     }
 
@@ -87,6 +111,7 @@ final class Tools
 
     private function hidden(string $what): array
     {
+        if ($this->link->assistant==='chatgpt') return ['refused'=>"The shop owner has not enabled bounded customer matches, repair status and stock for ChatGPT. Open the POS privately."];
         return ['refused' => "This shop has not let you see $what. The owner can turn on \"Let ".Connector::name($this->link->assistant).' see customer details and sales" in the POS, under Plugins, Connect '.Connector::name($this->link->assistant).'. Until then, ask the person to look in the POS.'];
     }
 
@@ -118,6 +143,12 @@ final class Tools
     private function shopInfo(array $a): array
     {
         $now = $this->branch(); $name = Connector::name($this->link->assistant); $see = $this->sees();
+        if ($this->link->assistant === 'chatgpt') {
+            $reply=['role'=>$this->u->ra_role,'shop'=>DB::table('ra_shops')->where('id',$this->u->ra_shop_id)->value('name'),
+                'branch_in_use'=>$now?['name'=>$now->name]:null,'customer_visibility'=>$see?'Enabled for exact authorised matches only.':'Off; customer and stock lookups unavailable.'];
+            if (($a['include_branch_choices']??false)===true) $reply['branches']=RaActiveBranch::allowed($this->u)->map(fn($b)=>['id'=>(int)$b->id,'name'=>$b->name])->values()->all();
+            return $reply;
+        }
         return ['person' => $this->u->name, 'role' => $this->u->ra_role, 'shop' => DB::table('ra_shops')->where('id', $this->u->ra_shop_id)->value('name'),
             'branch_in_use' => $now ? ['id' => (int) $now->id, 'name' => $now->name] : null, 'branches' => RaActiveBranch::allowed($this->u)->map(fn ($b) => ['id' => (int) $b->id, 'name' => $b->name])->values()->all(),
             'today' => now('Europe/London')->format('l j F Y, H:i').' UK time', 'customer_details_and_sales' => $see ? 'You may see what this person can see.' : "Not shown to you: customer names, stock counts, costs and totals. The owner can change that in the POS, under Plugins, Connect $name.",
@@ -130,7 +161,7 @@ final class Tools
         if (!$b || !($a['branch_id'] ?? 0)) return ['refused' => 'This person does not work at that branch. shop_info lists theirs.'];
         DB::table('ra_connector_links')->where('id', $this->link->id)->update(['active_branch_id' => $b->id, 'updated_at' => now()]);
         $this->link->active_branch_id = $b->id;
-        return ['branch_in_use' => ['id' => (int) $b->id, 'name' => $b->name]];
+        return ['branch_in_use' => $this->link->assistant === 'chatgpt' ? ['name'=>$b->name] : ['id' => (int) $b->id, 'name' => $b->name]];
     }
 
     /** @return \Illuminate\Support\Collection of label, url (inside the POS), where, words */
@@ -278,6 +309,11 @@ final class Tools
 
     private function lookUpStock(array $a): array
     {
+        if ($this->link->assistant==='chatgpt') {
+            if (!$this->sees()) return $this->hidden('stock counts');
+            if ($this->run('GET','/pos/inventory?'.http_build_query(['q'=>self::str($a,'words',100)]))['html']===null) return ['refused'=>'This role cannot read inventory.'];
+            return ChatGptData::stock($this->u,self::str($a,'words',100));
+        }
         return $this->rows('/pos/inventory?'.http_build_query(['q' => self::str($a, 'words', 100)]), 'stock counts');
     }
 
@@ -285,11 +321,21 @@ final class Tools
     {
         $say = self::str($a, 'words', 100);
         if (mb_strlen($say) < 2) return ['refused' => 'Say a name, phone or email.'];
+        if ($this->link->assistant==='chatgpt') {
+            if (!$this->sees()) return $this->hidden('customers');
+            if ($this->run('GET','/pos/customers?'.http_build_query(['q'=>$say]))['html']===null) return ['refused'=>'This role cannot read customers.'];
+            return ChatGptData::customerMatch($this->u,$this->link,$say,($a['for_record_operation']??false)===true);
+        }
         return $this->rows('/pos/customers?'.http_build_query(['q' => $say]), 'customers');
     }
 
     private function findRepairs(array $a): array
     {
+        if ($this->link->assistant==='chatgpt') {
+            if (!$this->sees()) return $this->hidden('repair tickets');
+            if ($this->run('GET','/pos/repairs?'.http_build_query(['view'=>'table','advanced'=>1,'q'=>self::str($a,'words',100),'status'=>self::str($a,'status',30)]))['html']===null) return ['refused'=>'This role cannot read repairs.'];
+            return ChatGptData::repairs($this->u,self::str($a,'words',100),self::str($a,'status',30));
+        }
         return $this->rows('/pos/repairs?'.http_build_query(array_filter(['q' => self::str($a, 'words', 100), 'status' => self::str($a, 'status', 30), 'view' => 'table', 'advanced' => 1])), 'repair tickets');
     }
 

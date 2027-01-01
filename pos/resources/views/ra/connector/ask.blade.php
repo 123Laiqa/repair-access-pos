@@ -11,8 +11,12 @@
 <p class="sub">You are signed in as {{ $user->name }}. {{ $name }} will be able to do what your own login can do, and nothing more.</p>
 <ul style="padding-left:18px;line-height:1.5;margin:0 0 16px">
 <li>It asks before it saves.</li>
+@if($name==='ChatGPT')
+<li>Financial reports, payments, refunds, deletes and messages are not available through ChatGPT.</li>
+<li>{{ $see ? 'Exact customer match status, permitted stock counts and repair status may be sent to ChatGPT. Customer record changes, non-anonymous booking and estimate drafts need your own POS tap.' : 'Customer matches, stock counts and repair status are off. The owner can allow limited access.' }}</li>
+@else
 <li>Payments, refunds, deletes and messages to customers wait for your tap in the POS.</li>
-<li>{{ $see ? 'It can see the customers, stock, costs and sales that your login can see. They are sent to '.$name.' to answer. The owner can turn that off.' : 'It can’t see customer details, stock counts or sales. The owner can change that.' }}</li>
+<li>{{ $see ? 'It can see the customers, stock, costs and sales that your login can see. They are sent to '.$name.' to answer. The owner can turn that off.' : 'It can’t see customer details, stock counts or sales. The owner can change that.' }}</li>@endif
 <li>You can disconnect at any time in Plugins.</li>
 </ul>
 <form method="POST" action="{{ route('ra.connector.allow') }}">@csrf<input type="hidden" name="ask" value="{{ $ask }}">
