@@ -210,7 +210,7 @@ final class Page
      *
      * @return array{method: string, action: string, pairs: list<array{0: string, 1: string}>, button: string, lines: list<array>, wrong: list<string>}
      */
-    public static function press(array $form, array $given, ?string $button, array $also = [], bool $see = true): array
+    public static function press(array $form, array $given, ?string $button, array $also = [], bool $see = true, bool $claude = false): array
     {
         $call = fn (array $e, $n) => $see || EvaHands::known([$e['label']]) ? $e['label'] : (string) $n; // a label can hold somebody's name
         $wrong = $lines = $pairs = [];
@@ -233,7 +233,11 @@ final class Page
                 if ($e['secret']) { $wrong[] = $call($e, $n).' is private. Only the person may type it, on the page itself.'; continue; }
                 $v = $given[$n]; $all = is_array($v) ? array_values($v) : [$v];
                 if ($e['type'] === 'checkbox') {
-                    if (count($e['options']) === 1 && !is_array($v)) $new = in_array(mb_strtolower(trim((string) (is_bool($v) ? ($v ? 'yes' : 'no') : $v))), ['', '0', 'no', 'false', 'off'], true) ? [] : [(string) array_key_first($e['options'])];
+                    if ($claude && count($e['options']) === 1) {
+                        $tick = ClaudePilot::tick($v);
+                        if ($tick === null) { $wrong[] = $call($e, $n).' needs yes or no.'; continue; }
+                        $new = $tick ? [(string) array_key_first($e['options'])] : [];
+                    } elseif (count($e['options']) === 1 && !is_array($v)) $new = in_array(mb_strtolower(trim((string) (is_bool($v) ? ($v ? 'yes' : 'no') : $v))), ['', '0', 'no', 'false', 'off'], true) ? [] : [(string) array_key_first($e['options'])];
                     else $new = array_map(fn ($x) => self::choice($e['options'], $x), $all);
                 } elseif ($e['type'] === 'radio' || $e['type'] === 'choice') $new = array_map(fn ($x) => self::choice($e['options'], $x), $all);
                 else $new = array_map(fn ($x) => is_bool($x) ? ($x ? '1' : '0') : (string) $x, $all);
@@ -300,6 +304,20 @@ final class Page
         return array_values(array_unique($out));
     }
 
+    /** Only the quantity controls on the receipt the native returns page actually opened. */
+    public function returnItems(int $sale): array
+    {
+        $items = [];
+        foreach ($this->x->query("//form[@id='raReturnForm']//*[@data-sale='$sale']//input[@data-line and @max and not(@disabled)]") as $box) {
+            $id = (int) $box->getAttribute('data-line');
+            $left = (int) $box->getAttribute('max');
+            if ($id > 0 && $left > 0) $items[] = ['sale_line_id' => $id, 'available' => $left,
+                'item' => self::redact(mb_substr(preg_replace('/^Return quantity for /', '', $box->getAttribute('aria-label')), 0, 100))];
+            if (count($items) >= 50) break;
+        }
+        return $items;
+    }
+
     /** One form for the assistant to read. */
     public static function show(array $f, bool $see, bool $full = true): array
     {
@@ -307,6 +325,7 @@ final class Page
         $out = ['form' => $f['key'], 'name' => $see || EvaHands::known([$f['name']]) ? $f['name'] : ($f['buttons'][0]['say'] ?? 'Save'), 'goes_to' => $f['method'].' '.$f['action']];
         if ($see && $f['near'] !== '') $out['in_row'] = $f['near'];
         if (count($f['buttons']) > 1) $out['buttons'] = array_map($ok, array_column($f['buttons'], 'say'));
+        if ($f['action'] === '/pos/returns' && $f['method'] === 'POST') $out['items'] = ClaudePilot::RETURN_HELP;
         if (!$full) return $out;
         foreach ($f['fields'] as $n => $e) {
             if ($e['secret']) { $out['person_types'][] = $e['label']; continue; }

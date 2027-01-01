@@ -4,6 +4,7 @@
 return [
     // The set of tools and rules every assistant gets. Raise it when a tool changes what it does or needs.
     'version' => '1.0',
+    'claude_trader_shops' => (string) env('RA_CLAUDE_TRADER_SHOPS', ''),
 
     // The one address for every shop, such as https://pos.example.test. Blank: the staff address (RA_STAFF_HOST) when the portals are split, else APP_URL.
     'url' => (string) env('RA_CONNECTOR_URL', ''),

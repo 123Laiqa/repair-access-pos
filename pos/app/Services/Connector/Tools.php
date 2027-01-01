@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\AgentChat\RaAgentJobs;
 use App\Services\AgentPro\{EvaHands, HandsRules};
 use App\Services\RaSearchIndex;
+use App\Services\Marketing\Screens\JobChannels;
 use App\Support\RaActiveBranch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -94,6 +95,9 @@ final class Tools
         }
         $do = [$this, Str::camel($name)];
         if (!in_array($name, array_column(self::all(), 'name'), true) || !is_callable($do)) return [['refused' => 'There is no such tool.'], true];
+        if ($this->link->assistant === 'claude' && !ClaudePilot::normalize($a, ['walk_in' => 'boolean', 'second_one' => 'boolean', 'repairs.*.add_model' => 'boolean'])) {
+            return [['refused' => 'Use yes, no, true or false for tick boxes.'], true];
+        }
         $r = $do($a);
         $bad = isset($r['refused']);
         if (!str_starts_with($name, 'prepare_') && $name !== 'confirm_request') Connector::log($this->link, $name, $bad ? 'refused' : 'ok', $r['_route'] ?? null);
@@ -198,7 +202,7 @@ final class Tools
     /** Is this address one for the person only, or not in their role? */
     private function shut(string $method, string $address): bool
     {
-        return Requests::needs($this->u, $method, $address) === HandsRules::PERSON || \App\Services\Staff\RaStaffRoles::blocks($this->u, explode('?', $address)[0]);
+        return Requests::needs($this->u, $method, $address, [], $this->link->assistant) === HandsRules::PERSON || \App\Services\Staff\RaStaffRoles::blocks($this->u, explode('?', $address)[0]);
     }
 
     private function openPosPage(array $a): array
@@ -209,6 +213,12 @@ final class Tools
         $name = (string) $route->getName(); $path = explode('?', $to)[0];
         if (HandsRules::match([...config('ra_connector.person_only'), ...config('ra_eva_hands.person_only')], $path)) return ['refused' => 'This page is only for the person themselves.', 'open' => Connector::page($to), '_route' => $name];
         if (Str::is(config('ra_connector.not_a_look'), $name)) return ['refused' => 'This address starts something, so the person opens it themselves.', 'open' => Connector::page($to), '_route' => $name];
+        if ($path === '/pos/returns' && $this->link->assistant === 'claude') {
+            parse_str(explode('?', $to, 2)[1] ?? '', $query);
+            if (!preg_match('/^(?:#?RA-)?([0-9]{1,12})$/iD', self::str($query, 'receipt'), $match)) return ['items' => ClaudePilot::RETURN_HELP];
+            $items = $this->returnItems((int) $match[1], $form);
+            return isset($items['refused']) ? $items : ['sale_id' => (int) $match[1], 'items' => $items, 'form' => $form, 'next' => ClaudePilot::RETURN_HELP];
+        }
         $r = $this->run('GET', $to); $see = $this->sees();
         if ($r['file']) return ['refused' => 'That is a file to download. The person can get it here.', 'open' => Connector::page($to), '_route' => $name];
         if ($r['away']) return ['refused' => 'That goes to another website. The person can open it here.', 'open' => Connector::page($to), '_route' => $name];
@@ -261,10 +271,12 @@ final class Tools
     {
         [$m, $to] = $this->job($a);
         if (!$route = Runner::route($m, $to)) return ['refused' => 'There is no such job. find_pos_pages lists the saving jobs. Put real numbers in place of {id}.'];
-        $needs = Requests::needs($this->u, $m, $to); $rules = Rules::of($route);
+        $needs = Requests::needs($this->u, $m, $to, [], $this->link->assistant); $rules = Rules::of($route);
+        if ($this->link->assistant === 'claude' && $needs === HandsRules::PERSON && ($why = ClaudePilot::trader($this->u, explode('?', $to)[0]))) return ['refused' => $why];
         if ($needs === HandsRules::PERSON) return ['refused' => 'This one is only ever done by the person themselves, in the POS.', '_route' => $route->getName()];
         $say = [HandsRules::NONE => 'nothing: it runs at once', HandsRules::CHAT => 'the person\'s yes in the chat', HandsRules::TAP => 'the person\'s own tap in the POS'][$needs];
         $boxes = []; foreach ($rules as $k => $r) if (!Requests::once($k)) $boxes[$k] = Page::secret($k) ? 'private: only the person types this' : $r;
+        if ($this->link->assistant === 'claude' && $to === '/pos/returns') $boxes['items'] = ClaudePilot::RETURN_HELP;
         return ['job' => "$m $to", 'needs' => $say, 'boxes' => $boxes ?: 'It takes none, or it says what it needs when you send it.', '_route' => $route->getName()] + (Rules::needsFile($rules) ? ['files' => 'It needs a file, so the person does it on the page.'] : []);
     }
 
@@ -360,8 +372,48 @@ final class Tools
 
     // ---- saving -----------------------------------------------------------------------------------------------
 
+    private function returnItems(int $sale, ?array &$form = null): array
+    {
+        if (!$this->sees()) return $this->hidden('sales');
+        $address = '/pos/returns?receipt='.$sale;
+        $r = $this->run('GET', $address);
+        if ($sale < 1 || $r['wrong'] || !$r['html'] || $r['to']) return ['refused' => 'No accessible completed sale for this receipt.'];
+        $page = $this->page($r, $address);
+        foreach ($page->forms as $f) if ($f['method'] === 'POST' && $f['action'] === '/pos/returns') {
+            $form = ['form' => $f['key'], 'goes_to' => 'POST /pos/returns', 'items' => ClaudePilot::RETURN_HELP,
+                'reason_category' => array_filter($f['fields']['reason_category']['options'] ?? [], fn ($key) => $key !== '', ARRAY_FILTER_USE_KEY),
+                'reason' => 'Describe the return in 5 to 470 characters.',
+                'receipt_verified' => !empty($f['fields']['receipt_verified']['required']) ? 'Only tick after physical verification.' : 'Optional.'];
+            break;
+        }
+        return $page->returnItems($sale);
+    }
+
     private function propose(array $job, array $a): array
     {
+        if (!isset($job['refused']) && $this->link->assistant === 'claude') {
+            $path = explode('?', $job['address'])[0];
+            $fields = $job['fields'];
+            if ($path === '/pos/repairs/fast/new' && JobChannels::asks((int) $this->u->ra_shop_id)
+                && !isset(JobChannels::ANSWERS[self::str($fields, 'found_by')])) {
+                return ['refused' => 'How did the customer find the shop? Ask before confirming, then send the selected found_by key.', 'found_by' => JobChannels::ANSWERS];
+            }
+            if ($path === '/pos/returns') {
+                if (!preg_match('/^[1-9][0-9]{0,11}$/D', self::str($fields, 'sale_id'))) return ['refused' => ClaudePilot::RETURN_HELP];
+                $items = $this->returnItems((int) $fields['sale_id']);
+                if (isset($items['refused'])) return $items;
+                $available = array_column($items, 'available', 'sale_line_id');
+                $wrong = ['refused' => ClaudePilot::RETURN_HELP, 'available_items' => $items];
+                if (empty($fields['items']) || !is_array($fields['items'])) return $wrong;
+                foreach ($fields['items'] as $line) {
+                    if (!is_array($line) || !preg_match('/^[1-9][0-9]{0,17}$/D', self::str($line, 'sale_line_id')) || !preg_match('/^[1-9][0-9]{0,8}$/D', self::str($line, 'quantity'))) return $wrong;
+                    $id = (int) $line['sale_line_id'];
+                    $qty = (int) ($line['quantity'] ?? 0);
+                    if ($qty < 1 || $qty > ($available[$id] ?? 0)) return $wrong;
+                    unset($available[$id]);
+                }
+            }
+        }
         return isset($job['refused']) ? $job : Requests::propose($this->u, $this->link, $job, ($a['second_one'] ?? false) === true);
     }
 
@@ -395,11 +447,20 @@ final class Tools
         if ($f['method'] === 'GET') return ['refused' => 'That form only searches. Open '.$f['action'].' with its boxes in the address.'];
         // The boxes a page's script adds are known from the save's own checks.
         $rules = ($save = Runner::route($f['method'], $f['action'])) ? Rules::of($save) : [];
-        $s = Page::press($f, $boxes, $button, array_keys($rules), $this->sees());
+        $s = Page::press($f, $boxes, $button, array_keys($rules), $this->sees(), $this->link->assistant === 'claude');
         if ($s['wrong']) return ['refused' => implode(' ', $s['wrong'])];
         if (count($s['pairs']) >= (int) ini_get('max_input_vars')) return ['refused' => 'This form is too big to send whole. The person can do it on the page.', 'open' => Connector::page($to)];
         parse_str(implode('&', array_map(fn ($x) => urlencode($x[0]).'='.urlencode($x[1]), $s['pairs'])), $fields);
         unset($fields['_token'], $fields['_method']);
+        if ($this->link->assistant === 'claude') {
+            foreach (['payment_method', 'method', 'pay_method'] as $n) {
+                if (!isset($fields[$n]) || !is_string($fields[$n]) || $fields[$n] === '') continue;
+                if ($n === 'method' && !preg_match('~^/pos/(accounts|expenses|returns|refunds|phones|credit-accounts|gift-cards|hours|refurb)(/|$)~', $s['action'])) continue;
+                $label = $f['fields'][$n]['options'][$fields[$n]] ?? $fields[$n];
+                $s['lines'] = array_values(array_filter($s['lines'], fn ($line) => ($line['box'] ?? null) !== $n));
+                array_unshift($s['lines'], ['label' => 'Payment method', 'was' => '', 'now' => $label, 'box' => $n, 'sent' => $fields[$n]]);
+            }
+        }
         return ['method' => $s['method'], 'address' => $s['action'], 'fields' => $fields, 'title' => $title ?? trim($s['button'].($p->title !== '' ? ', on '.$p->title : '')), 'lines' => $s['lines'],
             'near' => implode('. ', array_unique(array_filter([Jobs::about($this->u, $s['action']), $f['near']]))), 'from' => $to];
     }
@@ -410,6 +471,7 @@ final class Tools
         if (!$route = Runner::route($m, $to)) return ['refused' => 'There is no such job. find_pos_pages lists the saving jobs. Put real numbers in place of {id}.'];
         $boxes = (array) ($a['boxes'] ?? []); $rules = Rules::of($route); $bad = [];
         $walk = function (array $x) use (&$walk, &$bad) { foreach ($x as $k => $v) { if (is_string($k) && Page::secret($k) && !Requests::once($k)) $bad[] = $k; if (is_array($v)) $walk($v); } };
+        if ($this->link->assistant === 'claude' && !ClaudePilot::normalize($boxes, $rules)) return ['refused' => 'Use yes, no, true or false for tick boxes.'];
         $walk($boxes);
         foreach ($rules as $k => $r) if (preg_match('/\brequired\b/', $r) && Page::secret($k) && !Requests::once($k)) $bad[] = $k;
         $from = self::str($a, 'from', 500); $from = $from !== '' && Runner::route('GET', $from) ? $from : null;
@@ -425,6 +487,7 @@ final class Tools
     private function preparePriceChange(array $a): array
     {
         if (!empty($a['repairs']) && is_array($a['repairs'])) return $this->propose(Jobs::repairPrices($this->u, array_values(array_filter($a['repairs'], 'is_array'))), $a);
+        if ($this->link->assistant === 'claude' && ($why = ClaudePilot::trader($this->u, '/pos/products'))) return ['refused' => $why];
         $say = self::str($a, 'product', 180); $p = Jobs::pence($a['price'] ?? null);
         if ($say === '') return ['refused' => 'Say which repairs, or which product, and the new price.'];
         if ($p === null) return ['refused' => 'The price must be a plain amount, such as 12.50.'];

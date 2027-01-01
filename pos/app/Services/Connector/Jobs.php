@@ -42,8 +42,9 @@ final class Jobs
         $t = self::NAMES[preg_replace('/^(ra_)?(.*?)(_id)?$/', '$2', $what)] ?? self::NAMES[$what] ?? null;
         if (!$t || $id < 1) return null;
         try {
-            $r = $t === 'ra_sale_lines' ? DB::table('ra_sale_lines as l')->join('ra_sales as s', 's.id', '=', 'l.ra_sale_id')->where('l.id', $id)->where('s.ra_shop_id', $u->ra_shop_id)->first(['l.*'])
-                : DB::table($t)->where('id', $id)->where('ra_shop_id', $u->ra_shop_id)->first();
+            $r = $t === 'ra_sale_lines' ? DB::table('ra_sale_lines as l')->join('ra_sales as s', 's.id', '=', 'l.ra_sale_id')->where('l.id', $id)->where('s.ra_shop_id', $u->ra_shop_id)->whereIn('s.ra_branch_id', \App\Support\RaActiveBranch::allowed($u)->pluck('id'))->first(['l.*'])
+                : DB::table($t)->where('id', $id)->where('ra_shop_id', $u->ra_shop_id)
+                    ->when($t === 'ra_sales', fn ($q) => $q->whereIn('ra_branch_id', \App\Support\RaActiveBranch::allowed($u)->pluck('id')))->first();
             return !$r ? null : (trim(match ($t) {
                 'ra_repair_services' => "$r->device_brand $r->device_model, $r->repair_name",
                 'ra_repairs' => "#$r->id $r->device_brand $r->device_model",

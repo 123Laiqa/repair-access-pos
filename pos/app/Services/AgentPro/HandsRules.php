@@ -41,7 +41,7 @@ final class HandsRules
     }
 
     /** Does this save send the customer something, or say they agreed to it? */
-    private static function tells(array $fields): bool
+    public static function tells(array $fields): bool
     {
         $yes = false;
         array_walk_recursive($fields, function ($v, $k) use (&$yes) {

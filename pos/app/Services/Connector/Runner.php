@@ -111,8 +111,14 @@ final class Runner
             elseif ($out['status'] < 400) $out['html'] = (string) $res->getContent();
             if ($out['status'] >= 400 && !$out['wrong']) $out['wrong'][] = self::refusal($out, $res->exception ?? null);
         } catch (\Throwable $e) {
-            report($e);
-            $out = ['status' => 500, 'wrong' => [self::refusal(['status' => 500, 'json' => null], $e)]] + $out;
+            if ($link->assistant === 'claude' && $e instanceof \Illuminate\Validation\ValidationException) {
+                $out = ['status' => 422, 'wrong' => Arr::flatten($e->errors())] + $out;
+            } elseif ($link->assistant === 'claude' && $e instanceof HttpExceptionInterface) {
+                $out = ['status' => $e->getStatusCode(), 'wrong' => [$e->getMessage()]] + $out;
+            } else {
+                report($e);
+                $out = ['status' => 500, 'wrong' => [self::refusal(['status' => 500, 'json' => null], $e)]] + $out;
+            }
         } finally {
             while (DB::transactionLevel() > $level) DB::rollBack();
             if (isset($s)) self::remember($link, $u, $s->all());
@@ -126,6 +132,10 @@ final class Runner
             self::$busy = false;
         }
         $out['wrong'] = array_values(array_unique(array_filter($out['wrong'], 'is_string')));
+        if ($link->assistant === 'claude' && $out['status'] >= 400) {
+            $out['wrong'] = [ClaudePilot::reason($out['status'], $out['wrong'])];
+            $out['json'] = null;
+        }
         return $out;
     }
 

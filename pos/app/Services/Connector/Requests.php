@@ -23,12 +23,18 @@ final class Requests
     }
 
     /** What this save needs. A connector may be stricter than the shared rules, never looser. */
-    public static function needs(User $u, string $method, string $address, array $fields = []): string
+    public static function needs(User $u, string $method, string $address, array $fields = [], ?string $assistant = null): string
     {
         [$path, $q] = explode('?', $address, 2) + [1 => ''];
         parse_str($q, $more); $fields = [$fields, $more]; // the POS reads a box in the address as if it were in the form
         if (HandsRules::match(config('ra_connector.person_only'), $path)) return HandsRules::PERSON;
-        $g = HandsRules::group($method, $path, $fields, $u);
+        $trader = $assistant === 'claude' ? ClaudePilot::trader($u, $path, $fields) : null;
+        if ($trader) return HandsRules::PERSON;
+        // Only the Eva-specific hold is omitted. Keep the shared person-only list and approval groups.
+        $g = HandsRules::group($method, $path, $fields, $trader === '' ? null : $u);
+        if ($assistant === 'claude' && $g !== HandsRules::PERSON &&
+            (strtoupper($method) === 'DELETE' || HandsRules::tells($fields))) return HandsRules::TAP;
+        if ($trader === '' && $g === HandsRules::NONE) return HandsRules::CHAT;
         return $g === HandsRules::NONE && HandsRules::onePrice($path) ? HandsRules::CHAT : $g;
     }
 
@@ -44,13 +50,14 @@ final class Requests
         if ($more) $job['lines'] = [...$job['lines'] ?? [], ...Jobs::lines($u, $more)]; // so the card shows those too
         $method = strtoupper($job['method']); $route = Runner::route($method, $job['address']);
         if (!$route || $method === 'GET' || $method === 'HEAD') return ['refused' => 'There is no such job in the POS.'];
-        $needs = self::needs($u, $method, $job['address'], $job['fields']); $name = (string) $route->getName();
+        $needs = self::needs($u, $method, $job['address'], $job['fields'], $link->assistant); $name = (string) $route->getName();
         if ($link->assistant==='chatgpt' && ChatGptData::needsCustomerPermission($job['address'],$job['fields'])) {
             if (!Connector::sees((int)$u->ra_shop_id,'chatgpt')) return ['refused'=>'Customer permissions are off.'];
             if ($needs!==HandsRules::PERSON) $needs=HandsRules::TAP;
         }
         if ($needs === HandsRules::PERSON) {
             Connector::log($link, 'save', 'refused', $name);
+            if ($link->assistant === 'claude' && ($reason = ClaudePilot::trader($u, explode('?', $job['address'])[0], [$job['fields'], $more]))) return ['refused' => $reason];
             return ['refused' => 'This one is only ever done by the person themselves, in the POS. A yes to you does not change that.', 'open' => self::personPage($job['from'] ?? null)];
         }
         $print = self::print($u, $method, $job['address'], $job['fields']);
@@ -112,6 +119,9 @@ final class Requests
         if ($row->needs !== HandsRules::CHAT) return ['refused' => 'This one needs the person\'s own tap on Yes in the POS or the staff app. Their words to you are not enough.', 'yes_page' => Connector::page('/pos/connected-apps/yes/'.$row->ref)];
         if (preg_match('/\p{L}{2}|👍|\bk\b|y/iu', $words) !== 1) return ['refused' => 'Ask the person first, then send the words they said.'];
         if (preg_match('/^\W*(no|nope|don.?t|do not|stop|cancel|wait|not yet)\b/iu', $words) === 1) return self::decline($u, $row, 'chat', $link);
+        if ($link->assistant === 'claude' && !preg_match('/^(?:yes(?: please)?|ok(?:ay)?(?: book it)?|confirm|go ahead|do it|👍)[.!]?$/iuD', trim($words))) {
+            return ['refused' => 'Ask for a clear yes to this exact change. Nothing was saved.'];
+        }
         return self::run($u, $link, $row, 'chat');
     }
 
@@ -154,7 +164,7 @@ final class Requests
         if ($link->assistant==='chatgpt' && ChatGptData::needsCustomerPermission($d['address'],$d['fields']) && (!Connector::sees((int)$u->ra_shop_id,'chatgpt') || $in==='chat'))
             return ['refused'=>'Customer record permissions or native approval are required.'];
         // The rules may have changed since it was written down.
-        $needs = self::needs($u, $d['method'], $d['address'], $d['fields']);
+        $needs = self::needs($u, $d['method'], $d['address'], $d['fields'], $link->assistant);
         $rank = [HandsRules::NONE => 0, HandsRules::CHAT => 1, HandsRules::TAP => 2, HandsRules::PERSON => 3];
         if ($rank[$needs] > $rank[$in === 'chat' ? $row->needs : HandsRules::TAP]) return ['refused' => 'The shop\'s rules for this changed. Prepare it again.'];
         $mine = DB::table('ra_connector_requests')->where('id', $row->id)->where('status', 'waiting')->where('expires_at', '>', now())
@@ -164,6 +174,10 @@ final class Requests
         $ok = $r['status'] < 400 && !$r['wrong'] && !$r['file'];
         $json = is_array($r['json']) ? $r['json'] : null;
         if ($ok && $json !== null && (($json['ok'] ?? null) === false || ($json['success'] ?? null) === false)) { $ok = false; $r['wrong'] = [(string) ($json['message'] ?? $json['error'] ?? 'The POS did not accept it.')]; }
+        if (!$ok && $link->assistant === 'claude') {
+            $r['wrong'] = [ClaudePilot::reason($r['status'], $r['wrong'])];
+            $r['to'] = null;
+        }
         $res = ['ok' => $ok, 'says' => $ok ? $r['says'] : $r['wrong'], 'to' => $r['to'], 'away' => $r['away'], 'json' => $ok ? self::small($json) : null];
         if ($r['file']) $res['says'] = ['The POS made a file. Open the page in the POS to get it.'];
         DB::table('ra_connector_requests')->where('id', $row->id)->update(['status' => $ok ? 'done' : 'refused', 'result' => Crypt::encryptString(json_encode($res, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR)), 'updated_at' => now()]);
