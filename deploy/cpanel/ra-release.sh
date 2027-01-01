@@ -3,8 +3,7 @@
 #
 # It does nothing unless ~/ra-release-control/action holds one action word, written just before the deploy:
 #   status    read-only: PHP version, release revision, live pending migrations, caches, maintenance flag
-#   rehearse  copy live code + a copy of the live database into ~/ra-rehearsal and a throwaway database,
-#             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
+#   rehearse  synthetic local route declarations and migration shape, no application boot
 #   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
 #   cataloguecheck / catalogueload  count, or add, the full device list in the Super Admin catalogue (that table is copied first)
 #   cataloguenames  read-only: the names in the Super Admin catalogue, into a private file in ~/backups
@@ -84,22 +83,34 @@ R=$ROOT/pos
 EXPECTED=$ROOT/deploy/cpanel/expected-pending-migrations.txt
 SMOKE=$ROOT/deploy/cpanel/smoke.php
 
-ACTION=$(tr -dc 'a-z' < "$CTL/action" 2>/dev/null)
-rm -f "$CTL/action"
-[ -z "$ACTION" ] && { echo "ra-release: no action requested"; exit 0; }
+[ -e "$CTL/action" ] || [ -L "$CTL/action" ] || exit 0
+[ -d "$CTL" ] && [ ! -L "$CTL" ] || exit 1
+exec 9<"$CTL" || exit 1
+flock -n 9 || exit 1
+[ -f "$CTL/action" ] && [ ! -L "$CTL/action" ] || exit 1
+ACTION=$(LC_ALL=C tr -dc 'a-z' < "$CTL/action") || exit 1
+if [ -z "$ACTION" ] || [ "${#ACTION}" -gt 64 ] ||
+   ! { printf '%s\n' "$ACTION" | cmp -s "$CTL/action" - || printf '%s' "$ACTION" | cmp -s "$CTL/action" -; }; then
+  rm -f "$CTL/action"; exit 1
+fi
+rm -f "$CTL/action" || exit 1
 
 TS=$(date +%Y%m%d-%H%M%S)
-mkdir -p "$H/backups" && chmod 700 "$H/backups"
+[ ! -L "$H/backups" ] && mkdir -p "$H/backups" && chmod 700 "$H/backups" || exit 1
 LOG=$H/backups/ra-release-$TS-$ACTION.log
-exec >"$LOG" 2>&1
+set -C
+exec >"$LOG" 2>&1 || exit 1
+set +C
 echo "ACTION=$ACTION REV=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) START $(date -u '+%F %T') UTC"
 
 PHP=""
+PHP_CHECK=()
+if [ "$ACTION" = rehearse ]; then PHP_CHECK=(-n); fi
 for c in /usr/local/bin/php /opt/cpanel/ea-php84/root/usr/bin/php /opt/cpanel/ea-php83/root/usr/bin/php /opt/cpanel/ea-php82/root/usr/bin/php; do
-  if [ -x "$c" ] && "$c" -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then PHP=$c; break; fi
+  if [ -x "$c" ] && "$c" "${PHP_CHECK[@]}" -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then PHP=$c; break; fi
 done
 [ -z "$PHP" ] && { echo "FAIL: no PHP 8.2+ found"; exit 1; }
-echo "PHP=$PHP $($PHP -r 'echo PHP_VERSION;')"
+echo "PHP=$PHP $($PHP "${PHP_CHECK[@]}" -r 'echo PHP_VERSION;')"
 
 # Anchored ("/...") so they only match at the app root: an unanchored 'vendor/' also skipped public/js/vendor.
 EXCL=(--exclude='/.env' --exclude='/storage/' --exclude='/vendor/' --exclude='/node_modules/' --exclude='/bootstrap/cache/' --exclude='/tests/')
@@ -145,15 +156,30 @@ pending() { # $1=app dir, $2=optional migrations folder (defaults to the app's o
   else (cd "$1" && "$PHP" artisan migrate:status --no-ansi 2>&1); fi | awk '/Pending/ {print $1}' | sort; }
 same_as_expected() { sort "$EXPECTED" > "$H/.ra-exp"; diff "$1" "$H/.ra-exp" >/dev/null; local rc=$?; rm -f "$H/.ra-exp"; return $rc; }
 smoke() { # $1=app dir, rest=pages; prints statuses, returns 1 on any 5xx or exception
-  local out; out=$("$PHP" "$SMOKE" "$@" 2>&1); echo "$out" | sed 's/^/  smoke: /'
-  ! echo "$out" | grep -qE '^(5[0-9][0-9]|EXC) '
+  if [ "$ACTION" != release ] && [ "$ACTION" != switches ]; then
+    local output
+    output=$("$PHP" "$SMOKE" "$@" 2>&1); echo "$output" | sed 's/^/  smoke: /'
+    ! echo "$output" | grep -qE '^(5[0-9][0-9]|EXC) '
+    return
+  fi
+  local out count=$(( $# - 1 ))
+  out=$("$PHP" "$SMOKE" "$@" 2>&1) || return 1
+  [ "$(printf '%s\n' "$out" | grep -cE '^[23][0-9]{2} ')" = "$count" ] &&
+    [ "$(printf '%s\n' "$out" | wc -l)" -eq "$count" ]
 }
 caches() { ls "$1/bootstrap/cache/" 2>/dev/null | grep -E '^(config|routes-v7|events)\.php$' | tr '\n' ' '; }
 recache() { # $1=app dir, $2=list of cache files that existed before
-  (cd "$1" && "$PHP" artisan optimize:clear --no-ansi >/dev/null 2>&1)
-  case " $2 " in *" config.php "*) (cd "$1" && "$PHP" artisan config:cache --no-ansi);; esac
-  case " $2 " in *" routes-v7.php "*) (cd "$1" && "$PHP" artisan route:cache --no-ansi);; esac
-  case " $2 " in *" events.php "*) (cd "$1" && "$PHP" artisan event:cache --no-ansi);; esac
+  if [ "$ACTION" = release ]; then
+    local cmd
+    for cmd in config:clear route:clear event:clear view:clear; do
+      (cd "$1" && "$PHP" artisan "$cmd" --no-ansi) || return 1
+    done
+  else
+    (cd "$1" && "$PHP" artisan optimize:clear --no-ansi >/dev/null 2>&1) || return 1
+  fi
+  case " $2 " in *" config.php "*) (cd "$1" && "$PHP" artisan config:cache --no-ansi) || return 1;; esac
+  case " $2 " in *" routes-v7.php "*) (cd "$1" && "$PHP" artisan route:cache --no-ansi) || return 1;; esac
+  case " $2 " in *" events.php "*) (cd "$1" && "$PHP" artisan event:cache --no-ansi) || return 1;; esac
 }
 ai_require() { # keep the live-only Ollama agent routes loaded
   grep -q "ra_ai_agents.php" "$1/routes/web.php" && echo "ai_agents require present" || {
@@ -199,120 +225,63 @@ status)
   rm -f "$H/.rarel.cnf"
   ;;
 
-rehearse)
-  W=$H/ra-rehearsal; DBN=phonelabs_rareh; DBU=phonelabs_rareh
-  cleanup() {
-    rm -rf "$W"; uapi --output=json Mysql delete_database name=$DBN >/dev/null 2>&1; uapi --output=json Mysql delete_user name=$DBU >/dev/null 2>&1
-    rm -f "$H/.rareh-live.cnf" "$H/.rareh-copy.cnf"; echo "rehearsal copies deleted"
+rehearse|release)
+  guard() {
+    env -i PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C python3 -I -B "$ROOT/deploy/cpanel/release_guard.py" "$1" "$PHP" "$TS"
   }
-  cleanup
-  echo "== copy live code to $W"
-  mkdir -p "$W"
-  rsync -a --exclude='storage/logs/*' --exclude='storage/framework/sessions/*' --exclude='storage/framework/cache/data/*' \
-    --exclude='storage/framework/views/*' --exclude='storage/app/*' --exclude='bootstrap/cache/*.php' --exclude='tests/' "$L/" "$W/"
-  mkdir -p "$W/storage/app/public" "$W/storage/framework/cache/data" "$W/storage/framework/sessions" "$W/storage/framework/views" "$W/storage/logs"
-  echo "== throwaway database"
-  PW=$(openssl rand -hex 20)
-  uapi --output=json Mysql create_database name=$DBN | grep -o '"status":[01]'
-  uapi --output=json Mysql create_user name=$DBU password="$PW" | grep -o '"status":[01]'
-  uapi --output=json Mysql set_privileges_on_database user=$DBU database=$DBN privileges='ALL PRIVILEGES' | grep -o '"status":[01]'
-  mycnf "$L/.env" "$H/.rareh-live.cnf"
-  printf '[client]\nuser=%s\npassword=%s\nhost=localhost\n' "$DBU" "$PW" > "$H/.rareh-copy.cnf"
-  LIVEDB=$(envget DB_DATABASE "$L/.env")
-  # The live triggers name their owner (DEFINER); a copy may not recreate that owner, so it is left out and the
-  # triggers are created under the copy's own user instead.
-  mysqldump --defaults-extra-file="$H/.rareh-live.cnf" --single-transaction --quick --no-tablespaces --routines "$LIVEDB" \
-    | sed -E 's#/\*!50017 DEFINER=[^*]*\*/##g; s#DEFINER=`[^`]*`@`[^`]*`##g' \
-    | mysql --defaults-extra-file="$H/.rareh-copy.cnf" "$DBN"
-  CP="${PIPESTATUS[0]}/${PIPESTATUS[2]}"
-  LIVE_T=$(mysql --defaults-extra-file="$H/.rareh-live.cnf" -N -e 'show tables' "$LIVEDB" | wc -l)
-  COPY_T=$(mysql --defaults-extra-file="$H/.rareh-copy.cnf" -N -e 'show tables' $DBN | wc -l)
-  echo "copy rc=$CP tables live=$LIVE_T copy=$COPY_T"
-  OK=1; [ "$CP" = "0/0" ] && [ "$LIVE_T" = "$COPY_T" ] || { echo "FAIL: database copy incomplete"; OK=0; }
-  echo "== isolate the copy (database, mail, queue, cache, outside services)"
-  E=$W/.env
-  setenv DB_DATABASE $DBN "$E"; setenv DB_USERNAME $DBU "$E"; setenv DB_PASSWORD "$PW" "$E"; setenv DB_HOST localhost "$E"
-  setenv MAIL_MAILER log "$E"; setenv QUEUE_CONNECTION sync "$E"; setenv CACHE_STORE file "$E"; setenv CACHE_DRIVER file "$E"; setenv SESSION_DRIVER file "$E"
-  sed -i -E 's/^((STRIPE|WHM|CPANEL|SUMUP|DOJO|ENOM|OPENAI|OLLAMA|ANTHROPIC|TWILIO|META|WHATSAPP|ZAPIER|ROYAL_MAIL|XERO|QUICKBOOKS|AWS|MAILGUN|POSTMARK|RESEND|GOOGLE|PAYPAL|EBAY|SHOPIFY|AMAZON|ETSY|BACKMARKET|MAIL_PASSWORD)[A-Z0-9_]*)=.*/\1=/' "$E"
-  sed -i -E 's/^(RA_[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY))=.*/\1=/' "$E"
-  (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
-  echo "== 1. old code on the copy"; smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP1=ok" || { echo "STEP1=FAIL"; OK=0; }
-  pending "$W" "$R/database/migrations" > "$H/.rareh-pending"; echo "release migrations not yet run on the copy: $(wc -l < "$H/.rareh-pending")"
-  sort "$EXPECTED" > "$H/.rareh-exp"; EXTRA=$(comm -23 "$H/.rareh-pending" "$H/.rareh-exp"); rm -f "$H/.rareh-exp"
-  [ -z "$EXTRA" ] && echo "PENDING_WITHIN_EXPECTED=yes" || { echo "PENDING_WITHIN_EXPECTED=NO: $EXTRA"; OK=0; }
-  rm -f "$H/.rareh-pending"
-  echo "== 2. upgrade the copy"
-  rsync -a "${EXCL[@]}" "$R/" "$W/"; ai_require "$W"
-  (cd "$W" && "$PHP" artisan migrate --force --no-ansi); MIG=$?; echo "MIGRATE_EXIT=$MIG"; [ "$MIG" = 0 ] || OK=0
-  LEFT=$(pending "$W" | wc -l); echo "pending after: $LEFT"; [ "$LEFT" = 0 ] || OK=0
-  (cd "$W" && "$PHP" artisan route:cache --no-ansi && "$PHP" artisan route:clear --no-ansi >/dev/null) && echo "ROUTE_CACHE=ok" || { echo "ROUTE_CACHE=FAIL"; OK=0; }
-  smoke "$W" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" && echo "STEP2=ok" || { echo "STEP2=FAIL"; OK=0; }
-  # Information only, never a reason to pass or fail: how many of the approved accessory suggestions each shop shows without and with the new
-  # types. On this copy, rolled back there; shop numbers and counts, no names. Skipped when the list is not on the server.
-  if [ -f "$CTL/market-accessory-prices-20261226.csv" ]; then echo "== accessory suggestions on the copy, before and after RA_ACCESSORY_TYPES_SHOPS"
-    timeout 600 "$PHP" -d memory_limit=768M "$ROOT/deploy/cpanel/accessory-market-prices.php" "$W" "$CTL/market-accessory-prices-20261226.csv" count 2>&1 | tail -60; fi
-  echo "== 3. roll the code back, keep the upgraded database"
-  rsync -a --delete "${EXCL[@]}" "$L/" "$W/"
-  (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
-  smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP3=ok" || { echo "STEP3=FAIL"; OK=0; }
-  cleanup
-  if [ "$OK" = 1 ]; then echo "REHEARSAL=PASS"; git -C "$ROOT" rev-parse HEAD > "$CTL/rehearsed-rev"; else echo "REHEARSAL=FAIL"; rm -f "$CTL/rehearsed-rev"; fi
-  ;;
-
-release)
-  PRE=$H/ra-prerelease-$TS
-  [ "$(cat "$CTL/rehearsed-rev" 2>/dev/null)" = "$(git -C "$ROOT" rev-parse HEAD)" ] \
-    || { echo "FAIL: this revision has no passing rehearsal; nothing changed"; exit 1; }
-  echo "== backup"
-  mycnf "$L/.env" "$H/.rarel.cnf"
-  mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces --routines "$(envget DB_DATABASE "$L/.env")" \
-    | gzip > "$H/backups/pos-db-$TS.sql.gz"; DUMP_RC=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
-  gzip -t "$H/backups/pos-db-$TS.sql.gz" && [ "$DUMP_RC" = 0 ] && [ "$(zcat "$H/backups/pos-db-$TS.sql.gz" | grep -c 'CREATE TABLE')" -gt 50 ] \
-    || { echo "FAIL: database backup did not verify (rc=$DUMP_RC); nothing changed"; exit 1; }
-  echo "db backup ok: $(du -h "$H/backups/pos-db-$TS.sql.gz" | cut -f1), $(zcat "$H/backups/pos-db-$TS.sql.gz" | grep -c 'CREATE TABLE') tables"
-  rsync -a --exclude='/storage/' --exclude='/vendor/' --exclude='/node_modules/' "$L/" "$PRE/" && echo "code copy ok: $PRE" \
-    || { echo "FAIL: code copy failed; nothing changed"; exit 1; }
-  echo "== pending check"
-  # Pending must be the expected list, or part of it when an earlier attempt already ran some (the tables are
-  # additive and the code rollback keeps them). Anything outside the expected list stops the release.
-  pending "$L" "$R/database/migrations" > "$H/.rarel-pending"
-  sort "$EXPECTED" > "$H/.rarel-exp"
-  EXTRA=$(comm -23 "$H/.rarel-pending" "$H/.rarel-exp"); N=$(wc -l < "$H/.rarel-pending"); rm -f "$H/.rarel-pending" "$H/.rarel-exp"
-  [ -z "$EXTRA" ] || { echo "FAIL: unexpected pending migrations; nothing changed:"; echo "$EXTRA"; exit 1; }
-  echo "pending: $N of the expected $(wc -l < "$EXPECTED") migrations (the rest already ran)"
-  BEFORE=$(caches "$L"); echo "caches before: $BEFORE"
+  if [ "$ACTION" = rehearse ]; then
+    guard rehearse || { echo "REHEARSAL=FAIL"; exit 1; }
+    exit 0
+  fi
+  [ ! -e "$L/storage/framework/down" ] || exit 1
+  PLAN=$(guard backup) || exit 1
+  read -r REV MIGRATION <<< "$PLAN"
+  schema() {
+    local result
+    result=$("$PHP" "$ROOT/deploy/cpanel/release-schema.php" "$L" "$R" "$MIGRATION" "$1") &&
+      [ "$result" = SCHEMA_OK ]
+  }
+  schema before || exit 1
+  set -o pipefail
+  CNF=$(mktemp "$H/backups/.release.XXXXXXXX") || exit 1
+  trap 'rm -f "$CNF"' EXIT
+  mycnf "$L/.env" "$CNF" || exit 1
+  DBFILE=$H/backups/pos-db-$TS.sql.gz
+  [ ! -e "$DBFILE" ] || exit 1
+  mysqldump --defaults-extra-file="$CNF" --single-transaction --quick --no-tablespaces --routines "$(envget DB_DATABASE "$L/.env")" |
+    gzip > "$DBFILE" || exit 1
+  rm -f "$CNF" || exit 1
+  gzip -t "$DBFILE" && [ "$(zcat "$DBFILE" | grep -c 'CREATE TABLE')" -gt 50 ] || exit 1
+  [ -r "$L/bootstrap/cache" ] || exit 1
+  BEFORE=$(caches "$L" || true)
   rollback() {
-    echo "== ROLLBACK (code only; the new tables stay, they are additive)"
-    rsync -a --delete "${EXCL[@]}" "$PRE/" "$L/"; recache "$L" "$BEFORE"; (cd "$L" && "$PHP" artisan up --no-ansi)
-    # Assets that were replaced in public_html go back; files the release added stay (nothing old uses them).
-    [ -d "$PRE-public" ] && rsync -a "$PRE-public/" "$PUB/" && echo "public assets restored from $PRE-public"
-    smoke "$L" "${SMOKE_PAGES[@]}" && echo "ROLLED_BACK=ok" || echo "ROLLED_BACK=CHECK_NOW"
+    trap - HUP INT TERM
+    echo "== restoring only changed code, retaining additive schema"
+    if [ ! -f "$L/storage/framework/down" ]; then
+      (cd "$L" && "$PHP" artisan down --retry=30 --no-ansi) || { echo "ROLLED_BACK=CHECK_NOW"; exit 1; }
+    fi
+    guard restore && recache "$L" "$BEFORE" &&
+      (cd "$L" && "$PHP" artisan up --no-ansi) &&
+      smoke "$L" "${SMOKE_PAGES[@]}" && echo "ROLLED_BACK=ok" || echo "ROLLED_BACK=CHECK_NOW"
     exit 1
   }
-  echo "== upgrade"
-  (cd "$L" && "$PHP" artisan down --retry=30 --no-ansi)
-  rsync -a "${EXCL[@]}" "$R/" "$L/" || rollback
-  ai_require "$L"
-  echo "public assets:"; rsync -a --itemize-changes "${PUBEXCL[@]}" --backup --backup-dir="$PRE-public" "$R/public/" "$PUB/" || rollback
-  (cd "$L" && "$PHP" artisan migrate --force --no-ansi); MIG=$?; echo "MIGRATE_EXIT=$MIG"; [ "$MIG" = 0 ] || rollback
-  echo "pending after: $(pending "$L" | wc -l)"
-  recache "$L" "$BEFORE" || rollback
-  (cd "$L" && "$PHP" artisan up --no-ansi)
-  echo "== smoke"
+  trap rollback HUP INT TERM
+  (cd "$L" && "$PHP" artisan down --retry=30 --no-ansi) || exit 1
+  schema before && guard install || rollback
+  (cd "$L" && "$PHP" artisan migrate --force --no-ansi --path="database/migrations/$MIGRATION.php") || rollback
+  schema after && recache "$L" "$BEFORE" || rollback
+  (cd "$L" && "$PHP" artisan up --no-ansi) || rollback
   smoke "$L" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" || rollback
   for p in "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}"; do
-    # A single error page can be the hosting's database refusing one connection; re-check before deciding.
-    for try in 1 2 3; do
-      code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://${p%%|*}${p#*|}"); echo "  web: $code ${p%%|*}${p#*|} (try $try)"
-      case "$code" in 5*|000) sleep 10;; *) break;; esac
-    done
-    case "$code" in 5*|000) rollback;; esac
+    code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://${p%%|*}${p#*|}") || rollback
+    [[ "$code" =~ ^[23][0-9][0-9]$ ]] || rollback
   done
-  # Lets Super Admin publish a POS version only once the server runs its revision (Update POS, 18 Dec brief).
-  printf '{"rev":"%s","released_at":"%s"}\n' "$(git -C "$ROOT" rev-parse HEAD)" "$(date -u '+%FT%TZ')" > "$L/storage/app/ra-release.json"
-  echo "RELEASE=ok $(git -C "$ROOT" rev-parse HEAD)"
-  pack_copies 4 || true
+  schema after || rollback
+  trap - HUP INT TERM
+  guard finish || rollback
+  echo "RELEASE=ok $REV"
   ;;
+
 
 packcopies)
   pack_copies "$(tr -dc 0-9 < "$CTL/pack-max" 2>/dev/null | grep . || echo 5)"
@@ -377,7 +346,19 @@ starteron|starteroff)
 switches)
   # Owner-approved on/off switches only. Every line is checked against SWITCH_ALLOW before anything changes; a dated copy of
   # the .env is kept and restored if the smoke test fails. Prints only the switch names and their new values.
-  REQ=$(tr -dc 'A-Za-z0-9_=|,:\n' < "$CTL/switches" 2>/dev/null)
+  [ -f "$CTL/switches" ] && [ ! -L "$CTL/switches" ] || exit 1
+  REQ=$(tr -dc 'A-Za-z0-9_=,.:/\n-' < "$CTL/switches" 2>/dev/null) || exit 1
+  [ -f "$CTL/switches" ] && [ ! -L "$CTL/switches" ] || exit 1
+  { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; } ||
+    { rm -f "$CTL/switches"; echo "FAIL: invalid switch request"; exit 1; }
+  declare -A SEEN=()
+  while IFS= read -r LINE; do
+    [[ "$LINE" =~ ^(RA_[A-Z0-9_]+)=[a-zA-Z0-9_,.:/-]*$ || "$LINE" =~ ^(RA_QUICK_MODELS_TARGETS|RA_TESTWEB_EXTRA_SITES)=[a-zA-Z0-9_=,.:/-]*$ ]] ||
+      { rm -f "$CTL/switches"; echo "FAIL: invalid switch request"; exit 1; }
+    KEY=${LINE%%=*}
+    [ -z "${SEEN[$KEY]:-}" ] || { rm -f "$CTL/switches"; echo "FAIL: invalid switch request"; exit 1; }
+    SEEN[$KEY]=1
+  done <<< "$REQ"
   # Keep this independent from payment, exchange and legacy switches. The old
   # filtered string only selects the guard. Never use it to write a host list.
   # Each isolated pilot switch must be the only entry in its request.
@@ -509,13 +490,15 @@ switches)
   BEFORE=$(caches "$L")
   while IFS='=' read -r N V; do
     [ -n "$N" ] || continue
-    if ! setenv "$N" "$V" "$L/.env" || { { [ "$QUICK" = 1 ] || [ "$POSTCODE" = 1 ] || [ "$REVIEW" = 1 ]; } && ! grep -Fxq "$N=$V" "$L/.env"; }; then
+    if ! setenv "$N" "$V" "$L/.env" || [ "$(grep -Fxc "$N=$V" "$L/.env")" != 1 ]; then
       cp -p "$H/backups/env-$TS" "$L/.env"
       echo "ROLLED_BACK: switch write failed"; exit 1
     fi
     echo "$N=$(envget "$N" "$L/.env")"
   done <<< "$REQ"
-  recache "$L" "$BEFORE"
+  recache "$L" "$BEFORE" || {
+    cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; exit 1
+  }
   if [ -n "$EXCHANGE_KEY" ] && { [ "$(envget "$EXCHANGE_KEY" "$L/.env")" != "$EXCHANGE_VALUE" ] || ! exchange_check applied; }; then
     cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"
     echo "ROLLED_BACK: exchange configuration did not take effect"; exit 1
@@ -1754,6 +1737,6 @@ chatcheck|chattest|chatanswercheck)
   "$PHP" "$ROOT/deploy/cpanel/chat-check.php" "$L" $(case "$ACTION" in chattest) echo test;; chatanswercheck) echo answer;; esac) 2>&1 | tail -60
   ;;
 
-*) echo "unknown action: $ACTION";;
+*) echo "unknown action: $ACTION"; exit 1;;
 esac
 echo "END $(date -u '+%F %T') UTC"
