@@ -382,3 +382,9 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/admin/keep-free', [\App\Http\Controllers\RaKeepFreeController::class, 'show'])->name('ra.admin.keep-free');
     Route::post('/admin/keep-free', [\App\Http\Controllers\RaKeepFreeController::class, 'save'])->name('ra.admin.keep-free.save');
 });
+
+// Isolated review. No production route, even if a feature switch is set.
+if (app()->environment('testing')) {
+    Route::post('/pos/imei-consent/{action}', \App\Http\Controllers\RaImeiConsentController::class)
+        ->whereIn('action', ['grant', 'check', 'status', 'withdraw'])->middleware('auth');
+}
