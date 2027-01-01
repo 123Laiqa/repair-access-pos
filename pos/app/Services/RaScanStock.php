@@ -62,8 +62,9 @@ final class RaScanStock
             ?? DB::table('ra_unit_second_imeis')->where('ra_shop_id', $shop)->where('imei', $imei)->value('ra_serial_unit_id')
             ?? DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereRaw("REPLACE(REPLACE(serial, ' ', ''), '-', '') = ?", [$imei])->value('id'); // typed with spaces or dashes long ago
         if (!$id) return null;
-        if ($lock) DB::table('ra_serial_units')->where('id', $id)->lockForUpdate()->first(['id']);
-        return DB::table('ra_serial_units as u')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('ra_branches as b', 'b.id', '=', 'u.ra_branch_id')->leftJoin('ra_unit_second_imeis as s', 's.ra_serial_unit_id', '=', 'u.id')
+        if ($lock) DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('id', $id)->lockForUpdate()->first(['id']);
+        return DB::table('ra_serial_units as u')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('ra_branches as b', 'b.id', '=', 'u.ra_branch_id')
+            ->leftJoin('ra_unit_second_imeis as s', fn ($join) => $join->on('s.ra_serial_unit_id', '=', 'u.id')->on('s.ra_shop_id', '=', 'u.ra_shop_id'))
             ->where('u.ra_shop_id', $shop)->where('u.id', $id)
             ->first(['u.id', 'u.serial', 'u.status', 'u.ra_branch_id', 'u.ra_product_id', 'u.ra_sale_id', 'p.name', 'p.price_pence', 'p.is_active', 'b.name as branch', 's.imei as second']);
     }
@@ -155,7 +156,7 @@ final class RaScanStock
     {
         $start = substr($imei, 0, 8).'%';
         $n = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', 'like', $start)->groupBy('ra_product_id')->selectRaw('ra_product_id as id, COUNT(*) as n')->pluck('n', 'id')->all();
-        foreach (DB::table('ra_unit_second_imeis as s')->join('ra_serial_units as u', 'u.id', '=', 's.ra_serial_unit_id')->where('s.ra_shop_id', $shop)->where('s.imei', 'like', $start)->groupBy('u.ra_product_id')->selectRaw('u.ra_product_id as id, COUNT(*) as n')->pluck('n', 'id') as $id => $c) $n[$id] = ($n[$id] ?? 0) + $c;
+        foreach (DB::table('ra_unit_second_imeis as s')->join('ra_serial_units as u', 'u.id', '=', 's.ra_serial_unit_id')->where('s.ra_shop_id', $shop)->where('u.ra_shop_id', $shop)->where('s.imei', 'like', $start)->groupBy('u.ra_product_id')->selectRaw('u.ra_product_id as id, COUNT(*) as n')->pluck('n', 'id') as $id => $c) $n[$id] = ($n[$id] ?? 0) + $c;
         arsort($n);
         $ids = array_keys($n);
         if ($last && isset($n[$last])) $ids = array_values(array_unique([$last, ...$ids]));
@@ -243,10 +244,11 @@ final class RaScanStock
     public static function second(int $shop, int $unit, ?string $imei): void
     {
         if (!$imei) return;
+        if (!DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('id', $unit)->exists()) self::no('Phone not found in this shop.');
         $has = self::unit($shop, $imei);
         if ($has && (int) $has->id !== $unit) self::no("$imei belongs to another phone: $has->name.");
         if ($has) return;
-        DB::table('ra_unit_second_imeis')->updateOrInsert(['ra_serial_unit_id' => $unit], ['ra_shop_id' => $shop, 'imei' => $imei, 'created_at' => now()]);
+        DB::table('ra_unit_second_imeis')->updateOrInsert(['ra_serial_unit_id' => $unit, 'ra_shop_id' => $shop], ['imei' => $imei, 'created_at' => now()]);
     }
 
     /**

@@ -171,6 +171,21 @@ class RaScanStockTest extends TestCase
         $this->get('/pos/stock/in')->assertRedirect();
     }
 
+    public function test_a_mismatched_second_imei_never_crosses_shops(): void
+    {
+        [$other] = $this->make('other');
+        $first = $this->imei(1);
+        $second = $this->imei(2);
+        $this->add([[$first, $second]])->assertSessionHasNoErrors();
+        $unit = (int) $this->unit($first)->id;
+        // A stale mapping is possible because the table has no composite foreign key.
+        DB::table('ra_unit_second_imeis')->where('ra_serial_unit_id', $unit)->update(['ra_shop_id' => $other]);
+        $this->assertNull(S::unit($this->shop, $first)->second);
+        $this->assertNull(S::unit($other, $second));
+        $this->expectException(ValidationException::class);
+        S::second($other, $unit, $this->imei(3));
+    }
+
     public function test_a_manager_stays_in_their_branches_and_shops_never_mix(): void
     {
         $this->add([$this->imei(1)], ['branch_id' => $this->market], $this->manager)->assertSessionHasErrors('branch_id');
