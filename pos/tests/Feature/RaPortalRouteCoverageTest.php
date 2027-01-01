@@ -73,6 +73,8 @@ class RaPortalRouteCoverageTest extends TestCase
             'ra_portals.operator_host' => self::OPERATOR,
             'ra_portals.service_hosts' => [self::SERVICE],
             // Every path-opening flag on: ask whether a route is reachable in the intended end state.
+            'ra_sales_intake.enabled' => '1',
+            'ra_sales_intake.host' => self::STAFF,
             'ra_portals.trial_on_staff_host' => true,
             'ra_portals.customer_links_on_staff_host' => true,
             'ra_portals.machine_endpoints_on_service_hosts' => true,
@@ -80,6 +82,23 @@ class RaPortalRouteCoverageTest extends TestCase
             'ra_portals.website_media_on_portal_hosts' => true,
             'ra_portals.theme_pages_on_portal_hosts' => true,
         ]);
+    }
+
+    public function test_sales_intake_only_on_explicit_central_staff_host(): void
+    {
+        foreach ([['/sales-enquiry', 'GET'], ['/sales-enquiry', 'POST'], ['/sales-enquiry/received', 'GET']] as [$path, $method]) {
+            config(['ra_sales_intake.enabled' => true, 'ra_sales_intake.host' => self::STAFF]);
+            $this->assertTrue($this->served(self::STAFF, $path, $method));
+            foreach ([self::OPERATOR, self::SERVICE, self::UNKNOWN, 'shop.example.test', self::STAFF.':8443'] as $other) {
+                $this->assertFalse($this->served($other, $path, $method));
+                config(['ra_sales_intake.host' => $other]);
+                $this->assertFalse($this->served($other, $path, $method));
+                $this->assertFalse($this->served(self::STAFF, $path, $method));
+                config(['ra_sales_intake.host' => self::STAFF]);
+            }
+            config(['ra_sales_intake.enabled' => false]);
+            $this->assertFalse($this->served(self::STAFF, $path, $method));
+        }
     }
 
     public function test_the_sweep_sees_the_whole_route_table(): void

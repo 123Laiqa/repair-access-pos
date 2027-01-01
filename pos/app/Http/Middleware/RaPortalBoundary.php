@@ -102,6 +102,12 @@ final class RaPortalBoundary
         // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.
         $trial = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::trialOnStaffHost()
             && RaPortalHosts::trialPath($request) && strtolower($request->getHost()) === RaPortalHosts::host(RaPortalHosts::STAFF);
+        // Only the central staff address may receive sales requests, never a branded origin.
+        $sales = $portal === RaPortalHosts::STAFF && !$viaOrigin
+            && $request->is('sales-enquiry', 'sales-enquiry/received')
+            && in_array(config('ra_sales_intake.enabled'), [true, 1, '1'], true)
+            && config('ra_sales_intake.host') === RaPortalHosts::host(RaPortalHosts::STAFF)
+            && $request->getSchemeAndHttpHost() === 'https://'.config('ra_sales_intake.host');
         // A public customer link (newsletter unsubscribe, trade invite) belongs to no portal: with the
         // portals split it reaches no host at all unless the staff address serves it. A shop-branded
         // address may serve its own shop's links, so this is allowed via the origin too.
@@ -112,7 +118,7 @@ final class RaPortalBoundary
         // portals serve it; with the flag off the staff allow-list above still does, exactly as today.
         $verifiedImage = RaPortalHosts::verifiedImagesOnPortalHosts() && RaPortalHosts::verifiedImagePath($request);
         $connector = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::connectorPath($request);
-        abort_unless($common || $allowed || $trial || $customer || $verifiedImage || $connector, 404);
+        abort_unless($common || $allowed || $trial || $sales || $customer || $verifiedImage || $connector, 404);
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
         $request->attributes->set(RaPortalHosts::TRIAL_KEY, $trial);
 

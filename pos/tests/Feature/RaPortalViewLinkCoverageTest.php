@@ -91,6 +91,8 @@ class RaPortalViewLinkCoverageTest extends TestCase
             'ra_portals.operator_host' => self::OPERATOR,
             'ra_portals.service_hosts' => [self::SERVICE],
             // Every path-opening flag on: ask whether a link works in the intended end state.
+            'ra_sales_intake.enabled' => true,
+            'ra_sales_intake.host' => self::STAFF,
             'ra_portals.trial_on_staff_host' => true,
             'ra_portals.customer_links_on_staff_host' => true,
             'ra_portals.machine_endpoints_on_service_hosts' => true,

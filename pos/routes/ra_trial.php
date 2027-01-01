@@ -18,3 +18,8 @@ Route::get('/start-trial/{signup}/test-card', [T::class, 'simulated'])->whereUui
 Route::post('/start-trial/{signup}/test-card', [T::class, 'simulatedSubmit'])->whereUuid('signup')->middleware('throttle:ra-trial-payment')->name('ra.trial.simulated.submit');
 Route::get('/start-trial/{signup}/done', [T::class, 'return'])->whereUuid('signup')->middleware('throttle:ra-trial-return')->name('ra.trial.return');
 Route::get('/welcome', [T::class, 'welcome'])->middleware('auth')->name('ra.trial.welcome');
+
+// Independent, central-host-only sales intake (off unless explicitly configured).
+Route::get('/sales-enquiry', [\App\Http\Controllers\RaSalesIntakeController::class, 'form'])->middleware('throttle:30,1,sales-intake-form')->name('ra.sales.intake.form');
+Route::post('/sales-enquiry', [\App\Http\Controllers\RaSalesIntakeController::class, 'submit'])->middleware('throttle:5,60,sales-intake-submit')->name('ra.sales.intake.submit');
+Route::get('/sales-enquiry/received', [\App\Http\Controllers\RaSalesIntakeController::class, 'received'])->name('ra.sales.intake.received');
