@@ -30,6 +30,7 @@
 <button class="btn light" type="button" data-section="{{ $key }}">{{ $label }}</button>
 @endforeach
 </nav>
+@include('ra.catalog.cards', ['context' => 'library'])
 <div class="catalog-path card" data-brand-first="{{ $brandFirst ? 1 : 0 }}">
 @if($brandFirst)<label>Brand<select class="ra-liinput" id="catalogBrandName"></select></label>@endif
 <label>Device type<select class="ra-liinput" id="catalogType">@foreach($types as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach</select></label>

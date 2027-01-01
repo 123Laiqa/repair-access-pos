@@ -12,6 +12,9 @@
 @if($kind === 'models')<select id="pmBrand" class="pp-m" aria-label="Brand"></select>@endif
 <button type="button" class="pp-go" id="pmSave">Save</button></div></div>
 @if($kind !== 'models')<p class="pp-note" style="text-align:left;margin:0 0 16px">{{ $kind === 'types' ? 'Tick what your shop works with.' : 'Tick the brands you want to show.' }}</p>@endif
+@if($kind !== 'types')
+@include('ra.catalog.cards', ['context' => 'manage'])
+@endif
 <div id="pmBody"></div>
 <div class="pp-say" id="ppSay" role="alert"></div>
 <dialog id="pmDlg" aria-label="{{ $title }}"></dialog>

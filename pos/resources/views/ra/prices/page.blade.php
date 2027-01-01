@@ -20,6 +20,7 @@
 <form class="pp-find {{ $q !== '' ? 'has' : '' }}" method="GET" action="{{ route('ra.prices', ['tab' => $tab]) }}" role="search"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg><input type="search" name="q" value="{{ $q }}" maxlength="80" placeholder="Search" aria-label="Search any model"></form>
 </div></div>
 @if($tab === 'repairs')<p class="pp-note pp-m">Buy: customers buy from you. Sell: customers sell to you.</p>@endif
+@include('ra.catalog.cards', ['context' => 'prices'])
 <div class="pp-bar">
 <select id="ppType" aria-label="Device type"></select><select id="ppBrand" aria-label="Brand"></select><select id="ppModel" aria-label="Model"></select>
 @if($manage)<a class="pp-man pp-d" href="{{ \App\Services\Prices\RaPriceModels::ready() ? route('ra.prices.manage', array_filter(['kind' => 'models', 'tab' => $tab, 'type' => $data['type'], 'brand' => $data['brand']])) : route('ra.catalog2.library', ['section' => 'models', 'type' => $data['type'], 'brand' => $data['brand']]) }}"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01"/></svg>Manage models</a>@endif

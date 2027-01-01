@@ -6,6 +6,7 @@
  * Shops are named here: "24", or "all". 0 leaves every shop on the earlier price sheets.
  */
 return [
+    'card_shops' => env('RA_CATALOGUE_CARD_SHOPS', ''), // Explicit shop IDs only.
     'shops' => env('RA_PRICE_PAGE_SHOPS', '0'),
     'per_page' => ['repairs' => 25, 'buy' => 12, 'sell' => 12, 'accessories' => 25],
 

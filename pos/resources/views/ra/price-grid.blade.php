@@ -29,6 +29,7 @@
 <div class="pg-head"><div><h1>{{ \App\Support\RaSimpler::on() ? 'Parts prices' : 'Price grid' }}</h1><p>Pick a brand, then a device{{ \App\Support\RaSimpler::on() ? '' : ' (as in SPT admin)' }}. Models are down the left, parts across the top. Click a cell, type, press Enter to save. Tab moves to the next cell.</p></div>
 @if($sync)<p class="pg-note">Changes also reach SPT admin and the SPT apps within 5 minutes (POS ⇄ SPT sync).</p>@endif</div>
 
+@include('ra.catalog.cards', ['context' => 'parts'])
 <form method="GET" class="pg-bar" action="{{ route('ra.price-grid') }}">
 <label>Brand<select name="brand" onchange="if(this.form.device)this.form.device.value='';this.form.submit()">@foreach($brands as $k => $n)<option value="{{ $k }}" @selected($k === $brandKey)>{{ $n }}</option>@endforeach</select></label>
 @if($series->isNotEmpty())<label>Device<select name="device" onchange="this.form.submit()">@foreach($series as $k => $s)<option value="{{ $k }}" @selected($k === $seriesKey)>{{ $s['name'] }}</option>@endforeach</select></label>@endif
