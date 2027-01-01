@@ -38,9 +38,15 @@ class RaProductsBulkController extends RaOperationsController
         $ids = collect($products->items())->pluck('id');
         $stock = DB::table('ra_stocks')->where('ra_shop_id', $shop)->whereIn('ra_product_id', $ids)->whereIn('ra_branch_id', $branches->pluck('id'))
             ->get(['ra_product_id', 'ra_branch_id', 'quantity'])->groupBy('ra_product_id');
+        $categories = DB::table('ra_products')->where('ra_shop_id', $shop)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category');
+        if (config('ra_product_review.enabled')) {
+            $history = RaProductReviewController::reviews($r, $shop)
+                ->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $branches->pluck('id')))
+                ->whereNotNull('applied_at')->latest('applied_at')->limit(10)->get();
+            return view('ra.operations.product_selection', compact('products', 'branches', 'stock', 'categories', 'deviceFilter', 'q', 'category', 'history'));
+        }
         $models = Schema::hasTable('ra_catalog_product_details') ? DB::table('ra_catalog_product_details as d')->leftJoin('ra_catalog_devices as c', 'c.id', '=', 'd.device_id')
             ->where('d.ra_shop_id', $shop)->whereIn('d.product_id', $ids)->get(['d.product_id', 'c.device_type', 'c.brand', 'c.model'])->keyBy('product_id') : collect();
-        $categories = DB::table('ra_products')->where('ra_shop_id', $shop)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category');
         $label = fn (string $c) => self::LABELS[$c] ?? ucfirst(str_replace('_', ' ', preg_replace('/_(pence|bps)$/', '', $c)));
         $editable = array_values(array_intersect(self::EDIT, Schema::getColumnListing('ra_products')));
         $fillable = collect($editable)->mapWithKeys(fn ($c) => [$c => $label($c)])->all();
@@ -112,6 +118,7 @@ class RaProductsBulkController extends RaOperationsController
     public function save(Request $r)
     {
         $shop = $this->member($r, ['owner', 'manager']);
+        abort_if(config('ra_product_review.enabled'), 409, 'Reload Products to review changes first.');
         $saved = []; $errors = [];
         foreach (self::changes($r) as $c) $this->saveProductCell($shop, $c, $saved, $errors);
         $this->auditBulk($r, $shop, 'products.bulk_edit', $saved);

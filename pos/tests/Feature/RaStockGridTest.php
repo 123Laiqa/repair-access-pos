@@ -194,4 +194,113 @@ class RaStockGridTest extends TestCase
         $this->assertTrue((bool) DB::table('ra_shops')->where('id', $other)->value('catalogue_series_enabled'));
         $this->assertNull(DB::table('ra_shops')->where('id', $shop)->value('catalogue_level_order'));
     }
+
+    public function test_review_is_private_and_default_off_with_explicit_selection_and_exact_undo(): void
+    {
+        [$shop, $branch, $owner, $manager, $cashier] = $this->shop('Sample Repairs');
+        [$other, $foreign, $outsider] = $this->shop('Other Repairs');
+        [$a] = $this->product($shop, 'DSP-101', 'Phone', 'Sample', 'Aurora', 1250);
+        [$b] = $this->product($shop, 'DSP-102', 'Phone', 'Sample', 'Nova', 1450);
+        [$c] = $this->product($shop, 'DSP-103', 'Phone', 'Sample', 'Sol', 1800);
+        [$d] = $this->product($other, 'PRIVATE-104', 'Phone', 'Other', 'Luna');
+        $url = '/pos/products/bulk/review';
+        $input = ['ids' => [$a, $b, $c], 'field' => 'price_pence', 'price' => '18.00'];
+        $this->actingAs($owner)->post($url, $input)->assertNotFound();
+        config(['ra_product_review.enabled' => true]);
+        $this->actingAs($cashier)->post($url, $input)->assertForbidden();
+        $this->actingAs($manager)->get('/pos/products/bulk?q=Aurora')->assertOk()->assertSee('DSP-101')->assertDontSee('DSP-102')->assertDontSee('High Street');
+        $page = $this->actingAs($owner)->get('/pos/products/bulk')->assertOk()->assertDontSee('PRIVATE-104')->assertSee('Select products');
+        $this->post('/pos/products/bulk', [])->assertStatus(409);
+        foreach ([['ids'=>[]], ['ids'=>[$a,$a]], ['ids'=>[$a,$d]], ['price'=>'-1'], ['price'=>'1.009'],
+            ['field'=>'category','category'=>'Unknown'], ['field'=>'is_active']] as $bad) {
+            $this->postJson($url, $bad + $input)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('ra_product_reviews', 0);
+        $link = $this->post($url, $input)->assertRedirect()->headers->get('Location');
+        $preview = $this->get($link)->assertOk()->assertSee('2 products affected')->assertSee('£12.50')->assertSee('£18.00')->assertDontSee('DSP-103');
+        $this->assertDatabaseHas('ra_products', ['id'=>$a, 'price_pence'=>1250]);
+        $apply = ['action'=>'apply', 'confirm'=>'1'];
+        $undo = ['action'=>'undo', 'confirm'=>'1'];
+        $this->actingAs($manager)->post($link, $apply)->assertNotFound();
+        $this->actingAs($outsider)->get($link)->assertNotFound();
+        $this->post($link, $apply)->assertNotFound();
+        $this->actingAs($owner)->postJson($link, ['action'=>'apply'])->assertUnprocessable();
+        $this->postJson($link, $undo)->assertUnprocessable();
+        $this->post($link, $apply)->assertRedirect($link);
+        $receipt = $this->get($link)->assertOk()->assertSee('Undo changes');
+        $this->post($link, $apply)->assertRedirect($link);
+        $this->assertDatabaseHas('ra_products', ['id'=>$b, 'price_pence'=>1800]);
+        DB::table('ra_products')->where('id', $c)->update(['price_pence'=>2000]);
+        $this->post($link, $undo)->assertRedirect($link);
+        $this->post($link, $undo)->assertRedirect($link);
+        $this->post($link, $apply)->assertRedirect($link);
+        $this->assertDatabaseHas('ra_products', ['id'=>$a, 'price_pence'=>1250]);
+        $this->assertDatabaseHas('ra_products', ['id'=>$b, 'price_pence'=>1450]);
+        $this->assertDatabaseHas('ra_products', ['id'=>$c, 'price_pence'=>2000]);
+        $this->assertDatabaseHas('ra_products', ['id'=>$d, 'price_pence'=>1000]);
+        $this->assertSame(2, DB::table('ra_audit_logs')->where('action','like','products.review.%')->count());
+        $this->assertDatabaseCount('ra_catalog_product_details', 4);
+        config(['ra_product_review.enabled'=>false]);
+        $this->post($link, $undo)->assertNotFound();
+    }
+
+    public function test_review_stock_and_category_conflicts_roll_back_entire_batch(): void
+    {
+        [$shop, $branch, $owner, $manager] = $this->shop('Demo');
+        [$other, $foreign] = $this->shop('Elsewhere');
+        [$a] = $this->product($shop, 'A', 'Phone', 'Demo', 'One');
+        [$b] = $this->product($shop, 'B', 'Phone', 'Demo', 'Two');
+        [$c] = $this->product($shop, 'C', 'Phone', 'Demo', 'Three', 900, true);
+        DB::table('ra_products')->where('id', $c)->update(['category'=>'Parts']);
+        foreach ([$a,$b,$c] as $id) {
+            DB::table('ra_stocks')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,'ra_product_id'=>$id,'quantity'=>5]);
+        }
+        config(['ra_product_review.enabled'=>true]);
+        $url = '/pos/products/bulk/review';
+        $input = ['field'=>'quantity','branch'=>$branch,'ids'=>[$a,$b],'quantity'=>'7'];
+        $apply = ['action'=>'apply','confirm'=>'1'];
+        $undo = ['action'=>'undo','confirm'=>'1'];
+        $this->actingAs($manager)->postJson($url, $input)->assertForbidden();
+        $this->actingAs($owner)->postJson($url, ['branch'=>$foreign]+$input)->assertForbidden();
+        foreach ([['quantity'=>'-1'],['quantity'=>'1.5'],['ids'=>[$c]]] as $bad) {
+            $this->postJson($url, $bad+$input)->assertUnprocessable();
+        }
+        $link = $this->post($url, $input)->assertRedirect()->headers->get('Location');
+        $stock = DB::table('ra_stocks')->where('ra_product_id',$b);
+        $stock->update(['quantity'=>6]);
+        $this->postJson($link, $apply)->assertUnprocessable();
+        $this->assertDatabaseHas('ra_stocks',['ra_product_id'=>$a,'quantity'=>5]);
+        $this->assertDatabaseCount('ra_stock_movements',0);
+        $link = $this->post($url, $input)->assertRedirect()->headers->get('Location');
+        $this->post($link,$apply)->assertRedirect($link);
+        $this->post($link,$apply)->assertRedirect($link);
+        $this->assertDatabaseCount('ra_stock_movements',2);
+        $this->post($link,$undo)->assertRedirect($link);
+        $this->assertDatabaseCount('ra_stock_movements',4);
+        $this->assertDatabaseHas('ra_stocks',['ra_product_id'=>$b,'quantity'=>6]);
+        $decrease = ['quantity'=>'2'] + $input;
+        $link = $this->post($url, $decrease)->assertRedirect()->headers->get('Location');
+        $attempt = DB::table('ra_stripe_payment_attempts')->insertGetId([
+            'ra_shop_id'=>$shop, 'ra_branch_id'=>$branch, 'mode'=>'test', 'amount_pence'=>3000,
+            'checkout_token'=>(string) \Illuminate\Support\Str::uuid(), 'cart_snapshot'=>'[]', 'request_hash'=>str_repeat('a',64),
+        ]);
+        DB::table('ra_stripe_stock_reservations')->insert([
+            'ra_shop_id'=>$shop, 'ra_branch_id'=>$branch, 'ra_product_id'=>$b, 'quantity'=>3,
+            'ra_stripe_payment_attempt_id'=>$attempt, 'expires_at'=>now()->addHour(),
+        ]);
+        $this->postJson($url, $decrease)->assertUnprocessable();
+        $this->postJson($link, $apply)->assertUnprocessable();
+        $this->assertDatabaseHas('ra_stocks',['ra_product_id'=>$a,'quantity'=>5]);
+        $this->assertDatabaseCount('ra_stock_movements',4);
+        $data = ['ids'=>[$a,$b],'field'=>'category','category'=>'Parts'];
+        $link = $this->post($url, $data)->assertRedirect()->headers->get('Location');
+        $this->travel(16)->minutes();
+        $this->postJson($link,$apply)->assertUnprocessable();
+        $link = $this->post($url, $data)->assertRedirect()->headers->get('Location');
+        $this->post($link,$apply)->assertRedirect($link);
+        DB::table('ra_products')->where('id',$b)->update(['category'=>'Later']);
+        $this->postJson($link,$undo)->assertUnprocessable();
+        $this->assertDatabaseHas('ra_products',['id'=>$a,'category'=>'Parts']);
+        $this->assertDatabaseHas('ra_products',['id'=>$b,'category'=>'Later']);
+    }
 }

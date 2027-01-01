@@ -41,6 +41,9 @@ Route::middleware('auth')->group(function () {
     Route::patch('/pos/customers/{id}', [\App\Http\Controllers\RaOperationsController::class, 'updateCustomer'])->name('ra.customers.update');
     Route::get('/pos/products', [\App\Http\Controllers\RaOperationsController::class, 'products'])->name('ra.products');
     Route::get('/pos/products/bulk', [\App\Http\Controllers\RaProductsBulkController::class, 'index'])->name('ra.products.bulk');
+    Route::post('/pos/products/bulk/review/{review}', [\App\Http\Controllers\RaProductReviewController::class, 'commit'])->middleware('throttle:60,1')->name('ra.products.review.commit');
+    Route::get('/pos/products/bulk/review/{review}', [\App\Http\Controllers\RaProductReviewController::class, 'reviewReceipt'])->middleware('throttle:60,1')->name('ra.products.review.receipt');
+    Route::post('/pos/products/bulk/review', [\App\Http\Controllers\RaProductReviewController::class, 'preview'])->middleware('throttle:60,1')->name('ra.products.review.preview');
     Route::post('/pos/products/bulk', [\App\Http\Controllers\RaProductsBulkController::class, 'save'])->middleware('throttle:60,1')->name('ra.products.bulk.save');
     Route::get('/pos/inventory/grid', [\App\Http\Controllers\RaProductsBulkController::class, 'inventory'])->name('ra.inventory.grid');
     Route::post('/pos/inventory/grid', [\App\Http\Controllers\RaProductsBulkController::class, 'inventorySave'])->middleware('throttle:60,1')->name('ra.inventory.grid.save');
