@@ -45,6 +45,10 @@ final class Requests
         $method = strtoupper($job['method']); $route = Runner::route($method, $job['address']);
         if (!$route || $method === 'GET' || $method === 'HEAD') return ['refused' => 'There is no such job in the POS.'];
         $needs = self::needs($u, $method, $job['address'], $job['fields']); $name = (string) $route->getName();
+        if ($link->assistant==='chatgpt' && ChatGptData::needsCustomerPermission($job['address'],$job['fields'])) {
+            if (!Connector::sees((int)$u->ra_shop_id,'chatgpt')) return ['refused'=>'Customer permissions are off.'];
+            if ($needs!==HandsRules::PERSON) $needs=HandsRules::TAP;
+        }
         if ($needs === HandsRules::PERSON) {
             Connector::log($link, 'save', 'refused', $name);
             return ['refused' => 'This one is only ever done by the person themselves, in the POS. A yes to you does not change that.', 'open' => self::personPage($job['from'] ?? null)];
@@ -147,6 +151,8 @@ final class Requests
     private static function run(User $u, object $link, object $row, string $in, bool $fresh = false): array
     {
         $d = self::details($row);
+        if ($link->assistant==='chatgpt' && ChatGptData::needsCustomerPermission($d['address'],$d['fields']) && (!Connector::sees((int)$u->ra_shop_id,'chatgpt') || $in==='chat'))
+            return ['refused'=>'Customer record permissions or native approval are required.'];
         // The rules may have changed since it was written down.
         $needs = self::needs($u, $d['method'], $d['address'], $d['fields']);
         $rank = [HandsRules::NONE => 0, HandsRules::CHAT => 1, HandsRules::TAP => 2, HandsRules::PERSON => 3];

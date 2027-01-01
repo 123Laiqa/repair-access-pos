@@ -117,9 +117,9 @@ final class ChatGptConnectorTest extends ConnectorCase
         $this->assertSame('2025-11-25', $init['protocolVersion']);
         $this->assertStringContainsString('Do not send messages, make payments', $init['instructions']);
         $names = array_column($this->rpc($t, 'tools/list')->assertOk()->json('result.tools'), 'name');
-        $this->assertCount(14, $names);
+        $this->assertCount(13, $names);
         $this->assertContains('prepare_repair_booking', $names);
-        foreach (['find_pos_pages', 'get_pos_job', 'open_pos_page', 'prepare_pos_form', 'prepare_pos_job'] as $forbidden) {
+        foreach (['find_pos_pages', 'get_pos_job', 'open_pos_page', 'prepare_pos_form', 'prepare_pos_job', 'sales_summary'] as $forbidden) {
             $this->assertNotContains($forbidden, $names);
             $this->rpc($t, 'tools/call', ['name' => $forbidden, 'arguments' => ['job' => 'POST /pos/checkout']])->assertJsonPath('error.code', -32602);
         }
@@ -155,7 +155,8 @@ final class ChatGptConnectorTest extends ConnectorCase
         foreach ([1, 2] as $n) $this->assertSame('done', $this->tool($key, 'confirm_request', ['reference' => $r['reference'], 'words' => 'yes'])['status']);
         $this->assertSame(1, DB::table('ra_repairs')->where('ra_shop_id', $this->shop->id)->where('ra_branch_id', $this->a->id)->count());
         Connector::set($this->owner, 'chatgpt', 'see_data', true);
-        $this->assertStringContainsString('Our Sample', json_encode($this->tool($key, 'find_customers', ['words' => 'Our'])));
+        $this->assertSame('one', $this->tool($key, 'find_customers', ['words' => 'Our Sample'])['match']);
+        $this->assertStringNotContainsString('Our Sample', json_encode($this->tool($key, 'find_customers', ['words' => 'Our Sample'])));
         $this->assertStringNotContainsString('Other Secret Sample', json_encode($this->tool($key, 'find_customers', ['words' => 'Other'])));
         $this->assertTrue($this->tool($key, 'prepare_customer', ['customer_id' => $theirs, 'name' => 'Taken'])['_wrong']);
         Connector::set($this->owner, 'chatgpt', 'see_data', false);
@@ -182,4 +183,89 @@ final class ChatGptConnectorTest extends ConnectorCase
         $this->assertSame(1, DB::table('ra_connector_requests')->count());
     }
 
+
+    public function test_tool_annotations_are_accurate_and_auditing_is_not_weakened(): void
+    {
+        $this->configureChat();
+        $key=$this->chatKeys($this->owner)['access_token'];
+        $spec=$this->rpc($key,'tools/list')->assertOk()->json('result.tools');
+        foreach($spec as $tool) {
+            $this->assertFalse($tool['annotations']['readOnlyHint']);
+            $this->assertFalse($tool['annotations']['openWorldHint']);
+            $this->assertFalse($tool['annotations']['idempotentHint']);
+        }
+        $this->assertTrue(collect($spec)->firstWhere('name','prepare_price_change')['annotations']['destructiveHint']);
+        $before=DB::table('ra_connector_log')->count();
+        $info=$this->tool($key,'shop_info');
+        $this->assertArrayNotHasKey('person',$info);
+        $this->assertArrayNotHasKey('today',$info);
+        $this->assertArrayNotHasKey('tools_version',$info);
+        $this->assertArrayNotHasKey('branches',$info);
+        $this->assertArrayNotHasKey('id',$info['branch_in_use']);
+        $this->assertGreaterThan($before,DB::table('ra_connector_log')->count());
+        $this->assertTrue($this->tool($key,'check_request')['_wrong']);
+    }
+
+    public function test_exact_customer_match_is_minimal_and_customer_changes_need_native_approval(): void
+    {
+        $this->configureChat();
+        $id=$this->customer('Private Synthetic Record');
+        DB::table('ra_customers')->where('id',$id)->update(['phone'=>'07700900001','email'=>'private@example.test','notes'=>'not for the assistant']);
+        $key=$this->chatKeys($this->owner)['access_token'];
+        $managerKey=$this->chatKeys($this->manager)['access_token'];
+        $this->assertTrue($this->tool($key,'find_customers',['words'=>'Private Synthetic Record'])['_wrong']);
+        $this->assertTrue($this->tool($key,'prepare_customer',['name'=>'New Customer'])['_wrong']);
+        Connector::set($this->owner,'chatgpt','see_data',true);
+        $this->assertSame('none',$this->tool($key,'find_customers',['words'=>'Private'])['match']);
+        $match=$this->tool($key,'find_customers',['words'=>'private@example.test']);
+        $this->assertSame(['match'=>'one','_wrong'=>false],$match);
+        $match=$this->tool($key,'find_customers',['words'=>'private@example.test','for_record_operation'=>true]);
+        $this->assertNotEmpty($match['customer_ref']);
+        foreach(['Private Synthetic Record','07700900001','private@example.test','not for the assistant','customer_id'] as $hidden) $this->assertStringNotContainsString($hidden,json_encode($match));
+        $this->assertTrue($this->tool($managerKey,'prepare_customer',['customer_ref'=>$match['customer_ref'],'name'=>'Wrong user'])['_wrong']);
+        $this->assertTrue($this->tool($key,'prepare_customer',['customer_id'=>$id,'name'=>'Raw internal id'])['_wrong']);
+        $this->assertTrue($this->tool($key,'prepare_customer',['customer_ref'=>$match['customer_ref'],'notes'=>'unsupported'])['_wrong']);
+        $r=$this->tool($key,'prepare_customer',['customer_ref'=>$match['customer_ref'],'name'=>'New Synthetic Name']);
+        $this->assertSame('tap',$r['needs'],json_encode($r));
+        foreach(['Private Synthetic Record','07700900001','private@example.test','New Synthetic Name','customer_id'] as $hidden) $this->assertStringNotContainsString($hidden,json_encode($r));
+        $this->assertTrue($this->tool($key,'confirm_request',['reference'=>$r['reference'],'words'=>'yes'])['_wrong']);
+        $this->assertSame('Private Synthetic Record',DB::table('ra_customers')->where('id',$id)->value('name'));
+        $this->tap($this->manager,$r['reference'])->assertNotFound();
+        Connector::set($this->owner,'chatgpt','see_data',false);
+        $this->tap($this->owner,$r['reference'])->assertRedirect();
+        $this->assertSame('Private Synthetic Record',DB::table('ra_customers')->where('id',$id)->value('name'));
+    }
+
+    public function test_stock_and_repair_projections_enforce_native_branch_permissions(): void
+    {
+        $this->configureChat();
+        Connector::set($this->owner,'chatgpt','see_data',true);
+        $managerKey=$this->chatKeys($this->manager)['access_token'];
+        $tillKey=$this->chatKeys($this->till)['access_token'];
+        $product=DB::table('ra_products')->insertGetId(['ra_shop_id'=>$this->shop->id,'name'=>'Synthetic case','sku'=>'SECRET-INTERNAL-SKU','price_pence'=>500,'cost_pence'=>399,'created_at'=>now(),'updated_at'=>now()]);
+        foreach ([[$this->a,5],[$this->b,999]] as [$b,$quantity]) DB::table('ra_stocks')->insert(['ra_shop_id'=>$this->shop->id,'ra_branch_id'=>$b->id,'ra_product_id'=>$product,'quantity'=>$quantity,'created_at'=>now(),'updated_at'=>now()]);
+        $stock=$this->tool($managerKey,'look_up_stock',['words'=>'Synthetic case']);
+        $this->assertSame([['product'=>'Synthetic case','branch'=>'Main branch','physical_quantity'=>5]],$stock['stock']);
+        $this->assertStringNotContainsString('SECRET-INTERNAL-SKU',json_encode($stock));
+        $this->assertStringNotContainsString('999',json_encode($stock));
+        $this->assertTrue($this->tool($tillKey,'look_up_stock',['words'=>'Synthetic case'])['_wrong']);
+        $customer=$this->customer('Contact Must Not Echo');
+        foreach ([[$this->a,'pending'],[$this->b,'ready']] as [$b,$state]) DB::table('ra_repairs')->insert(['ra_shop_id'=>$this->shop->id,'ra_branch_id'=>$b->id,'ra_customer_id'=>$customer,'created_by'=>$this->owner->id,'device_brand'=>'Synthetic','device_model'=>'Model Test','fault'=>'Private fault notes','quote_pence'=>1234,'status'=>$state,'created_at'=>now(),'updated_at'=>now()]);
+        $repairs=$this->tool($managerKey,'find_repairs',['words'=>'Model Test']);
+        $this->assertSame([['device'=>'Synthetic Model Test','status'=>'pending']],$repairs['repairs']);
+        foreach(['Contact Must Not Echo','Private fault notes','1234','customer_id','ready'] as $hidden) $this->assertStringNotContainsString($hidden,json_encode($repairs));
+    }
+
+    public function test_chatgpt_signin_requires_native_mfa_when_enforced(): void
+    {
+        $this->configureChat();
+        config(['ra_identity.mfa_enforce'=>true]);
+        $this->withCode($this->owner);
+        [$door]=$this->door($this->chatClient(),[],self::CHAT_BACK);
+        $this->get($door)->assertRedirect(route('login'));
+        $to=$this->post(route('ra.login.submit'),['email'=>$this->owner->email,'password'=>'test-password-123456'])->assertRedirect()->headers->get('Location');
+        $this->get($door)->assertRedirect(route('ra.mfa.challenge'));
+        $this->post(route('ra.mfa.verify'),['code'=>\App\Services\RaTotp::code($this->owner->mfa_secret,(int)floor(time()/30))])->assertRedirect($to);
+        $this->get($door)->assertOk()->assertSee('Yes, connect')->assertHeader('X-Frame-Options','DENY')->assertSee('Financial reports, payments, refunds, deletes and messages are not available');
+    }
 }

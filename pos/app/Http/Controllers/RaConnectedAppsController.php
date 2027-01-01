@@ -40,7 +40,7 @@ class RaConnectedAppsController extends Controller
         $d = $r->validate(['assistant' => 'required|string|max:20', 'what' => 'required|in:enabled,see_data', 'to' => 'required|boolean']);
         Connector::set($u, $d['assistant'], $d['what'], (bool) $d['to']);
         $n = Connector::name($d['assistant']);
-        return redirect()->route('ra.connector')->with('message', $d['what'] === 'enabled' ? ($d['to'] ? "$n is on for your shop. Each person now connects with their own login." : "$n is off. Everyone was disconnected.") : ($d['to'] ? "$n can now see customer details and sales." : "$n can no longer see customer details and sales."));
+        return redirect()->route('ra.connector')->with('message', $d['what'] === 'enabled' ? ($d['to'] ? "$n is on for your shop. Each person now connects with their own login." : "$n is off. Everyone was disconnected.") : ($d['assistant']==='chatgpt' ? ($d['to'] ? 'Limited ChatGPT customer matches, repair status and stock are enabled.' : 'Limited ChatGPT customer matches, repair status and stock are disabled.') : ($d['to'] ? "$n can now see customer details and sales." : "$n can no longer see customer details and sales.")));
     }
 
     public function disconnect(Request $r, int $id)
