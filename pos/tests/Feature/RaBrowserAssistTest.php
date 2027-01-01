@@ -108,6 +108,9 @@ class RaBrowserAssistTest extends TestCase
     public function test_codes_expire_and_bad_tokens_are_refused(): void
     {
         [, $code] = $this->start($this->user('super_admin'));
+        [, $used] = $this->start($this->user('super_admin', 'second'));
+        $this->pair($used);
+        $this->postJson('/api/v1/browser-assist/pair', ['code' => $used])->assertStatus(422);
         $this->travel(11)->minutes();
         $this->postJson('/api/v1/browser-assist/pair', ['code' => $code])->assertStatus(422);
         $this->getJson('/api/v1/browser-assist/state', $this->dev(str_repeat('x', 48)))->assertUnauthorized();
@@ -197,5 +200,126 @@ class RaBrowserAssistTest extends TestCase
         $this->postJson('/api/v1/browser-assist/consent', ['view' => false, 'control' => true, 'screen' => true], $h)->assertJsonPath('session.can_screen', false)->assertJsonPath('session.can_control', false);
         $this->actingAs($admin)->getJson("/admin/browser-assist/$id/state")->assertJsonPath('screen', null)->assertJsonPath('frame', null);
         $this->assertSame(1, DB::table('ra_browser_assist_events')->where('action', 'screen_stopped')->count());
+    }
+
+    private function trial(): array
+    {
+        $this->settings(['ai_enabled' => true, 'shops_enabled' => true]);
+        DB::statement('CREATE TEMPORARY TABLE eva_test_budget (id INTEGER PRIMARY KEY, stopped INTEGER, usage TEXT)');
+        DB::table('eva_test_budget')->insert(['id' => 1, 'usage' => '{}', 'stopped' => 0]);
+        $a = $this->user('owner', 'trial-a');
+        $b = $this->user('manager', 'trial-b');
+        $assist = app(\App\Services\RaBrowserAssist::class);
+        $open = function ($user) use ($assist) {
+            [, $code] = $assist->create($user, 'ai', null);
+            [$session] = $assist->pair($code);
+            return $assist->consent($session, true, true);
+        };
+        $cap = ['tokens' => 400, 'tab_ms' => 1000, 'cloud_ms' => 2000];
+        config(['ra_browser_assist.eva_trial' => true, 'ra_browser_assist.trial_limits' => [
+            'global' => $cap, 'crm_tokens' => 100, 'request_tokens' => 200,
+            'shops' => [$a->ra_shop_id => ['tokens' => 200] + $cap, $b->ra_shop_id => $cap],
+        ]]);
+        return [app(\Tests\Support\EvaTrial::class), $a, $open($a), $b, $open($b), $assist];
+    }
+
+    private function reply(string $kind = 'read_page'): array
+    {
+        return ['model' => 'claude-sonnet-5-6', 'stop_reason' => 'tool_use',
+            'usage' => ['input_tokens' => 30, 'output_tokens' => 40, 'cache_creation_input_tokens' => 10, 'cache_read_input_tokens' => 20],
+            'content' => [['type' => 'tool_use', 'name' => 'eva_step', 'input' => ['kind' => $kind]]]];
+    }
+
+    private function denied(int $status, callable $attempt): void
+    {
+        try {
+            $attempt();
+            $this->fail('Expected denial');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            $this->assertSame($status, $e->getStatusCode());
+        }
+    }
+
+    public function test_trial_separates_tenants_modes_and_reserves_crm(): void
+    {
+        [$trial, $a, $sa, $b, $sb] = $this->trial();
+        $this->denied(403, fn () => $trial->simulate($a, $sb->id, 'tab_ms', $this->reply(), 1, false));
+        $this->denied(429, fn () => $trial->simulate($b, $sb->id, 'cloud_ms', $this->reply(), 2001, false));
+        $this->assertSame('read_page', $trial->simulate($a, $sa->id, 'tab_ms', $this->reply(), 500, false));
+        $this->denied(403, fn () => $trial->simulate($a, $sa->id, 'cloud_ms', $this->reply(), 1, false));
+        $this->denied(429, fn () => $trial->simulate($a, $sa->id, 'tab_ms', $this->reply(), 1, false));
+        $this->assertSame('scroll', $trial->simulate($b, $sb->id, 'cloud_ms', $this->reply('scroll'), 900, true));
+        $this->denied(429, fn () => $trial->simulate($b, $sb->id, 'cloud_ms', $this->reply(), 1, false));
+        $usage = json_decode(DB::table('eva_test_budget')->value('usage'), true);
+        $this->assertSame(200, $usage['global']['tokens']);
+        $this->assertSame(500, $usage[$a->ra_shop_id]['tab_ms']);
+        $this->assertSame(900, $usage[$b->ra_shop_id]['cloud_ms']);
+        $this->assertArrayNotHasKey('cloud_ms', $usage[$a->ra_shop_id]);
+        $this->assertSame(40, $usage['global']['cache_read_input_tokens']);
+    }
+
+    public function test_trial_rechecks_roles_consent_expiry_and_kill_switch(): void
+    {
+        [$trial, $a, $sa, $b, $sb, $assist] = $this->trial();
+        $run = fn () => $trial->simulate($a, $sa->id, 'tab_ms', $this->reply('scroll'), 1, true);
+        $shops = config('ra_browser_assist.trial_limits.shops');
+        config(['ra_browser_assist.trial_limits.shops' => array_fill(1, 21, [])]);
+        $this->denied(403, $run);
+        config(['ra_browser_assist.trial_limits.shops' => $shops]);
+        DB::table('eva_test_budget')->update(['stopped' => 1]);
+        $this->denied(429, $run);
+        DB::table('eva_test_budget')->update(['stopped' => 0]);
+        $this->assertSame('{}', DB::table('eva_test_budget')->value('usage'));
+        $assist->consent($sa, false, false);
+        $this->denied(403, $run);
+        $this->assertFalse($assist->find($sa->id)->can_view);
+        $b->update(['ra_role' => 'cashier']);
+        $this->denied(403, fn () => $trial->simulate($b, $sb->id, 'cloud_ms', $this->reply(), 1, false));
+        $this->travel(61)->minutes();
+        $this->denied(403, $run);
+        $this->assertSame('expired', $assist->find($sa->id)->status);
+    }
+
+    public function test_trial_denies_unapproved_and_sensitive_steps_even_if_control_was_granted(): void
+    {
+        [$trial, $a, $sa, $b, $sb] = $this->trial();
+        $this->denied(403, fn () => $trial->simulate($a, $sa->id, 'tab_ms', $this->reply('scroll'), 5, false));
+        $this->denied(403, fn () => $trial->simulate($b, $sb->id, 'cloud_ms', $this->reply('type'), 5, true));
+        $this->assertSame(200, json_decode(DB::table('eva_test_budget')->value('usage'), true)['global']['tokens']);
+    }
+
+    public function test_overrun_halts_both_modes(): void
+    {
+        [$trial, $a, $sa, $b, $sb] = $this->trial();
+        $bad = $this->reply();
+        $bad['usage']['input_tokens'] = 250;
+        $this->denied(429, fn () => $trial->simulate($a, $sa->id, 'tab_ms', $bad, 1, false));
+        $this->assertEquals(1, DB::table('eva_test_budget')->value('stopped'));
+        $this->denied(429, fn () => $trial->simulate($b, $sb->id, 'cloud_ms', $this->reply(), 1, false));
+    }
+
+    public function test_missing_usage_and_revoked_result_fail_closed(): void
+    {
+        [$trial, $a, $sa, , , $assist] = $this->trial();
+        $this->denied(502, fn () => $trial->simulate($a, $sa->id, 'tab_ms', [], 1, false));
+        $this->assertSame(200, json_decode(DB::table('eva_test_budget')->value('usage'), true)['global']['tokens']);
+        $command = $assist->queue($sa, null, true, 'read_page', []);
+        $assist->deliver($sa);
+        $assist->consent($sa, false, false);
+        $this->denied(404, fn () => $assist->result($sa, $command->id, true, 'discard'));
+    }
+
+    public function test_trial_request_and_control_are_narrow_even_after_pairing(): void
+    {
+        [$trial, $a, $sa, $b, $sb, $assist] = $this->trial();
+        $request = $trial::request();
+        $this->assertSame('claude-sonnet-5-6', $request['model']);
+        $this->assertSame(['read_page', 'scroll'], $request['tools'][0]['input_schema']['properties']['kind']['enum']);
+        $assist->consent($sa, true, false);
+        $this->denied(403, fn () => $trial->simulate($a, $sa->id, 'tab_ms', $this->reply('scroll'), 1, true));
+        $reply = $this->reply();
+        $reply['content'][0]['input']['text'] = 'synthetic';
+        $this->denied(403, fn () => $trial->simulate($b, $sb->id, 'cloud_ms', $reply, 1, true));
+        $this->assertStringNotContainsString('synthetic', DB::table('eva_test_budget')->value('usage'));
     }
 }

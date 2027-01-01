@@ -36,3 +36,9 @@ Route::prefix('api/v1/browser-assist')->withoutMiddleware([ValidateCsrfToken::cl
         Route::post('ai/sessions/{id}/commands', 'aiCommand')->whereNumber('id');
     });
 });
+
+Route::post('pos/browser-assist/eva', [\App\Http\Controllers\EvaBrowserController::class, 'approve'])
+    ->middleware(['auth','throttle:10,1,ra-eva-approve'])->name('ra.browser_assist.eva');
+Route::post('api/v1/browser-assist/eva/{op}', [\App\Http\Controllers\EvaBrowserController::class, 'device'])
+    ->whereIn('op', ['pair','run','finish','stop'])->withoutMiddleware([ValidateCsrfToken::class])
+    ->middleware('throttle:30,1,ra-eva-device');
