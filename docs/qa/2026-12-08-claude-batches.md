@@ -3163,3 +3163,17 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - **Not part of what was approved at d1377de.** Release d1377de without this and without the Make a Payment commit before it.
 - Tests: `RaPhoneAccountPagesMatchTest` (7). Every phone test together: 207 passed. Full suite: being run on this code; the result is added here when it ends.
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone. Numbers already saved stay.
+
+## 1 Jan 2027: the two account-screen changes are live (PR 532, bd0739a3)
+
+- Owner, 31 Dec 23:31 UTC: "Yes, after tests pass." This replaces the two "NOT approved" notes above.
+- Live at shops 24, 46, 47 and 48 only: Make a Payment opens on Cash; a new account's visit list has five choices and opens on 7 days.
+- Full suite on the released code: no failures, 2 skipped. `RaAgentTypedTest` now keeps its pretend ten minutes inside one day.
+- Live look (`phonepages`, nothing saved): all four shops open every page; shops 3, 19 and 44 have none of these screens, as before.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert PR 532.
+
+## 1 Jan 2027: Pay at Store for repairs at shop 39
+
+- Owner asked for it. `storepayset` changed shop 39 only, with a private copy first; online payments stay off and every other shop's rows are unchanged.
+- The test website's repair booking now reaches step 7 of 7 with Pay at Store at 390 and 1280. Nothing was submitted.
+- Rollback: `storepayundo`.
