@@ -330,4 +330,23 @@ final class RaSignedRepairActivationTest extends TestCase
             foreach($saved as $name=>$value) $_ENV[$name]=$value;
         }
     }
+
+    public function test_merchant_quote_never_enters_central_intake(): void
+    {
+        config(['ra_sales_intake.enabled'=>true, 'ra_sales_intake.host'=>'sales.example.test',
+            'ra_sales_intake.signup_since'=>'2026-01-01T00:00:00Z',
+            'services.crm'=>['installation'=>'fixture','secret'=>'fixture','url'=>'https://crm.example.test']]);
+        $this->assertTrue(\App\Services\RaSalesIntake::enabled());
+        foreach (RaQuickModels::VERIFIED as $host=>[$shop]) {
+            $this->saveModes($shop, ['postal']);
+            app(RaServiceQuote::class)->saveCharges($shop, ['postal_repair'=>['price'=>'10.00','active'=>true]]);
+            $this->signed($host, '/shop-request.php', [
+                'action'=>'repair_quote','method'=>'postal','address'=>['postcode'=>'BB11 1AA'],
+            ])->assertOk()->assertJsonPath('feePence', 1000);
+        }
+        $this->assertSame(['queued'=>0,'delivered'=>0,'failed'=>0], \App\Services\RaSalesIntake::run());
+        $this->assertDatabaseCount('ra_sales_intake_outbox', 0);
+        Http::assertNothingSent();
+        Mail::assertNothingOutgoing();
+    }
 }

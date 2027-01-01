@@ -564,3 +564,9 @@ if (!in_array(trim((string) config('ra_bank_transfer.shops')), ['', '0'], true))
     $this->info($n['sent'].' shop(s) sent, '.$n['failed'].' failed.');
 })->purpose('Tell the office CRM who has a login at each shop and their access level');
 if (!in_array(trim((string) config('ra_crm_logins.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:crm-logins')->everyFiveMinutes()->withoutOverlapping(10);
+
+// Independent of signup and checkout. No network call on customer requests.
+Artisan::command('ra:sales-intake-sync', function () {
+    $this->info(json_encode(\App\Services\RaSalesIntake::run()));
+});
+if (config('ra_sales_intake.enabled')) \Illuminate\Support\Facades\Schedule::command('ra:sales-intake-sync')->everyFiveMinutes()->withoutOverlapping(10);
