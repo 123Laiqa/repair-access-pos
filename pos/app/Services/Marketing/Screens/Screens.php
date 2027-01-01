@@ -43,7 +43,7 @@ final class Screens
     {
         $shop = (int) $u->ra_shop_id;
         $out = [['key' => 'summary', 'label' => 'Summary', 'icon' => 'grid', 'url' => route('ra.marketing.screens', [], false), 'off' => false], ...\App\Services\Marketing\Social\Social::menu($u)];
-        foreach (self::CHANNELS as $k => [$name, $icon]) if (Route::has('ra.marketing.screens.channel') && in_array($k, self::BUILT, true)) $out[] = ['key' => $k, 'label' => $name, 'icon' => $icon, 'url' => route('ra.marketing.screens.channel', $k, false), 'off' => !self::state($shop, $k)['on']];
+        foreach (self::CHANNELS as $k => [$name, $icon]) if (($k !== 'google_ads' || \App\Services\Marketing\AdsShopLink::canView($u)) && Route::has('ra.marketing.screens.channel') && in_array($k, self::BUILT, true)) $out[] = ['key' => $k, 'label' => $name, 'icon' => $icon, 'url' => route('ra.marketing.screens.channel', $k, false), 'off' => !self::state($shop, $k)['on']];
         if ($u->ra_role === 'owner') $out[] = ['key' => 'reminders', 'label' => \App\Services\RaAppWeb::noEva() ? 'Reminders' : "Eva's reminders", 'icon' => 'bell', 'url' => route('ra.marketing.reminders', [], false), 'off' => false];
         return $out;
     }
@@ -75,7 +75,7 @@ final class Screens
             case 'google_ads':
                 if (!($c = self::connection($shop, 'google_ads'))) return $no();
                 if ($c->last_error) return $wait('Needs a look');
-                return DB::table('ra_google_ads_daily')->where('ra_shop_id', $shop)->where('day', '>=', now()->subDays(3)->toDateString())->where('impressions', '>', 0)->exists() ? $yes('Running') : $wait('No ads running');
+                return DB::table('ra_google_ads_daily')->where('ra_shop_id', $shop)->where('customer_id', $c->account_id)->where('day', '>=', now()->subDays(3)->toDateString())->where('impressions', '>', 0)->exists() ? $yes('Running') : $wait('No ads running');
             case 'facebook': case 'instagram': return self::connection($shop, $k) ? $yes('Posting on') : $no();
             case 'tiktok': return self::connection($shop, $k) ? $wait('Private posts') : $no();
             case 'google_profile': return RaGbpApi::connected($shop) ? $yes('Connected') : $no();
@@ -95,8 +95,8 @@ final class Screens
     /** What a channel itself reported for these days: spent pence, seen, taps. Null is "it has not told us". */
     public static function reported(int $shop, string $k, string $from, string $to): array
     {
-        if ($k === 'google_ads' && self::connection($shop, 'google_ads')) {
-            $r = DB::table('ra_google_ads_daily')->where('ra_shop_id', $shop)->whereBetween('day', [$from, $to])->selectRaw('COUNT(*) n, SUM(cost_micros) c, SUM(impressions) i, SUM(clicks) k')->first();
+        if ($k === 'google_ads' && ($c = self::connection($shop, 'google_ads'))) {
+            $r = DB::table('ra_google_ads_daily')->where('ra_shop_id', $shop)->where('customer_id', $c->account_id)->whereBetween('day', [$from, $to])->selectRaw('COUNT(*) n, SUM(cost_micros) c, SUM(impressions) i, SUM(clicks) k')->first();
             return $r->n ? ['spent' => (int) round($r->c / 10000), 'seen' => (int) $r->i, 'taps' => (int) $r->k] : ['spent' => null, 'seen' => null, 'taps' => null];
         }
         return ['spent' => null, 'seen' => null, 'taps' => null];

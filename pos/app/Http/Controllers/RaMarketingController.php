@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\RaBranch;
 use App\Services\Marketing\Screens\Screens;
 use App\Services\RaMarketing;
+use App\Services\Marketing\AdsShopLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
 use Illuminate\Support\Facades\Schema;
@@ -20,6 +21,7 @@ class RaMarketingController extends Controller
         $u = $r->user();
         abort_unless($u && $u->ra_status === 'active' && $u->ra_shop_id && in_array($u->ra_role, $ownerOnly ? ['owner'] : ['owner', 'manager'], true), 403);
         abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);
+        if (AdsShopLink::on((int) $u->ra_shop_id)) abort_if($u->ra_support_grant_id, 403);
         return $u;
     }
 
@@ -34,6 +36,7 @@ class RaMarketingController extends Controller
     public function index(Request $r)
     {
         $u = $this->staff($r);
+        abort_if(RaMarketing::adsOn() && !AdsShopLink::canView($u), 403, 'Shop-wide Ads reports require access to every branch.');
         $shop = (int) $u->ra_shop_id;
         if (Screens::on($shop) && !$r->boolean('accounts') && !$r->query('days') && !session('message') && !session('errors')) return redirect()->route('ra.marketing.screens');
         $days = in_array((int) $r->query('days'), [7, 30], true) ? (int) $r->query('days') : 7;
@@ -74,7 +77,13 @@ class RaMarketingController extends Controller
     {
         $u = $this->staff($r, true);
         $group = RaMarketing::group($platform);
+        if ($group === 'google_ads' && AdsShopLink::on((int) $u->ra_shop_id)) abort_if($u->ra_support_grant_id, 403);
         abort_unless(RaMarketing::groupOn($group), 403);
+        if ($group === 'google_ads' && AdsShopLink::on((int) $u->ra_shop_id)) {
+            abort_unless(\App\Services\RaGoogleConnect::on() && \App\Services\RaGoogleConnect::ready('ads'), 409);
+            $r->session()->forget(AdsShopLink::SESSION);
+            return \App\Services\RaGoogleConnect::begin($r, 'ads');
+        }
         if ($group === 'google_ads' && \App\Services\RaGoogleConnect::on() && \App\Services\RaGoogleConnect::ready('ads')) return \App\Services\RaGoogleConnect::begin($r, 'ads');
         $state = Str::random(40);
         $r->session()->put('ra_marketing_oauth', ['state' => hash('sha256', $state), 'group' => $group, 'shop' => (int) $u->ra_shop_id, 'user' => $u->id, 'exp' => now()->addMinutes(15)->timestamp, 'chat' => $r->integer('chat') ?: null]);
@@ -87,6 +96,7 @@ class RaMarketingController extends Controller
     {
         $u = $this->staff($r, true);
         abort_unless(in_array($group, ['google_ads', 'meta', 'tiktok'], true) && RaMarketing::groupOn($group), 404);
+        abort_if($group === 'google_ads' && (AdsShopLink::on((int) $u->ra_shop_id) || (RaMarketing::connections((int) $u->ra_shop_id)->get('google_ads')->ads_auth_context ?? null) === 'direct'), 409);
         $s = $r->session()->pull('ra_marketing_oauth');
         $ok = $s && $s['group'] === $group && $s['shop'] === (int) $u->ra_shop_id && $s['user'] === $u->id && $s['exp'] > now()->timestamp
             && hash_equals($s['state'], hash('sha256', (string) $r->query('state')));
@@ -117,6 +127,7 @@ class RaMarketingController extends Controller
     public function syncAds(Request $r)
     {
         $u = $this->staff($r);
+        abort_unless(AdsShopLink::canView($u), 403);
         abort_unless(RaMarketing::adsOn(), 403);
         [$ok] = RaMarketing::syncAds((int) $u->ra_shop_id);
         return back()->with('message', $ok ? 'Google Ads figures updated.' : 'Google Ads could not be updated. See the message on the card.');
@@ -232,7 +243,16 @@ class RaMarketingController extends Controller
             ->map(function ($s) { $s->balance = RaMarketing::balance($s->id); return $s; });
         $spend = DB::table('ra_design_jobs')->where('status', 'done')->selectRaw('count(*) n, sum(cost_pence) cost, sum(price_pence) price')->first();
         return view('ra.marketing.admin', ['products' => DB::table('ra_design_products')->orderBy('kind')->orderBy('key')->get(), 'status' => $status,
-            'shops' => $shops, 'spend' => $spend, 'providers' => RaMarketing::DESIGN_PROVIDERS]);
+            'shops' => $shops, 'spend' => $spend, 'providers' => RaMarketing::DESIGN_PROVIDERS,
+            'adsAgencyRequests' => AdsShopLink::on() ? DB::table('ra_ads_agency_requests as a')->join('ra_shops as s', 's.id', '=', 'a.ra_shop_id')->where('a.status', 'pending')->select('a.id', 'a.customer_id', 's.name', 'a.created_at')->orderBy('a.id')->get() : collect()]);
+    }
+
+    public function reviewAdsAgency(Request $r, int $id)
+    {
+        $u = $this->superAdmin($r);
+        abort_unless(AdsShopLink::on() && !$u->ra_support_grant_id, 403);
+        AdsShopLink::review($id, (int) $u->id);
+        return back()->with('message', 'Review recorded. No Google access has been granted.');
     }
 
     public function adminProduct(Request $r)

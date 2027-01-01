@@ -30,7 +30,7 @@ final class GoogleAdsApiClient implements GoogleAdsClient
             'client_secret' => $this->client()[1], 'redirect_uri' => $redirect, 'grant_type' => 'authorization_code']);
         if (!$t->successful() || !$t->json('access_token')) throw new RuntimeException('Google did not accept the sign-in.');
         $access = (string) $t->json('access_token');
-        $ids = $this->list($access);
+        $ids = $this->list($access, (bool) ($this->config['direct_oauth'] ?? false));
         if (!$ids) throw new RuntimeException('No Google Ads account was found for this sign-in.');
         return ['access' => $access, 'refresh' => $t->json('refresh_token'), 'expires_in' => (int) $t->json('expires_in', 3600),
             'account_id' => $ids[0], 'account_name' => \App\Services\RaMarketing::adsAccountName($ids[0]), 'accounts' => $ids];
@@ -38,13 +38,13 @@ final class GoogleAdsApiClient implements GoogleAdsClient
 
     public function accounts(object $connection): array
     {
-        return $this->list($this->accessToken($connection));
+        return $this->list($this->accessToken($connection), ($connection->ads_auth_context ?? null) === 'direct');
     }
 
     /** @return list<string> */
-    private function list(string $access): array
+    private function list(string $access, bool $direct = false): array
     {
-        $r = $this->api($access)->get(self::API.$this->config['api_version'].'/customers:listAccessibleCustomers');
+        $r = $this->api($access, $direct)->get(self::API.$this->config['api_version'].'/customers:listAccessibleCustomers');
         if (!$r->successful()) throw new RuntimeException($this->problem($r));
         $ids = [];
         foreach ((array) $r->json('resourceNames') as $n) if (preg_match('/^customers\/(\d{10})$/D', (string) $n, $m)) $ids[] = $m[1];
@@ -120,10 +120,40 @@ final class GoogleAdsApiClient implements GoogleAdsClient
         $out = [];
         foreach ($this->search($connection, "SELECT call_view.resource_name, call_view.start_call_date_time, call_view.call_duration_seconds, customer.time_zone FROM call_view WHERE call_view.start_call_date_time >= '$from 00:00:00'") as $r) {
             $v = $r['callView'] ?? [];
+            if (($connection->ads_auth_context ?? null) === 'direct') {
+                $resource = $v['resourceName'] ?? '';
+                $time = $v['startCallDateTime'] ?? '';
+                $zone = $r['customer']['timeZone'] ?? '';
+                $duration = $v['callDurationSeconds'] ?? null;
+                if (!is_string($resource) || strlen($resource) > 190
+                    || !preg_match('#^customers/'.$connection->account_id.'/callViews/[A-Za-z0-9_.~-]+$#D', $resource)
+                    || !is_string($zone) || !in_array($zone, \DateTimeZone::listIdentifiers(), true)
+                    || !is_string($time) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $time)
+                    || !(is_int($duration) || is_string($duration)) || !preg_match('/^\d{1,8}$/D', (string) $duration)) continue;
+                $local = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $time, new \DateTimeZone($zone));
+                if (!$local) continue;
+                if ($local->format('Y-m-d H:i:s') !== $time) continue;
+                // Reject repeated wall times at the end of daylight saving.
+                $epoch = $local->getTimestamp();
+                foreach ($local->getTimezone()->getTransitions($epoch - 86400, $epoch + 86400) as $transition) {
+                    $alternative = $epoch + $local->getOffset() - $transition['offset'];
+                    if ($alternative !== $epoch && $local->setTimestamp($alternative)->format('Y-m-d H:i:s') === $time) continue 2;
+                }
+                $out[] = ['id' => $resource, 'at' => \Carbon\CarbonImmutable::instance($local)->utc(), 'seconds' => (int) $duration];
+                continue;
+            }
             try { $at = \Carbon\CarbonImmutable::parse((string) ($v['startCallDateTime'] ?? ''), $r['customer']['timeZone'] ?? 'Europe/London')->utc(); } catch (\Throwable) { continue; }
             if (!empty($v['resourceName']) && !empty($v['startCallDateTime'])) $out[] = ['id' => (string) $v['resourceName'], 'at' => $at, 'seconds' => (int) ($v['callDurationSeconds'] ?? 0)];
         }
         return $out;
+    }
+
+    /** Confirm exact directly accessible non-manager account, with no manager header. */
+    public function verifyDirectAdvertiser(object $connection): bool
+    {
+        if (($connection->ads_auth_context ?? null) !== 'direct' || !in_array($connection->account_id, $this->accounts($connection), true)) return false;
+        $c = $this->search($connection, 'SELECT customer.id, customer.manager FROM customer LIMIT 1')[0]['customer'] ?? [];
+        return (string) ($c['id'] ?? '') === $connection->account_id && ($c['manager'] ?? null) === false;
     }
 
     public function account(object $connection): array
@@ -175,7 +205,7 @@ final class GoogleAdsApiClient implements GoogleAdsClient
     public function ideas(object $connection, array $seeds): array
     {
         abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id), 422);
-        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.':generateKeywordIdeas',
+        $r = $this->api($this->accessToken($connection), ($connection->ads_auth_context ?? null) === 'direct')->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.':generateKeywordIdeas',
             ['language' => 'languageConstants/1000', 'geoTargetConstants' => ['geoTargetConstants/2826'], 'keywordPlanNetwork' => 'GOOGLE_SEARCH', 'pageSize' => 100, 'keywordSeed' => ['keywords' => array_slice(array_values($seeds), 0, 20)]]);
         if (!$r->successful()) throw new RuntimeException($this->problem($r));
         $out = array_map(fn ($i) => ['text' => mb_strtolower((string) ($i['text'] ?? '')), 'searches' => (int) ($i['keywordIdeaMetrics']['avgMonthlySearches'] ?? 0)], (array) $r->json('results'));
@@ -186,7 +216,7 @@ final class GoogleAdsApiClient implements GoogleAdsClient
     public function mutate(object $connection, array $operations, bool $check): array
     {
         abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id), 422);
-        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:mutate', ['mutateOperations' => $operations] + ($check ? ['validateOnly' => true] : []));
+        $r = $this->api($this->accessToken($connection), ($connection->ads_auth_context ?? null) === 'direct')->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:mutate', ['mutateOperations' => $operations] + ($check ? ['validateOnly' => true] : []));
         if (!$check && $r->serverError()) throw new \Illuminate\Http\Client\ConnectionException('Google gave an unclear answer.'); // it may have gone through
         if (!$r->successful()) throw new RuntimeException($this->problem($r));
         $names = [];
@@ -198,7 +228,7 @@ final class GoogleAdsApiClient implements GoogleAdsClient
     /** Runs one read-only report query. @return list<array> */
     private function search(object $connection, string $query): array
     {
-        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:searchStream', ['query' => $query]);
+        $r = $this->api($this->accessToken($connection), ($connection->ads_auth_context ?? null) === 'direct')->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:searchStream', ['query' => $query]);
         if (!$r->successful()) throw new RuntimeException($this->problem($r));
         $rows = [];
         foreach ((array) $r->json() as $batch) foreach (($batch['results'] ?? []) as $row) $rows[] = $row;
@@ -228,16 +258,16 @@ final class GoogleAdsApiClient implements GoogleAdsClient
         $t = Http::asForm()->timeout(20)->post(self::TOKEN_URL, ['client_id' => $this->client()[0], 'client_secret' => $this->client()[1],
             'refresh_token' => Crypt::decryptString($c->refresh_encrypted), 'grant_type' => 'refresh_token']);
         if (!$t->successful() || !$t->json('access_token')) throw new RuntimeException('Google Ads sign-in has expired. Connect it again.');
-        DB::table('ra_marketing_connections')->where('id', $c->id)->update(['token_encrypted' => Crypt::encryptString((string) $t->json('access_token')),
+        DB::table('ra_marketing_connections')->where('id', $c->id)->where('account_id', $c->account_id)->where('refresh_encrypted', $c->refresh_encrypted)->where('status', 'active')->update(['token_encrypted' => Crypt::encryptString((string) $t->json('access_token')),
             'token_expires_at' => now()->addSeconds((int) $t->json('expires_in', 3600)), 'updated_at' => now()]);
         return (string) $t->json('access_token');
     }
 
-    private function api(string $token)
+    private function api(string $token, bool $direct = false)
     {
         // Google retired developer tokens on 9 Sep 2026: access now follows the Cloud project. Sent only if one is still set.
         $headers = empty($this->config['developer_token']) ? [] : ['developer-token' => (string) $this->config['developer_token']];
-        if (!empty($this->config['login_customer_id'])) $headers['login-customer-id'] = preg_replace('/\D/', '', (string) $this->config['login_customer_id']);
+        if (!$direct && !empty($this->config['login_customer_id'])) $headers['login-customer-id'] = preg_replace('/\D/', '', (string) $this->config['login_customer_id']);
         return Http::withToken($token)->withHeaders($headers)->acceptJson()->timeout(30);
     }
 }

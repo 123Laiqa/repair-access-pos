@@ -9,5 +9,6 @@ Route::middleware('auth')->prefix('pos/google')->controller(C::class)->name('ra.
     Route::get('/', 'index');
     Route::post('/connect/{service}', 'start')->whereIn('service', \App\Services\RaGoogleConnect::SERVICES)->middleware('throttle:10,1,ra-google-connect')->name('.start');
     Route::get('/return', 'finish')->middleware('throttle:10,1,ra-google-connect')->name('.return');
+    Route::post('/ads-agency/withdraw', 'withdrawAgency')->name('.ads-agency.withdraw');
     Route::post('/ads-account', 'chooseAds')->middleware('throttle:10,1,ra-google-connect')->name('.ads-account');
 });

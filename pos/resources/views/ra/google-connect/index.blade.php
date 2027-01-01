@@ -25,7 +25,10 @@
 <p style="margin:0"><span class="badge">Connected</span> {{ $s['detail'] }}</p>
 @if($s['problem'])<p class="muted" style="margin:0"><b>Last problem:</b> {{ $s['problem'] }}</p>@endif
 <div class="actions" style="margin-top:auto">@if($ready[$key])<a class="btn light" href="{{ route($manage) }}">Manage</a>@endif
-@if($key === 'ads' && $isOwner && $ready[$key])<a class="btn light" href="{{ route('ra.google-connect', ['choose' => 'ads']) }}">Change account</a>@endif</div>
+@if($key === 'ads' && $isOwner && $ready[$key] && $stagedAds)
+<form method="POST" action="{{ route('ra.google-connect.start', 'ads') }}">@csrf<button class="btn light">Verify or change advertiser</button></form>
+@if($adsRequest)<form method="POST" action="{{ route('ra.google-connect.ads-agency.withdraw') }}">@csrf<p>Team access request pending human review; no Google permission has been granted.</p><button class="btn light">Withdraw request</button></form>@endif
+@elseif($key === 'ads' && $isOwner && $ready[$key])<a class="btn light" href="{{ route('ra.google-connect', ['choose' => 'ads']) }}">Change account</a>@endif</div>
 @elseif(!$ready[$key])
 <p class="muted" style="margin:auto 0 0">Coming soon. Repair Access is finishing the set-up with Google.</p>
 @elseif($isOwner)
@@ -43,6 +46,10 @@
 <div class="card" id="ads-account" style="margin-top:14px"><h2>Choose your Google Ads account</h2>
 <form method="POST" action="{{ route('ra.google-connect.ads-account') }}">@csrf
 @foreach($accounts as $a)<label style="display:flex;align-items:center;gap:10px;margin:10px 0"><input type="radio" style="width:20px;height:20px;min-height:0;margin:0;flex:none" name="account" value="{{ $a }}" required @checked($a === $current)> {{ \App\Services\RaMarketing::adsAccountName($a) }}</label>@endforeach
+@if($stagedAds)
+<p>Choose the advertiser that exclusively belongs to this shop, not a manager account. Your existing connection stays unchanged until verified.</p>
+<label><input type="checkbox" name="request_agency" value="1"> Request our team’s Google Ads manager access for human review (optional). No access is granted by this request.</label>
+@endif
 <button class="btn primary" type="submit">Use this account</button></form></div>
 @endif
 

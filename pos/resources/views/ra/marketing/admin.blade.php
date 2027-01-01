@@ -30,4 +30,11 @@
 <select name="shop_id" required>@foreach($shops as $s)<option value="{{ $s->id }}">{{ $s->name }} ({{ $gbp($s->balance) }})</option>@endforeach</select>
 <input type="number" name="amount" step="0.01" placeholder="Amount £ (minus to take off)" required> <input name="note" placeholder="Invoice or reason" required>
 <button class="btn primary" type="submit">Update balance</button></form></div>
+@if($adsAgencyRequests->isNotEmpty())
+<div class="card"><h2>Requested Google Ads access</h2><p>Review the verified shop and advertiser. This only records review; it does not send an invitation or grant permissions.</p>
+@foreach($adsAgencyRequests as $a)
+<form method="POST" action="{{ route('ra.admin.marketing.ads-agency.review', $a->id) }}">@csrf
+<p>{{ $a->name }} · {{ $a->customer_id }}</p><button class="btn light">Record human review (no grant)</button></form>
+@endforeach</div>
+@endif
 @endsection

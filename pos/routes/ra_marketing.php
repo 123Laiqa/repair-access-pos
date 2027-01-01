@@ -35,6 +35,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/admin/marketing/plans', [P::class, 'adminPlans'])->name('ra.admin.marketing.plans');
     Route::post('/admin/marketing/plans', [P::class, 'adminSavePlan'])->name('ra.admin.marketing.plans.save');
     Route::post('/admin/marketing/plan-requests/{id}', [P::class, 'adminDecide'])->whereNumber('id')->name('ra.admin.marketing.plans.decide');
+    Route::post('/admin/marketing/ads-agency/{id}/review', [M::class, 'reviewAdsAgency'])->whereNumber('id')->name('ra.admin.marketing.ads-agency.review');
     Route::get('/admin/marketing', [M::class, 'adminIndex'])->name('ra.admin.marketing');
     Route::post('/admin/marketing/products', [M::class, 'adminProduct'])->name('ra.admin.marketing.product');
     Route::post('/admin/marketing/credits', [M::class, 'adminCredit'])->name('ra.admin.marketing.credit');
