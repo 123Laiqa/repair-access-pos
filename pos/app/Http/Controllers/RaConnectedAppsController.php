@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\Connector\{Connector, Links, Requests, Runner, Tools};
+use App\Services\Connector\{ChatGptConnector, Connector, Links, Requests, Runner, Tools};
 use App\Services\RaSignInMemory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Crypt, DB};
@@ -40,7 +40,7 @@ class RaConnectedAppsController extends Controller
         $d = $r->validate(['assistant' => 'required|string|max:20', 'what' => 'required|in:enabled,see_data', 'to' => 'required|boolean']);
         Connector::set($u, $d['assistant'], $d['what'], (bool) $d['to']);
         $n = Connector::name($d['assistant']);
-        return redirect()->route('ra.connector')->with('message', $d['what'] === 'enabled' ? ($d['to'] ? "$n is on for your shop. Each person now connects with their own login." : "$n is off. Everyone was disconnected.") : ($d['to'] ? "$n can now see customer details and sales." : "$n can no longer see customer details and sales."));
+        return redirect()->route('ra.connector')->with('message', $d['what'] === 'enabled' ? ($d['to'] ? "$n is on for your shop. Each person now connects with their own login." : "$n is off. Everyone was disconnected.") : ($d['assistant']==='chatgpt' ? ($d['to'] ? 'Limited ChatGPT customer matches, repair status and stock are enabled.' : 'Limited ChatGPT customer matches, repair status and stock are disabled.') : ($d['to'] ? "$n can now see customer details and sales." : "$n can no longer see customer details and sales.")));
     }
 
     public function disconnect(Request $r, int $id)
@@ -72,6 +72,8 @@ class RaConnectedAppsController extends Controller
         $err = match (true) {
             $q('response_type') !== 'code' => 'unsupported_response_type',
             $q('code_challenge_method') !== 'S256' || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $q('code_challenge')) => 'invalid_request',
+            $client->assistant === 'chatgpt' && !ChatGptConnector::exactResource($q('resource')) => 'invalid_target',
+            $client->assistant === 'chatgpt' && $q('scope') !== 'pos' => 'invalid_scope',
             $q('resource') !== '' && rtrim($q('resource'), '/') !== Connector::url() => 'invalid_target',
             strlen($q('state')) > 2000 => 'invalid_request',
             default => null,
@@ -79,7 +81,7 @@ class RaConnectedAppsController extends Controller
         if ($err) return self::back($q('redirect_uri'), ['error' => $err], $q('state'));
         return self::page('ra.connector.ask', ['name' => $name, 'program' => $client->name, 'user' => $u, 'shop' => DB::table('ra_shops')->where('id', $u->ra_shop_id)->value('name'), 'see' => Connector::sees((int) $u->ra_shop_id, $client->assistant),
             'local' => !in_array($q('redirect_uri'), Connector::assistants()[$client->assistant]['redirects'], true),
-            'ask' => Crypt::encryptString(json_encode(['u' => $u->id, 'c' => $client->client_id, 'r' => $q('redirect_uri'), 'h' => $q('code_challenge'), 's' => $q('state'), 't' => now()->timestamp]))]);
+            'ask' => Crypt::encryptString(json_encode(['u' => $u->id, 'c' => $client->client_id, 'r' => $q('redirect_uri'), 'h' => $q('code_challenge'), 's' => $q('state'), 't' => now()->timestamp, 'resource' => $q('resource')]))]);
     }
 
     public function allow(Request $r)
@@ -91,6 +93,7 @@ class RaConnectedAppsController extends Controller
         $client = is_array($a) ? Links::client($a['c'], $a['r']) : null;
         if (!$client || $a['u'] !== $u->id || $a['t'] < now()->subMinutes(30)->timestamp) return self::page('ra.connector.ask', ['no' => 'This page was open too long. Start again from the assistant.'], 400);
         if ($r->input('yes') !== '1') return self::back($a['r'], ['error' => 'access_denied'], $a['s']);
+        if ($client->assistant === 'chatgpt' && !ChatGptConnector::exactResource((string) ($a['resource'] ?? ''))) return self::back($a['r'], ['error' => 'invalid_target'], $a['s']);
         if (!Connector::on((int) $u->ra_shop_id, $client->assistant) || !Connector::eligible($u)) return self::page('ra.connector.ask', ['no' => 'This can\'t be connected now.', 'manage' => (bool) Connector::offers($u)], 403);
         return self::back($a['r'], ['code' => Links::code($u, $client, $a['r'], $a['h'])], $a['s']);
     }
