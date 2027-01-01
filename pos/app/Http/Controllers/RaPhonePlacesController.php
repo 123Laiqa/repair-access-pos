@@ -65,6 +65,29 @@ class RaPhonePlacesController extends RaPhoneTradeController
                 'title' => $pending ? 'Phones with technicians' : 'Returned by technicians',
                 'description' => $pending ? 'Latest recorded move for each phone still with a technician.' : 'One line per phone leaving a technician. A move does not confirm a successful repair.']) : $list;
         }
+        if ($r->query('view') === 'batches') {
+            abort_unless(OldWords::for($r->user()), 404);
+            abort_unless($r->user()->ra_role === 'owner', 403);
+            abort_if(DB::table('ra_branches')->where('ra_shop_id', $shop)->whereNotIn('id', $this->ids($branches))->exists(), 403);
+            $dates = $r->validate(['from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
+            $log = DB::table('ra_audit_logs as a')
+                ->leftJoin('users as w', fn ($j) => $j->on('w.id', '=', 'a.actor_id')->where('w.ra_shop_id', $shop))
+                ->where('a.ra_shop_id', $shop)->where('a.action', 'phones.moved')
+                ->when($dates['from'] ?? null, fn ($q, $date) => $q->where('a.created_at', '>=', PhoneMoves::day($date)))
+                ->when($dates['until'] ?? null, fn ($q, $date) => $q->where('a.created_at', '<', PhoneMoves::day($date, 1)))
+                ->orderByDesc('a.id')->limit(PhoneList::MAX)->get(['a.id', 'a.created_at', 'a.details', 'w.name']);
+            $data = $log->map(function ($row) {
+                $details = json_decode((string) $row->details, true);
+                $moved = $details['moved'] ?? null;
+                return ['id' => $row->id, 'at' => $row->created_at, 'by' => $row->name ?? 'Unavailable',
+                    'moved' => is_int($moved) && $moved >= 0 ? $moved : 'Unavailable'];
+            });
+            $list = PhoneList::show($r, 'movement-batches', ['id' => ['Audit ID'], 'at' => ['When', 'time'],
+                'by' => ['By'], 'moved' => ['Total items moved']], $data, ['keep' => ['view' => 'batches'],
+                'choices' => ['from' => ['From', 'date', $dates['from'] ?? ''], 'until' => ['Until', 'date', $dates['until'] ?? '']]]);
+            return is_array($list) ? view('ra.phones.matched_list', $list + ['title' => 'Movement operations',
+                'description' => 'Shop-wide updates from the move form. Zero means the update did not move any devices. Individual events have separate IDs.']) : $list;
+        }
         $d = $r->validate(['view' => 'nullable|in:day,model,place,tech', 'to' => 'nullable|in:'.implode(',', array_keys($places)), 'from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
         $q = PhoneMoves::log($shop, $this->ids($branches), $d)->where('u.ra_shop_id', $shop)->where('p.ra_shop_id', $shop);
         $detail = OldWords::for($r->user()) && ($d['view'] ?? '') === 'model';
@@ -97,10 +120,14 @@ class RaPhonePlacesController extends RaPhoneTradeController
                 ['choices' => $choices, 'sum' => ['n'], 'empty' => 'No moves yet.']);
             return is_array($list) ? view('ra.phones.moves', $list + ['totals' => collect()]) : $list;
         }
-        $list = PhoneList::show($r, 'phone-moves', (OldWords::for($r->user()) ? ['id' => ['Event ID']] : []) + ['at' => ['Date', 'time'], 'serial' => ['IMEI'], 'name' => ['Item'], 'was' => ['From'], 'now' => ['To'], 'note' => ['Note'], 'person' => ['By']],
-            $rows->map(fn ($m) => ['id' => (string) $m->id, 'at' => $m->created_at, 'serial' => $m->serial, 'name' => $m->name, 'was' => $m->was, 'now' => $m->now, 'note' => $m->note, 'person' => $m->person, '_to' => ['serial' => route('ra.phones.find', ['q' => $m->serial])]]),
+        $matched = OldWords::for($r->user());
+        $list = PhoneList::show($r, 'phone-moves', ($matched ? ['id' => ['Event ID'], 'units' => ['Items per event', 'num']] : []) + ['at' => ['Date', 'time'], 'serial' => ['IMEI'], 'name' => ['Item'], 'was' => ['From'], 'now' => ['To'], 'note' => ['Note'], 'person' => ['By']],
+            $rows->map(fn ($m) => ['id' => (string) $m->id, 'units' => 1,
+                '_do' => $matched ? [['View IMEI history', route('ra.phones.find', ['q' => $m->serial]), 'eye', []]] : [], 'at' => $m->created_at, 'serial' => $m->serial, 'name' => $m->name, 'was' => $m->was, 'now' => $m->now, 'note' => $m->note, 'person' => $m->person, '_to' => ['serial' => route('ra.phones.find', ['q' => $m->serial])]]),
             ['choices' => $choices, 'empty' => 'No moves yet.']);
-        return is_array($list) ? view('ra.phones.moves', $list + ['totals' => (clone $q)->groupBy('e.was', 'e.now')->orderByRaw('COUNT(*) DESC')->limit(20)->selectRaw('e.was, e.now, COUNT(*) as n')->get()]) : $list;
+        return is_array($list) ? view('ra.phones.moves', $list + ['operations' => $matched && $r->user()->ra_role === 'owner'
+            && !DB::table('ra_branches')->where('ra_shop_id', $shop)->whereNotIn('id', $this->ids($branches))->exists(),
+            'totals' => (clone $q)->groupBy('e.was', 'e.now')->orderByRaw('COUNT(*) DESC')->limit(20)->selectRaw('e.was, e.now, COUNT(*) as n')->get()]) : $list;
     }
 
     // ---------------------------------------------------------------- deliveries that take several goes
@@ -184,8 +211,16 @@ class RaPhonePlacesController extends RaPhoneTradeController
                 ? ['contact' => ['Contact'], 'goods' => ['Goods', 'money'], 'less' => ['Discount', 'money'], 'plus' => ['Extra charges', 'money']]
                 : ['less' => ['Retained', 'money'], 'net' => ['Net', 'money']];
         }
-        $list = PhoneList::show($r, 'phone-returns', $adjustments + ['id' => ['Return'], 'on' => ['Date', 'day'], 'who' => ['From or to'], 'units' => ['Phones', 'num'], 'other' => ['Accessories', 'num'], 'pence' => ['Amount', 'money'], 'place' => ['Went to'], 'reason' => ['Reason'], 'person' => ['User']],
+        $categories = [];
+        $reasons = [];
+        if (OldWords::for($r->user()) && $kind === 'customer') {
+            $categories = ['category' => ['Return reason category'], 'refund' => ['Refund method']];
+            $reasons = \App\Services\Phones\MatchedRecords::reasons($shop, $rows);
+        }
+        $list = PhoneList::show($r, 'phone-returns', $adjustments + $categories + ['id' => ['Return'], 'on' => ['Date', 'day'], 'who' => ['From or to'], 'units' => ['Phones', 'num'], 'other' => ['Accessories', 'num'], 'pence' => ['Amount', 'money'], 'place' => ['Went to'], 'reason' => ['Reason'], 'person' => ['User']],
             $rows->map(fn ($t) => [
+                'category' => $reasons[$t->id] ?? 'Unavailable',
+                'refund' => PhoneReturns::MONEY[$t->money] ?? 'Unavailable',
                 'contact' => $t->supplier_phone ?: $t->supplier_email,
                 'goods' => $t->pence + ($t->less_pence ?? 0) - ($t->plus_pence ?? 0),
                 'less' => $t->kind === 'supplier' ? ($t->less_pence ?? 0) : ($t->kept_pence ?? 0),

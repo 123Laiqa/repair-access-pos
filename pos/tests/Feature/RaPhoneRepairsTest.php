@@ -179,9 +179,22 @@ class RaPhoneRepairsTest extends TestCase
         $this->hand([$a => '20', $b => '30'], 5000, ['expect_back' => 5000])->assertStatus(422)->assertJsonValidationErrors('back_by');
         $this->assertSame([1, 0, 5000], [DB::table('ra_sales')->count(), DB::table('ra_sale_refunds')->count(), (int) DB::table('ra_repairs')->where('id', $a)->value('quote_pence')]);
         $this->hand([$a => '20', $b => '30'], 5000, ['expect_back' => 5000, 'back_by' => 'cash'])->assertOk();
+        config(['ra_phone_layout.match' => (string) $this->shop, 'ra_financial.actions_enabled' => false]);
+        $this->actingAs($this->owner)->get('/pos/phones/dashboard')->assertOk()->assertSee('Repair refunds')
+            ->assertViewHas('over', fn ($rows) => array_sum(array_column($rows, 3)) === 5000);
+        $this->assertStringContainsString('50.00', $this->get('/pos/phones/dashboard?chart=sales')->assertOk()->streamedContent());
         $this->assertSame([5000, 'completed'], [(int) DB::table('ra_sale_refunds')->value('amount_pence'), DB::table('ra_sale_refunds')->value('status')]);
         $this->assertSame([2000, 3000], array_map(fn ($id) => \App\Services\Till\RaTillExtras::repairPaid(DB::table('ra_repairs')->where('id', $id)->first()), [$a, $b]));
         $this->assertSame(0, (int) DB::table('ra_stocks')->sum('quantity'));
+        $query = fn () => \App\Services\Phones\MatchedRecords::repairRefunds($this->shop, [$this->branch->id])->count();
+        $this->assertSame(0, \App\Services\Phones\MatchedRecords::repairRefunds($this->shop, [])->count());
+        DB::table('ra_sale_refunds')->update(['status' => 'pending']);
+        $this->assertSame(0, $query());
+        DB::table('ra_sale_refunds')->update(['status' => 'completed']);
+        $this->assertSame(1, $query());
+        // A missing repair link must not turn a general refund into a repair refund.
+        DB::table('ra_till_extras')->where('ra_repair_id', $a)->update(['ra_repair_id' => null]);
+        $this->assertSame(0, $query());
     }
 
     public function test_a_repair_can_go_on_the_customers_account_and_its_own_checks_still_hold(): void

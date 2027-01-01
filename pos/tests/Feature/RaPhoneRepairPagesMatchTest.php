@@ -268,7 +268,7 @@ class RaPhoneRepairPagesMatchTest extends TestCase
         // C71 and C72
         $who = $this->html($this->owner, '/pos/phones/user-activity');
         $this->inOrder(['Users Activity', 'What each person did in the POS.'], $this->words($who));
-        $this->assertSame(['Created At', 'user', 'Description', 'Area'], $this->heads($who));
+        $this->assertSame(['Created At', 'user', 'Description', 'Staff account ID', 'Action', 'IP address', 'Area'], $this->heads($who));
         $this->inOrder(['WhatsApp Log', 'Who was sent an invoice'], $this->words($this->html($this->owner, '/pos/accounts/sent')));
 
         // C73: the old name and the old words over the box. It still says, truly, that it uses no AI.
@@ -304,6 +304,7 @@ class RaPhoneRepairPagesMatchTest extends TestCase
         foreach ($urls as $url) {
             $expected = $this->posts($this->html($this->owner, $url));
             if ($url === '/pos/phones/moves') {
+                $expected[0][] = 'f[units]';
                 $expected[0][] = 'f[id]'; // additional GET filter only
                 sort($expected[0]);
             }

@@ -557,16 +557,16 @@ final class PhoneStock
         if (!$u) return null;
         $line = [];
         $who = fn ($id) => (int) $id;
-        foreach (DB::table('ra_stock_movements as m')->leftJoin('ra_branches as b', 'b.id', '=', 'm.ra_branch_id')->where('m.ra_shop_id', $shop)->where('m.serial', $u->serial)->orderBy('m.id')->get(['m.*', 'b.name as branch']) as $m)
+        foreach (DB::table('ra_stock_movements as m')->leftJoin('ra_branches as b', 'b.id', '=', 'm.ra_branch_id')->where('m.ra_shop_id', $shop)->whereIn('m.ra_branch_id', $branches)->where('m.serial', $u->serial)->orderBy('m.id')->get(['m.*', 'b.name as branch']) as $m)
             $line[] = [$m->created_at, $m->quantity_change > 0 ? 'In' : 'Out', ucfirst(str_replace('_', ' ', $m->reason)), $m->branch, $m->ra_sale_id, $who($m->user_id)];
         $words = ['stock-in' => 'Stock in', 'cost' => 'Extra cost added', 'cost-off' => 'Extra cost taken off', 'info' => 'Extra info changed', 'sale' => 'Sale price changed', 'purchase' => 'Purchase price changed', 'move' => 'Moved', 'grade' => 'Grade or colour changed'];
         foreach (DB::table('ra_unit_events')->where('ra_shop_id', $shop)->where('ra_serial_unit_id', $u->id)->orderBy('id')->get() as $e)
             $line[] = [$e->created_at, $words[$e->kind] ?? ucfirst(str_replace('-', ' ', $e->kind)), trim(($e->was !== null && $e->now !== null ? "$e->was to $e->now" : ($e->now ?? $e->was ?? '')).($e->note ? ($e->was !== null || $e->now !== null ? ', ' : '').$e->note : '')), null, null, $who($e->user_id)];
         usort($line, fn ($a, $b) => strcmp((string) $b[0], (string) $a[0]));
-        $names = DB::table('users')->whereIn('id', array_filter(array_unique(array_column($line, 5))))->pluck('name', 'id');
+        $names = DB::table('users')->where('ra_shop_id', $shop)->whereIn('id', array_filter(array_unique(array_column($line, 5))))->pluck('name', 'id');
         return ['u' => $u, 'line' => array_map(fn ($l) => array_replace($l, [5 => $names[$l[5]] ?? '']), $line),
-            'costs' => DB::table('ra_unit_costs')->where('ra_serial_unit_id', $u->id)->whereNull('removed_at')->orderByDesc('id')->get(),
+            'costs' => DB::table('ra_unit_costs')->where('ra_shop_id', $shop)->where('ra_serial_unit_id', $u->id)->whereNull('removed_at')->orderByDesc('id')->get(),
             'sales' => DB::table('ra_sale_lines as l')->join('ra_sales as s', 's.id', '=', 'l.ra_sale_id')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->leftJoin('ra_sale_extras as e', 'e.ra_sale_id', '=', 's.id')
-                ->where('s.ra_shop_id', $shop)->where('l.ra_serial_unit_id', $u->id)->orderByDesc('s.id')->get(['s.id', 's.created_at', 's.status', 'l.line_pence', 'c.name as customer', 'e.sale_type'])];
+                ->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('l.ra_serial_unit_id', $u->id)->orderByDesc('s.id')->get(['s.id', 's.created_at', 's.status', 'l.line_pence', 'c.name as customer', 'e.sale_type'])];
     }
 }

@@ -137,6 +137,112 @@ class RaPhoneMatchTest extends TestCase
         $this->get($rates)->assertNotFound();
     }
 
+    public function test_read_only_flags_tax_and_seller_tools(): void
+    {
+        config(['ra_financial.actions_enabled' => false, 'ra_seller_id.shops' => '0', 'ra_price_page.shops' => '0']);
+        $this->actingAs($this->owner)->get('/pos/phones/trade-in')->assertOk()->assertDontSee('id="sid-phone"', false);
+        $this->get('/pos/phones/orders/new')->assertOk()->assertDontSee('<th>Tax Cat</th>', false);
+        $shop = $this->shop;
+        DB::table('ra_shops')->where('id', $shop)->update(['business_mode' => 'trade', 'status' => 'approved']);
+        foreach (['buying-tools', 'damaged-stock'] as $feature) {
+            DB::table('ra_feature_preferences')->insert(['ra_shop_id' => $shop, 'feature' => $feature, 'enabled' => 1]);
+        }
+        config(['ra_seller_id.shops' => (string) $shop, 'ra_price_page.shops' => (string) $shop, 'ra_price_grids.enabled' => true]);
+        DB::table('ra_tax_settings')->insert(['ra_shop_id' => $shop, 'vat_registration_status' => 'registered', 'vat_number' => 'GB123456789', 'margin_scheme_enabled' => 1]);
+        $this->get('/pos/phones/orders/new')->assertOk()->assertDontSee('<th>Tax Cat</th>', false);
+        DB::table('ra_branch_tax_settings')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $this->branch->id, 'vat_registration_status' => 'registered', 'tax_treatment' => 'margin_preparation', 'vat_number' => 'GB123456789']);
+        $this->get('/pos/phones/orders/new')->assertOk()->assertSeeInOrder(['<th>Tax Cat</th>', '<th>Category</th>', '<th>Make</th>', '<th>Model</th>', '<th>Grade</th>'], false);
+        $this->get('/pos/phones/trade-in')->assertOk()->assertSee('id="sid-phone"', false)->assertSee('id="sid-code"', false);
+        $this->get('/pos/phones')->assertOk()->assertSeeInOrder(['Non-IMEI Broken Stock', 'B2B IMEI', 'B2B Non-IMEI Items', 'Stock Alert', 'Non-IMEI Items']);
+        foreach (['ra.damaged-stock.index', 'ra.price-lists.trade', 'ra.buying.low'] as $name) $this->get(route($name))->assertOk();
+        $this->actingAs($this->other)->get('/pos/phones/trade-in')->assertOk()->assertDontSee('id="sid-phone"', false);
+        $this->assertFalse(config('ra_financial.actions_enabled'));
+    }
+
+    public function test_explicit_model_links_and_actor_history_only(): void
+    {
+        config(['ra_financial.actions_enabled' => false]);
+        $shop = $this->shop;
+        $device = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $shop, 'brand' => 'Apple', 'model' => 'Testmodel']);
+        $this->stock($this->owner, $this->branch->id, 1, 2, 'Testmodel', 'A', '120');
+        $this->stock($this->owner, $this->second->id, 3, 1, 'Testmodel', 'B', '100');
+        foreach ([$shop, $this->other->ra_shop_id] as $id) {
+            $item = DB::table('ra_products')->insertGetId(['ra_shop_id' => $id, 'name' => 'Test case', 'sku' => 'CASE', 'price_pence' => 1]);
+            DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $id, 'product_id' => $item, 'device_id' => $device, 'channel' => 'accessory']);
+        }
+        $this->actingAs($this->owner)->get('/pos/phones/names?of=model')->assertOk()
+            ->assertViewHas('list', fn ($list) => $list->first()['linked'] === 1 && $list->first()['ever'] === 3);
+        $units = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->orderBy('id')->pluck('id');
+        $labels = ['layout' => 'a4_65', 'copies' => 1, 'as' => 'csv', 'units' => $units->implode(',')];
+        $csv = $this->actingAs($this->manager)->post('/pos/phones/labels', $labels)->assertOk()->streamedContent();
+        $this->assertStringContainsString($this->imei(1), $csv);
+        $this->assertStringNotContainsString($this->imei(3), $csv);
+        $this->actingAs($this->other)->post('/pos/phones/labels', $labels)->assertNotFound();
+        $this->actingAs($this->manager)->get('/pos/phones/names?of=model')->assertOk()
+            ->assertViewHas('list', fn ($list) => $list->first()['ever'] === 2);
+        foreach ([$this->owner, $this->other] as $u) DB::table('ra_audit_logs')->insert([
+            'ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'phones.synthetic_'.$u->id,
+            'details' => json_encode(['private' => 'hidden detail']), 'created_at' => now(),
+        ]);
+        $this->actingAs($this->owner)->get('/pos/phones/user-activity')->assertOk()->assertSee('phones.synthetic_'.$this->owner->id)
+            ->assertDontSee('phones.synthetic_'.$this->other->id)->assertDontSee('hidden detail')->assertSee('Unavailable');
+        $this->actingAs($this->other)->get('/pos/phones/user-activity')->assertOk()->assertDontSee('Staff account ID');
+    }
+
+    public function test_history_uses_linked_records_without_financial_actions(): void
+    {
+        config(['ra_financial.actions_enabled' => false]);
+        $shop = $this->shop;
+        $scope = ['ra_shop_id' => $shop, 'ra_branch_id' => $this->branch->id];
+        $this->stock($this->owner, $this->branch->id, 1, 1, 'Fixture', 'A', '120');
+        $batch = DB::table('ra_phone_batches')->where($scope)->first();
+        DB::table('ra_phone_batches')->where('id', $batch->id)->update(['trade_in' => 1]);
+        $account = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('ra_po_supplier_id', $batch->ra_po_supplier_id)->value('id')
+            ?? DB::table('ra_trade_accounts')->insertGetId(['ra_shop_id' => $shop, 'kind' => 'supplier', 'name' => 'Fixture', 'ra_po_supplier_id' => $batch->ra_po_supplier_id]);
+        foreach (['cash', 'bank', 'card'] as $method) {
+            $h = hash('sha256', $batch->request_key.'|pay|'.$method);
+            $key = substr($h, 0, 8).'-'.substr($h, 8, 4).'-4'.substr($h, 13, 3).'-a'.substr($h, 17, 3).'-'.substr($h, 20, 12);
+            DB::table('ra_account_money')->insert(['ra_branch_id' => $method === 'card' ? $this->second->id : $this->branch->id,
+                'removed_at' => $method === 'bank' ? now() : null, 'request_key' => $key, 'request_hash' => 'synthetic', 'direction' => 'out',
+                'account_id' => $account, 'method' => $method, 'pence' => 1234, 'left_pence' => 1234, 'paid_on' => now()->toDateString(),
+                'created_by' => $this->owner->id, 'allocations' => '[]'] + $scope);
+        }
+        config(['ra_seller_id.shops' => (string) $shop]);
+        DB::table('ra_seller_ids')->insert(['ra_shop_id' => $shop, 'ra_phone_batch_id' => $batch->id, 'notice_at' => now(), 'notice_how' => 'signed']);
+        $this->actingAs($this->owner)->get('/pos/phones/trade-ins')->assertOk()->assertSee('Signed')->assertSee('Cash £12.34')->assertDontSee('Bank transfer £12.34')->assertDontSee('Card £12.34')->assertDontSee($batch->request_key);
+        $this->get('/pos/phones/deliveries/'.$batch->id)->assertOk()->assertSee('id="ph-labels"', false);
+        $this->actingAs($this->manager)->get('/pos/phones/trade-ins')->assertOk()->assertDontSee('Recorded payout');
+        $sale = DB::table('ra_sales')->insertGetId($scope + ['subtotal_pence' => 100, 'vat_pence' => 0, 'total_pence' => 100, 'paid_pence' => 0, 'payment_method' => 'cash']);
+        $back = DB::table('ra_sale_returns')->insertGetId($scope + ['ra_sale_id' => $sale, 'reason' => '[Wrong Item] Synthetic note']);
+        $id = DB::table('ra_phone_returns')->insertGetId($scope + ['kind' => 'customer', 'money' => 'bank', 'returned_on' => now()->toDateString(),
+            'unit_count' => 1, 'request_key' => (string) Str::uuid(), 'request_hash' => 'fixture', 'created_by' => $this->owner->id]);
+        DB::table('ra_phone_return_units')->insert(['ra_phone_return_id' => $id, 'ra_serial_unit_id' => DB::table('ra_serial_units')->where($scope)->value('id'), 'ra_sale_id' => $sale, 'ra_sale_return_id' => $back]);
+        $url = '/pos/phones/returns?kind=customer';
+        $this->actingAs($this->owner)->get($url)->assertOk()->assertSee('Wrong Item')->assertSee('Bank transfer')->assertDontSee('Synthetic note');
+        DB::table('ra_sale_returns')->where('id', $back)->update(['ra_branch_id' => $this->second->id]);
+        $this->get($url)->assertOk()->assertDontSee('Wrong Item')->assertSee('Unavailable');
+    }
+
+    public function test_operation_counts_and_serial_validation(): void
+    {
+        config(['ra_financial.actions_enabled' => false]);
+        $url = '/pos/phones/moves?view=batches';
+        foreach ([[$this->owner, 2], [$this->owner, 0], [$this->owner, null], [$this->other, 50]] as [$actor, $n]) {
+            \App\Services\Phones\PhoneTrade::audit($actor->ra_shop_id, $actor->id, 'phones.moved', ['phones' => 71, 'moved' => $n, 'note' => 'Not for export']);
+        }
+        $this->actingAs($this->owner)->get($url)->assertOk()
+            ->assertViewHas('list', fn ($list) => $list->pluck('moved')->all() === ['Unavailable', 0, 2]);
+        $export = $this->get($url.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('Not for export', $export);
+        $this->actingAs($this->manager)->get($url)->assertForbidden();
+        $this->actingAs($this->other)->get($url)->assertNotFound();
+        foreach (['Computer' => 1, 'Earbuds' => 0, 'Gadget' => 0, 'Misc' => 0] as $type => $ready) {
+            $check = PhoneStock::check($this->shop, [['type' => $type, 'make' => 'Example', 'model' => 'Fixture',
+                'purchase' => '10', 'sale' => '20', 'imei' => 'TESTSERIAL123']]);
+            $this->assertSame($ready, $check['ready'], $type);
+        }
+    }
+
     private User $owner; private User $manager; private User $other; private RaBranch $branch; private RaBranch $second; private int $shop;
 
     protected function setUp(): void
@@ -272,7 +378,7 @@ class RaPhoneMatchTest extends TestCase
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'ETA', 'Status'], array_slice($this->heads($this->get('/pos/phones/repairs?show=pending')->assertOk()->getContent()), 0, 8));
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'Cost', 'Repaired', 'Status', 'Repairer', 'Handed Over'], array_slice($this->heads($this->get('/pos/phones/repairs?show=all')->assertOk()->getContent()), 0, 11));
         // Item Movement: the log keeps its own order, the summary takes the old one.
-        $this->assertSame(['Event ID', 'Created At', 'IMEI', 'Item', 'From', 'To Location', 'Note', 'By'], array_slice($this->heads($this->get('/pos/phones/moves')->assertOk()->getContent()), 0, 8));
+        $this->assertSame(['Event ID', 'Items per event', 'Created At', 'IMEI', 'Item', 'From', 'To Location', 'Note', 'By'], array_slice($this->heads($this->get('/pos/phones/moves')->assertOk()->getContent()), 0, 9));
         $this->assertSame(['Date', 'Moved In Location', 'Item Name', 'Capacity', 'Colour', 'Grade', 'Total'], array_slice($this->heads($this->get('/pos/phones/moves?view=model')->assertOk()->getContent()), 0, 7));
 
         // Searching under a heading and sorting by it still work, since only the words changed.

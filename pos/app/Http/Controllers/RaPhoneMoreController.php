@@ -255,7 +255,10 @@ class RaPhoneMoreController extends RaPhoneExtrasController
         $team = DB::table('users')->where('ra_shop_id', $shop)->orderBy('name')->pluck('name', 'id');
         $rows = DB::table('ra_audit_logs')->where('ra_shop_id', $shop)->whereIn('actor_id', $team->keys())->when($d['who'] ?? null, fn ($q, $v) => $q->where('actor_id', $v))
             ->where('created_at', '>=', \App\Services\Phones\PhoneMoves::day($from))->where('created_at', '<', \App\Services\Phones\PhoneMoves::day($to, 1))->orderByDesc('id')->limit(PhoneList::MAX)->get(['action', 'created_at', 'actor_id']);
-        $list = PhoneList::show($r, 'user-activity', ['at' => ['When', 'time'], 'person' => ['User'], 'area' => ['Area'], 'what' => ['What happened']], $rows->map(function ($x) use ($team) { [$area, $what] = RaStaffHours::words($x->action); return ['at' => $x->created_at, 'person' => $team[$x->actor_id], 'area' => $area, 'what' => $what]; }),
+        $audit = \App\Services\Phones\OldWords::for($r->user()) && $r->user()->ra_role === 'owner';
+        $list = PhoneList::show($r, 'user-activity', ($audit ? ['actor' => ['Staff account ID'], 'action' => ['Action'], 'ip' => ['IP address']] : []) + ['at' => ['When', 'time'], 'person' => ['User'], 'area' => ['Area'], 'what' => ['What happened']], $rows->map(function ($x) use ($team) { [$area, $what] = RaStaffHours::words($x->action); return [
+                'actor' => $x->actor_id, 'action' => preg_match('/^[a-z][a-z0-9_.-]{0,99}$/D', $x->action) ? $x->action : 'Unavailable',
+                'ip' => 'Unavailable', 'at' => $x->created_at, 'person' => $team[$x->actor_id], 'area' => $area, 'what' => $what]; }),
             ['choices' => ['who' => ['User', ['' => 'Everyone'] + $team->all(), $d['who'] ?? ''], 'from' => ['From', 'date', $from], 'to' => ['To', 'date', $to]], 'empty' => 'Nothing in these dates.']);
         return is_array($list) ? view('ra.phones.people', $list + ['each' => $rows->countBy('actor_id')->mapWithKeys(fn ($n, $id) => [$team[$id] => $n])->sortDesc()]) : $list;
     }

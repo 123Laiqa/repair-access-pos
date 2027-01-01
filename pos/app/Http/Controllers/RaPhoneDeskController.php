@@ -31,12 +31,22 @@ class RaPhoneDeskController extends RaPhoneTradeController
             $k = CarbonImmutable::parse($s->created_at, 'UTC')->setTimezone('Europe/London')->format($months ? 'Y-m' : 'Y-m-d');
             if (isset($over[$k])) { $over[$k][1] += (int) $s->total_pence; $over[$k][2]++; }
         }
+        $refunds = \App\Services\Phones\OldDashboard::on($r->user()) && PhoneRules::may($r->user(), 'reports')
+            && PhoneRules::may($r->user(), 'repairs') && \App\Services\Phones\PhoneRepairs::on();
+        if ($refunds) {
+            foreach ($over as $period => $values) $over[$period][3] = 0;
+            $query = \App\Services\Phones\MatchedRecords::repairRefunds($shop, $ids);
+            foreach ($in($query, 'f.completed_at')->lazyById(1000, 'f.id', 'id') as $refund) {
+                $period = CarbonImmutable::parse($refund->completed_at, 'UTC')->setTimezone('Europe/London')->format($months ? 'Y-m' : 'Y-m-d');
+                if (isset($over[$period])) $over[$period][3] += (int) $refund->amount_pence;
+            }
+        }
         $chart = $r->query('chart');
         if (in_array($chart, ['sales', 'items'], true)) {
             abort_unless(\App\Services\Phones\OldDashboard::on($r->user()), 404);
             abort_unless(PhoneRules::may($r->user(), 'reports'), 403);
-            if ($chart === 'sales') return \App\Services\Phones\PhoneSheet::download('dashboard-sales', ['Period', 'Before returns (GBP)', 'Sales'],
-                collect($over)->map(fn ($x, $period) => [$period, $x[1], (string) $x[2]]), 'csv');
+            if ($chart === 'sales') return \App\Services\Phones\PhoneSheet::download('dashboard-sales', ['Period', 'Before returns (GBP)', 'Sales', ...($refunds ? ['Repair-only refunds (GBP)'] : [])],
+                collect($over)->map(fn ($x, $period) => [$period, $x[1], (string) $x[2], ...($refunds ? [$x[3]] : [])]), 'csv');
         }
         $top = $in($sales()->join('ra_sale_lines as l', 'l.ra_sale_id', '=', 's.id'), 's.created_at')->whereNotNull('l.ra_product_id')->groupBy('l.product_name')->orderByRaw('SUM(l.quantity) DESC')->orderBy('l.product_name')->limit(10)->get(['l.product_name as name', DB::raw('SUM(l.quantity) as n')]);
         if ($chart === 'items') return \App\Services\Phones\PhoneSheet::download('dashboard-items', ['Product', 'Quantity'],
@@ -113,6 +123,11 @@ class RaPhoneDeskController extends RaPhoneTradeController
         if (\App\Services\Phones\OldStockPages::on($r->user())) { $ours = $do; $do = fn (string $name, string $make, bool $off) => \App\Services\Phones\OldStockPages::nameRow($r->user(), $of, $name, $ours($name, $make, $off)); }
         if ($of === 'place') return $this->placeNames($r, $shop, $branches->pluck('id')->all(), $own, $do);
         $extra = $matched ? ['id' => ['ID']] + ($of === 'make' ? ['models' => ['Models', 'num']] : []) : [];
+        $linked = collect();
+        if ($matched && $of === 'model' && \App\Services\RaSearchIndex::may('ra.products', $r->user(), \App\Support\RaShopFeatures::states($shop))) {
+            $extra += ['linked' => ['Linked non-IMEI products']];
+            $linked = \App\Services\Phones\MatchedRecords::linkedProducts($shop, $key);
+        }
         $variants = collect();
         if ($matched && $of === 'model') {
             $extra += ['colour' => ['Colour'], 'capacity' => ['Capacity'], 'type' => ['Type']];
@@ -132,8 +147,8 @@ class RaPhoneDeskController extends RaPhoneTradeController
         $have = $rows->map(fn ($x) => mb_strtolower($x->$of).($of === 'model' ? '|'.mb_strtolower((string) $x->make) : ''))->flip();
         foreach ($own as $k => $x) if (!isset($have[$k])) $rows->push((object) [$of => $x->name, 'make' => $of === 'model' ? $x->make : ($of === 'make' ? $x->name : ''), 'ever' => 0, 'first' => $x->created_at]);
         $off = fn ($x) => (bool) ($own[mb_strtolower($x->$of).($of === 'model' ? '|'.mb_strtolower((string) $x->make) : '')]->off ?? false);
-        $list = PhoneList::show($r, $of.'s', $extra + ['name' => [$word]] + ($of === 'model' ? ['make' => ['Make']] : []) + ['first' => ['Added', 'day'], 'now' => ['In stock', 'num'], 'ever' => ['Ever had', 'num'], 'active' => ['Active']] + (PhoneNames::on() ? ['offer' => ['Offered on forms']] : []),
-            $rows->map(fn ($x) => ($variants[$key($x)] ?? []) + ['id' => (string) ($own[mb_strtolower($x->$of).($of === 'model' ? '|'.mb_strtolower((string) $x->make) : '')]->id ?? ''), 'models' => $x->models ?? 0, 'name' => $x->$of, 'make' => $x->make ?? '', 'first' => $x->first, 'now' => $n = $stock[$key($x)] ?? 0, 'ever' => (int) $x->ever, 'active' => $n ? 'Yes' : 'No', 'offer' => $off($x) ? 'No' : 'Yes', '_do' => $do($x->$of, (string) ($x->make ?? ''), $off($x)), '_to' => ['name' => route('ra.phones.items', ['f' => [$of => $x->$of]])]]),
+        $list = PhoneList::show($r, $of.'s', $extra + ['name' => [$word]] + ($of === 'model' ? ['make' => ['Make']] : []) + ['first' => ['Added', 'day'], 'now' => ['In stock', 'num'], 'ever' => [$matched && $of !== 'make' ? 'IMEI items in scope' : 'Ever had', 'num'], 'active' => ['Active']] + (PhoneNames::on() ? ['offer' => ['Offered on forms']] : []),
+            $rows->map(fn ($x) => ($variants[$key($x)] ?? []) + ['linked' => $linked[$key($x)] ?? 'Unavailable', 'id' => (string) ($own[mb_strtolower($x->$of).($of === 'model' ? '|'.mb_strtolower((string) $x->make) : '')]->id ?? ''), 'models' => $x->models ?? 0, 'name' => $x->$of, 'make' => $x->make ?? '', 'first' => $x->first, 'now' => $n = $stock[$key($x)] ?? 0, 'ever' => (int) $x->ever, 'active' => $n ? 'Yes' : 'No', 'offer' => $off($x) ? 'No' : 'Yes', '_do' => $do($x->$of, (string) ($x->make ?? ''), $off($x)), '_to' => ['name' => route('ra.phones.items', ['f' => [$of => $x->$of]])]]),
             ['keep' => ['of' => $of], 'sum' => $of === 'model' ? [] : ['now', 'ever'], 'empty' => 'None yet. They come from the phones you add.']);
         return is_array($list) ? view('ra.phones.names', $list + ['of' => $of, 'word' => $word, 'mine' => $mine]) : $list;
     }

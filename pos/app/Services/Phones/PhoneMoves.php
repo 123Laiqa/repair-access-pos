@@ -153,7 +153,7 @@ final class PhoneMoves
     {
         $to = (string) ($d['to'] ?? '');
         $name = self::PLACES[$to] ?? PhoneNames::place($shop, $to)?->name;
-        return DB::table('ra_unit_events as e')->join('ra_serial_units as u', 'u.id', '=', 'e.ra_serial_unit_id')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('users as w', 'w.id', '=', 'e.user_id')
+        return DB::table('ra_unit_events as e')->join('ra_serial_units as u', 'u.id', '=', 'e.ra_serial_unit_id')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('users as w', fn ($j) => $j->on('w.id', '=', 'e.user_id')->where('w.ra_shop_id', $shop))
             ->where('e.ra_shop_id', $shop)->where('e.kind', 'move')->whereIn('u.ra_branch_id', $branches)
             ->when($d['from'] ?? null, fn ($q, $v) => $q->where('e.created_at', '>=', self::day($v)))->when($d['until'] ?? null, fn ($q, $v) => $q->where('e.created_at', '<', self::day($v, 1)))
             ->when($name, fn ($q) => $q->where('e.now', $name))

@@ -9,6 +9,9 @@ $raTitle = $raList ? \App\Services\Phones\OldWords::title(auth()->user(), $raLis
 @section('content')
 <div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">Every time a phone changed place, and who moved it.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.move') }}">Move phones</a></div></div>
 @include('ra.phones._nav')
+@if($operations ?? false)
+<a class="btn soft ph-hide" href="{{ route('ra.phones.moves', ['view' => 'batches'] + request()->only(['from', 'until'])) }}">View totals by operation</a>
+@endif
 @if($totals->isNotEmpty())<p>@foreach($totals as $s)<span class="pill">{{ $s->was }} to {{ $s->now }}: {{ $s->n }}</span> @endforeach</p>@endif
 @isset($pendingNow)
 <div class="card"><h2>Pending repairs</h2>

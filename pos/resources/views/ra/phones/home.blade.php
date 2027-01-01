@@ -4,6 +4,8 @@
 @section('content')
 @php
 $m = fn ($p) => \App\Services\Phones\PhoneTrade::money((int) $p); $max = max(1, ...array_column($over, 1)); $all = array_sum(array_column($over, 1)); $n = array_sum(array_column($over, 2)); $most = max(1, (int) $top->max('n')); $every = max(1, (int) ceil(count($over) / 7));
+$showRefunds = array_sum(array_column($over, 3)) > 0;
+if ($showRefunds) $max = max($max, ...array_column($over, 3));
 $steps = ['unprocessed' => 'Unprocessed', 'technician' => 'Repair', 'qc' => 'QC', 'in_stock' => 'Stock'];
 // A shop that is matched to its old POS sees that page's words and order (OldDashboard). Everybody else sees ours, as before.
 $O = \App\Services\Phones\OldDashboard::class; $me = auth()->user(); $old = $O::on($me); $say = fn (string $ours, string $part = 'home') => $O::say($me, $ours, $part);
@@ -25,6 +27,9 @@ $fold = fn (int $i) => '<button type="button" class="hm-c ph-hide" title="'.e($O
 .hm-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.hm-3 a,.hm-3 div,.hm-s a{display:block;border:1px solid var(--stroke);border-radius:12px;padding:13px;color:var(--ink);text-decoration:none;min-width:0}.hm-3 a:hover,.hm-s a:hover{border-color:var(--brand);background:#f3f8fd}.hm strong{display:block;font-size:23px;line-height:1.2;overflow-wrap:anywhere}
 .hm-s{display:grid;gap:10px;margin-top:12px}.hm-s a{display:flex;justify-content:space-between;align-items:center;font-weight:600}
 @media(max-width:900px){.hm{grid-template-columns:1fr}}@media(max-width:480px){.hm-3{grid-template-columns:1fr 1fr}}
+@if($showRefunds)
+.hm-bars i:before{content:'';width:100%;max-width:34px;height:var(--refund);background:#b64b23;border-radius:4px 4px 0 0}
+@endif
 @if($old).hm-h{display:flex;align-items:center;gap:12px}.hm-h h2{margin:0 auto 0 0;min-width:0}.hm-h a{font-weight:600;text-align:right}.hm-c{flex:none;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:1px solid var(--stroke);border-radius:9px;background:#fff;color:var(--ink);cursor:pointer}.hm-c:hover{border-color:var(--brand);background:#f3f8fd}.hm-c[aria-expanded=false] svg{transform:rotate(-90deg)}.hm-b[hidden]{display:none}
 .hm-y{font-size:12px;color:var(--muted);margin-top:12px}.hm-y+.hm-bars{margin-top:4px}.hm-key{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;list-style:none;margin:10px 0;padding:0;font-size:13px}.hm-key i{display:inline-block;width:11px;height:11px;border-radius:3px;background:#1f7ae0;margin-right:6px}
 .hm-top .hm-ax{font-size:12px;font-weight:700;color:var(--muted)}.hm-3 span,.hm-4 span{display:block}
@@ -42,10 +47,10 @@ $fold = fn (int $i) => '<button type="button" class="hm-c ph-hide" title="'.e($O
 <div class="hm">
 <div class="card">@if($old)<div class="hm-h"><h2>{{ $say('Sales') }}</h2>@if($see)<a class="ph-hide" href="{{ route('ra.phones.activity', ['from' => $now, 'to' => $now]) }}" title="{{ $O::MORE['today_title'] }}">{{ $O::MORE['today'] }}</a>@endif {!! $fold(1) !!}</div><div class="hm-b" id="hm-b1"><div class="hm-y">{{ $O::MORE['amount'] }}</div>@else<h2>Sales</h2><div>{{ $sum }}</div>
 @endif
-<div class="hm-bars" role="group" aria-label="Sales {{ $months ? 'each month' : 'each day' }}">@foreach($over as $x)<i tabindex="0" style="--h:{{ $x[1] ? max(1, round($x[1] / $max * 100, 1)) : 0 }}%" aria-label="{{ $x[0] }}: {{ $m($x[1]) }}, {{ $x[2] }} sales" data-t="{{ $x[0] }}: {{ $m($x[1]) }}, {{ $x[2] }} {{ $x[2] === 1 ? 'sale' : 'sales' }}"></i>@endforeach<span class="hm-tip" hidden></span></div>
+<div class="hm-bars" role="group" aria-label="Sales {{ $months ? 'each month' : 'each day' }}">@foreach($over as $x)@php $detail = $showRefunds ? ' · Repair refunds '.$m($x[3]) : ''; @endphp<i tabindex="0" style="@if($showRefunds)--refund:{{ $x[3] ? max(1, round($x[3] / $max * 100, 1)) : 0 }}%;@endif--h:{{ $x[1] ? max(1, round($x[1] / $max * 100, 1)) : 0 }}%" aria-label="{{ $x[0] }}: {{ $m($x[1]) }}, {{ $x[2] }} sales{{ $detail }}" data-t="{{ $x[0] }}: {{ $m($x[1]) }}, {{ $x[2] }} {{ $x[2] === 1 ? 'sale' : 'sales' }}{{ $detail }}"></i>@endforeach<span class="hm-tip" hidden></span></div>
 <div class="hm-x" aria-hidden="true">@foreach($over as $i => $x)<span>{{ $i % $every === 0 ? ($months ? $x[0] : substr($x[0], 4)) : '' }}</span>@endforeach</div>
-@if($old)<ul class="hm-key"><li><i></i>{{ $O::MORE['sales'] }}</li></ul><div>{{ $sum }}</div>@endif
-<details class="ph-hide" style="margin-top:12px"><summary>Show as a table</summary><div class="table-wrap" style="max-height:260px;overflow:auto"><table class="ph-list"><thead><tr><th>{{ $months ? 'Month' : 'Day' }}</th><th class="ph-num">Sales</th><th class="ph-num">Total</th></tr></thead><tbody>@foreach($over as $x)<tr><td>{{ $x[0] }}</td><td class="ph-num">{{ $x[2] }}</td><td class="ph-num">{{ $m($x[1]) }}</td></tr>@endforeach</tbody></table></div></details>@if($old)</div>@endif</div>
+@if($old)<ul class="hm-key">@if($showRefunds)<li><i style="background:#b64b23"></i>Repair refunds</li>@endif<li><i></i>{{ $O::MORE['sales'] }}</li></ul><div>{{ $sum }}</div>@if($showRefunds)<p class="tiny">Completed refunds on repair-only returns, by refund date. Mixed returns are excluded.</p>@endif @endif
+<details class="ph-hide" style="margin-top:12px"><summary>Show as a table</summary><div class="table-wrap" style="max-height:260px;overflow:auto"><table class="ph-list"><thead><tr><th>{{ $months ? 'Month' : 'Day' }}</th><th class="ph-num">Sales</th><th class="ph-num">Total</th>@if($showRefunds)<th class="ph-num">Repair refunds</th>@endif</tr></thead><tbody>@foreach($over as $x)<tr><td>{{ $x[0] }}</td><td class="ph-num">{{ $x[2] }}</td><td class="ph-num">{{ $m($x[1]) }}</td>@if($showRefunds)<td class="ph-num">{{ $m($x[3]) }}</td>@endif</tr>@endforeach</tbody></table></div></details>@if($old)</div>@endif</div>
 <div class="card">@if($old)<div class="hm-h"><h2>{{ $say('Top selling') }}</h2>{!! $fold(2) !!}</div><div class="hm-b" id="hm-b2">@else<h2>Top selling</h2><div>How many sold</div>@endif
 @if($top->isEmpty())<p>Nothing sold in these dates.</p>@else<div class="hm-top">@if($old)<div class="hm-ax"><span>{{ $O::MORE['item'] }}</span><span>{{ $say('How many sold') }}</span></div>@endif
 @foreach($top as $t)<div><span>{{ $t->name }}</span><b style="width:{{ round($t->n / $most * 100, 1) }}%"></b><em>{{ number_format($t->n) }}</em></div>@endforeach</div>@endif
