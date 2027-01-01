@@ -1066,6 +1066,9 @@ class RaOperationsController extends Controller
                 ->where('user_id',$request->user()->id)->exists();
             abort_unless($assigned,403);
         }
+        if ($request->hasHeader('X-Till-Printer')) {
+            return app(\App\Services\RaDesktopDevices::class)->printerScope($request, $shopId, (int) $sale->ra_branch_id);
+        }
         $lines=DB::table('ra_sale_lines as l')->leftJoin('ra_serial_units as u','u.id','=','l.ra_serial_unit_id')
             ->where('l.ra_sale_id',$sale->id)->select('l.*','u.serial as imei_serial')->orderBy('l.id')->get();
         $marginPostings=DB::table('ra_margin_sale_postings')->where('ra_shop_id',$shopId)

@@ -16,5 +16,6 @@ return [
     'pin_roles' => ['owner', 'manager', 'cashier'],
     // 19 Dec call: the desktop till prints receipts and labels silently to its chosen printers (any Windows or Mac
     // printer, Brother and DYMO included) and opens the cash drawer after cash sales. Off by default.
+    'document_routing' => (bool) env('RA_DESKTOP_DOCUMENT_ROUTING', false),
     'printing' => (bool) env('RA_DESKTOP_PRINTING', false),
 ];

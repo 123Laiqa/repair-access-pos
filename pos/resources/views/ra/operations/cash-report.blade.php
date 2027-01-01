@@ -17,6 +17,7 @@
     @media(max-width:600px){#cash-report .report-details{grid-template-columns:1fr}}
     @media print{.sidebar,.topbar,.no-print,dialog{display:none!important}.app,.work{display:block!important}.page{max-width:none;padding:0}.card{box-shadow:none;border:1px solid #bbb}body{background:#fff;color:#000}#cash-report th,#cash-report td{color:#000}#cash-report tr{break-inside:avoid}.pagehead{break-after:avoid}}
 </style>
+@include('ra.operations.partials.document_printer', ['receiptPage' => false])
 <article id="cash-report" data-session-id="{{ $summary['session_id'] }}">
     <div class="pagehead">
         <div>

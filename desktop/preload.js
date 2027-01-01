@@ -16,6 +16,7 @@ if (location.protocol === 'file:') {
   // page's address again; nothing else of the computer is reachable.
   contextBridge.exposeInMainWorld('raTill', {
     saleCompleted: sale => ipcRenderer.invoke('device:saleCompleted', sale),
+    printDocument: format => ipcRenderer.invoke('device:document', format),
     printLabels: () => ipcRenderer.invoke('device:printLabels'),
     computer: () => ipcRenderer.invoke('computer:now'), stop: () => ipcRenderer.invoke('computer:stop'),
     checkUpdate: () => ipcRenderer.invoke('computer:check'), installUpdate: () => ipcRenderer.invoke('computer:install'),

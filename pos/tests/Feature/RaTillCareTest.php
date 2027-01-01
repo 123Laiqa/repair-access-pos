@@ -232,4 +232,24 @@ class RaTillCareTest extends TestCase
         $this->actingAs($this->owner)->get('/pos/checkout/warranty?q=0700')->assertSee('Alpha')->assertSee('Beta')->assertSee('Start or see claim');
         $this->get('/pos/checkout/warranty?q=%25%25')->assertDontSee('Alpha');
     }
+
+    public function test_report_printer_checks_current_shop_and_terminal(): void
+    {
+        config(['ra_desktop_devices.enabled' => true, 'ra_desktop_devices.document_routing' => true]);
+        $id = $this->actingAs($this->owner)->postJson(route('ra.financial.cash.open'), [
+            'branch_id' => $this->a->id, 'opening_amount' => '0.00',
+        ])->assertCreated()->json('session_id');
+        $url = route('ra.financial.cash.report', $id);
+        $device = DB::table('ra_devices')->insertGetId([
+            'ra_shop_id' => $this->shop, 'ra_branch_id' => $this->a->id, 'name' => 'Fixture', 'status' => 'active',
+        ]);
+        $header = ['X-Till-Printer' => (string) $device];
+        $this->get($url)->assertOk()->assertSee('Till printer · A4')->assertDontSee('Till printer · 80 mm')->assertSee('Print report');
+        $this->getJson($url, $header)->assertOk()->assertJson(['device' => $device, 'manage' => true]);
+        [, $foreign] = $this->make('foreign');
+        $this->actingAs($foreign)->getJson($url, $header)->assertNotFound();
+        $this->actingAs($this->cashier)->getJson($url, $header)->assertOk()->assertJson(['manage' => false]);
+        config(['ra_desktop_devices.document_routing' => false]);
+        $this->get($url)->assertOk()->assertDontSee('Till printer · A4')->assertSee('Print report');
+    }
 }

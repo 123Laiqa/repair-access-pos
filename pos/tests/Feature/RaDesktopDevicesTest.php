@@ -242,4 +242,30 @@ class RaDesktopDevicesTest extends TestCase
         $this->actingAs($otherOwner)->post('/pos/devices/'.$id.'/revoke', ['reason' => 'Not mine'])->assertNotFound();
         $this->actingAs($this->owner)->get('/pos/devices')->assertOk()->assertSee('Counter 1')->assertSee('Offline window');
     }
+
+    public function test_document_printer_uses_the_receipt_role_shop_and_paired_branch(): void
+    {
+        $token = $this->till();
+        $this->api($token)->getJson('/api/v1/desktop/session')->assertOk();
+        $record = $this->sale([['product_id' => $this->case, 'quantity' => 1, 'unit_pence' => 1200]]);
+        $id = $this->api($token)->postJson('/api/v1/desktop/sync', ['records' => [$record]])->assertOk()->json('results.0.sale_id');
+        $this->flushHeaders();
+        $url = '/pos/sales/'.$id;
+        $header = ['X-Till-Printer' => (string) DB::table('ra_devices')->value('id')];
+        $this->actingAs($this->owner)->getJson($url, $header)->assertNotFound();
+        config(['ra_desktop_devices.document_routing' => true]);
+        $this->get($url)->assertOk()->assertSee('Till printer')->assertSee('Print 80mm');
+        $this->getJson($url, $header)->assertOk()->assertJson(['manage' => true, 'shop' => $this->shop->id]);
+        $this->actingAs($this->cashier)->getJson($url, $header)->assertOk()->assertJson(['manage' => false]);
+        $this->actingAs($this->otherManager)->getJson($url, $header)->assertForbidden();
+        $this->actingAs($this->user('tech@example.test', 'technician'))->getJson($url, $header)->assertForbidden();
+        $second = RaShop::create(['name' => 'Second', 'slug' => 'second', 'contact_email' => 'two@example.test', 'status' => 'approved']);
+        $foreign = $this->user('two-owner@example.test', 'owner');
+        $foreign->update(['ra_shop_id' => $second->id]);
+        $this->actingAs($foreign)->getJson($url, $header)->assertNotFound();
+        DB::table('ra_devices')->update(['ra_branch_id' => $this->other->id]);
+        $this->actingAs($this->owner)->getJson($url, $header)->assertForbidden();
+        DB::table('ra_devices')->update(['ra_branch_id' => $this->branch->id, 'status' => 'revoked']);
+        $this->getJson($url, $header)->assertForbidden();
+    }
 }

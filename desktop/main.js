@@ -180,6 +180,19 @@ app.whenReady().then(async () => {
   const fromPos = e => {
     try { return !!(config.serverUrl && e.senderFrame && new URL(e.senderFrame.url).origin === new URL(config.serverUrl).origin); } catch (x) { return false; }
   };
+  require('./src/document-printer').registerDocumentPrinter({
+    ipcMain, win, dialog,
+    pairing: () => paired() && settings().enabled && client.state.session && {
+      ...client.state.session, origin: new URL(config.serverUrl).origin
+    },
+    read: key => config.documentPrinters?.[key],
+    save: (key, routes) => {
+      const next = { ...config, documentPrinters: { ...config.documentPrinters, [key]: routes } };
+      fs.writeFileSync(configFile(), JSON.stringify(next, null, 2));
+      config = next;
+    },
+    testPage: (options, title) => printHtml(options.deviceName, '<pre>Repair Access\nTest only — ' + title + '</pre>', options)
+  });
   ipcMain.handle('device:saleCompleted', async (e, sale) => {
     if (!fromPos(e)) throw new Error('Not allowed.');
     const done = [];
@@ -239,11 +252,12 @@ function printUrl(printer, url) {
   });
 }
 
-function printHtml(printer, html) {
+function printHtml(printer, html, options = { silent: true, deviceName: printer }) {
   return new Promise((resolve, reject) => {
     const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, javascript: false } });
     const done = err => { if (!w.isDestroyed()) w.close(); err ? reject(err) : resolve(true); };
-    w.webContents.once('did-finish-load', () => w.webContents.print({ silent: true, deviceName: printer }, (ok, why) => done(ok ? null : new Error(why || 'Printing failed'))));
+    w.webContents.once('did-finish-load', () => w.webContents.print(options, (ok, why) => done(ok ? null : new Error(why || 'Printing failed'))));
+    w.webContents.once('did-fail-load', () => done(new Error('Test page failed')));
     w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   });
 }

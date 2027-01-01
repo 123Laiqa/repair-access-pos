@@ -35,6 +35,25 @@ class RaDesktopDevices
         return (bool) config('ra_desktop_devices.enabled');
     }
 
+    /** Called only after the normal document and branch access checks. */
+    public function printerScope(\Illuminate\Http\Request $request, int $shop, int $branch)
+    {
+        abort_unless($this->enabled() && config('ra_desktop_devices.document_routing'), 404);
+        $user = $request->user();
+        abort_unless($user && (int) $user->ra_shop_id === $shop && $user->ra_status === 'active'
+            && in_array($user->ra_role, ['owner', 'manager', 'cashier'], true), 403);
+        $id = $request->header('X-Till-Printer');
+        abort_unless(is_string($id) && ctype_digit($id), 404);
+        $device = DB::table('ra_devices')->where('id', $id)
+            ->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->first();
+        abort_unless($device && !$this->blocked($device), 403);
+
+        return response()->json([
+            'shop' => $shop, 'branch' => $branch, 'device' => (int) $device->id,
+            'user' => (int) $user->id, 'manage' => $user->ra_role === 'owner',
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function offlineHours(int $shopId): int
     {
         $hours = (int) (DB::table('ra_device_settings')->where('ra_shop_id', $shopId)->value('offline_hours')

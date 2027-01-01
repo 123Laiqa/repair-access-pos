@@ -101,6 +101,9 @@ class RaRetailCashController extends Controller
             abort_unless($session, 404);
             $this->branchQuery($request, $shopId, (int) $session->ra_branch_id)
                 ->firstOr(fn () => abort(403, 'Branch not assigned or inactive.'));
+            if ($request->hasHeader('X-Till-Printer')) {
+                return app(\App\Services\RaDesktopDevices::class)->printerScope($request, $shopId, (int) $session->ra_branch_id);
+            }
             return response()->view('ra.operations.cash-report', ['summary' => RaRetailCashLedger::summary($session)])
                 ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
         });

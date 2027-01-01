@@ -35,7 +35,7 @@
 }
 </style>
 <script>
-function raPrintReceipt(format) {
+function raPrepareReceipt(format) {
  const root=document.documentElement;
  root.classList.remove('ra-print-a4','ra-print-80');
  root.classList.add(format==='80'?'ra-print-80':'ra-print-a4');
@@ -44,6 +44,9 @@ function raPrintReceipt(format) {
  // Roll length and paper width are selected in the printer driver. CSS cannot
  // combine a fixed width with an automatic height in the @page size property.
  page.textContent=format==='80'?'@page { size:auto; margin:4mm; }':'@page { size:A4 portrait; margin:12mm; }';
+}
+function raPrintReceipt(format) {
+ raPrepareReceipt(format);
  window.print();
 }
 </script>
