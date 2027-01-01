@@ -33,10 +33,86 @@ class RaLayoutTwoTest extends TestCase
         [$this->shop, $this->owner, $this->cashier, $this->tech, $this->branch] = $this->make('a');
     }
 
-    private function make(string $s): array
+    public function test_disposable_staff_previews(): void
+    {
+        $this->assertTrue(app()->environment('testing'));
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        [$shop, $owner, $cashier, $tech, $branch] = $this->make('demo', 24);
+        foreach (['Braided cable', 'Charging dock', 'Glass protector', 'Wallet case', 'Travel adapter', 'Earbuds', 'Power bank'] as $i => $name) {
+            $product = DB::table('ra_products')->insertGetId([
+                'ra_shop_id' => $shop, 'name' => $name, 'sku' => "DEMO-$i", 'category' => 'Accessories',
+                'price_pence' => 800 + 300 * $i, 'serialized' => 0, 'is_active' => 1,
+            ]);
+            DB::table('ra_stocks')->insert([
+                'ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $product, 'quantity' => 5,
+            ]);
+        }
+        $restricted = DB::table('ra_branches')->insertGetId([
+            'ra_shop_id' => $shop, 'name' => 'Restricted desk', 'is_active' => 1,
+        ]);
+        $saved = L::saved($shop);
+        foreach (require __DIR__.'/staff-preview.php' as $key => $recipe) {
+            $this->assertArrayNotHasKey($key, config('ra_layouts.list'));
+            config([
+                "ra_layouts.list.$key" => $recipe + ['type' => 'any', 'features' => []],
+                "ra_layouts2.list.$key" => $recipe,
+            ]);
+            $look = RaLayoutLook::parts($recipe['look']);
+            foreach ([$look['bar'], $look['accent']] as $colour) {
+                $this->assertGreaterThanOrEqual(4.5, RaLayoutLook::contrast($colour, RaLayoutLook::ink($colour)));
+            }
+            $this->assertGreaterThanOrEqual(4.5, RaLayoutLook::contrast($look['link'], '#ffffff'));
+            $this->actingAs($owner)->post('/pos/layouts/try', ['layout' => $key])->assertRedirect();
+            $this->assertSame($key, L::trying($shop));
+            $this->assertSame($saved, L::saved($shop));
+            foreach (['home' => '', 'checkout' => '/checkout', 'repairs' => '/repairs', 'stock' => '/products'] as $page => $path) {
+                $html = $this->get('/pos'.$path)->assertOk()->assertSee($recipe['name'])
+                    ->assertDontSee('Clear case b')->assertDontSee('model b')->getContent();
+                if ($page === 'checkout') {
+                    foreach (['ra-sale-form', 'ra-cart-search', 'ra-complete-sale', 'ra-cart-total'] as $id) {
+                        $this->assertSame(1, substr_count($html, 'id="'.$id.'"'));
+                    }
+                }
+                if ($page === 'stock') $this->assertStringContainsString('Clear case demo', $html);
+                if ($page === 'repairs') $this->assertStringContainsString('ready model demo', $html);
+                if (getenv('STAFF_PREVIEW_EXPORT') === '1') {
+                    file_put_contents(storage_path("framework/testing/$key-$page.html"), $html);
+                }
+            }
+            $lookup = $this->getJson("/pos/checkout/lookup?branch_id=$branch&q=Clear&mode=search")
+                ->assertOk()->assertJsonPath('items.0.name', 'Clear case demo');
+            if (getenv('STAFF_PREVIEW_EXPORT') === '1') {
+                file_put_contents(storage_path("framework/testing/$key-lookup.json"), $lookup->getContent());
+            }
+            $this->post('/pos/layouts/try', [])->assertRedirect();
+            $this->assertNull(L::trying($shop));
+            $this->assertSame($saved, L::key($shop));
+
+            // Simulate an assigned layout only inside this transaction, for staff role checks.
+            DB::beginTransaction();
+            DB::table('ra_shop_layouts')->insert([
+                'ra_shop_id' => $shop, 'layout' => $key, 'edition' => 2, 'menus' => '[]',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            foreach ([$cashier, $tech] as $staff) {
+                $this->actingAs($staff)->post('/pos/layouts/try', ['layout' => $key])->assertNotFound();
+                $this->assertFalse(\App\Support\RaActiveBranch::set($staff, $restricted));
+                $this->assertSame($branch, \App\Support\RaActiveBranch::id($staff));
+                $this->assertSame($key, L::for($staff)['key']);
+            }
+            $this->actingAs($tech)->get('/pos/repairs')->assertOk()->assertSee('pending model demo')
+                ->assertDontSee('ready model demo')->assertDontSee('model b');
+            $this->actingAs($cashier)->get('/pos/checkout')->assertOk()->assertSee('Clear case demo')
+                ->assertDontSee('Clear case b')->assertDontSee('Restricted desk');
+            DB::rollBack();
+        }
+        $this->assertSame($saved, L::saved($shop));
+    }
+
+    private function make(string $s, ?int $id = null): array
     {
         $t = ['created_at' => now(), 'updated_at' => now()];
-        $shop = DB::table('ra_shops')->insertGetId(['name' => "Sample $s", 'slug' => "sample-$s", 'contact_email' => "$s@example.test", 'status' => 'approved', 'menu_style' => 'starter_retail'] + $t);
+        $shop = DB::table('ra_shops')->insertGetId(($id ? ['id' => $id] : []) + ['name' => "Sample $s", 'slug' => "sample-$s", 'contact_email' => "$s@example.test", 'status' => 'approved', 'menu_style' => 'starter_retail'] + $t);
         $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $shop, 'name' => "Branch $s", 'is_active' => 1] + $t);
         $u = fn ($role) => User::query()->forceCreate(['name' => ucfirst($role)." $s", 'email' => "$role-$s@example.test", 'password' => bcrypt('x-long-password-1'), 'ra_role' => $role, 'ra_status' => 'active', 'ra_shop_id' => $shop]);
         [$o, $c, $te] = [$u('owner'), $u('cashier'), $u('technician')];
