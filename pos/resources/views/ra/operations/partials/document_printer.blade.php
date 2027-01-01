@@ -16,9 +16,9 @@
     const messages = {
         cleared: 'Printer assignment cleared.',
         saved: 'Printer saved for this till. Select the format again to print.',
-        sent: 'Job sent to the printer queue.',
+        sent: 'Print request accepted. Check the paper before printing again.',
         cancelled: 'Cancelled.',
-        unavailable: 'No matching till printer available. Use the regular print button or ask the owner.',
+        unavailable: 'The printer or paper size could not be verified. Use the regular print button or ask the owner.',
         busy: 'A print request is already open.'
     };
     for (const button of buttons) button.onclick = async () => {

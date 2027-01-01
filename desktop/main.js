@@ -191,7 +191,7 @@ app.whenReady().then(async () => {
       fs.writeFileSync(configFile(), JSON.stringify(next, null, 2));
       config = next;
     },
-    testPage: (options, title) => printHtml(options.deviceName, '<pre>Repair Access\nTest only — ' + title + '</pre>', options)
+    BrowserWindow
   });
   ipcMain.handle('device:saleCompleted', async (e, sale) => {
     if (!fromPos(e)) throw new Error('Not allowed.');

@@ -1,8 +1,32 @@
 'use strict';
 
+// Electron 45 falls back to A4 even with usePrinterDefaultPageSize if
+// lookup fails. Only accept an explicit, matching CUPS media selection
+// and ready size. Never infer width or page length from a queue name.
+function pageFor(printer, format, platform) {
+  const o = printer.options || {};
+  // Electron 45 exposes platform options, no top-level status.
+  const state = o['printer-state'];
+  const accepting = o['printer-is-accepting-jobs'];
+  const reasons = o['printer-state-reasons'];
+  if ((state !== undefined && state !== '3') ||
+      (accepting !== undefined && accepting !== 'true') ||
+      (reasons !== undefined && reasons !== 'none')) return null;
+  if (format === 'a4') return 'A4';
+  if (!['darwin', 'linux'].includes(platform) ||
+      state !== '3' || accepting !== 'true' || reasons !== 'none') return null;
+
+  const selected = o.media ?? o['media-default'];
+  if (typeof selected !== 'string' || selected !== o['media-ready'] ||
+      ['media-default', 'PageSize', 'PageRegion'].some(k => k in o && o[k] !== selected)) return null;
+  const size = /^(?:custom_[a-z0-9.-]+_|roll_)?80x([1-9]\d{2,3})mm$/i.exec(selected);
+  if (!size) return null;
+  return { width: 80000, height: Number(size[1]) * 1000 };
+}
+
 // Only the main process sees OS queue names. The renderer requests a format,
 // never a device, URL, file, job body or tenant.
-function registerDocumentPrinter({ ipcMain, win, dialog, pairing, read, save, testPage }) {
+function registerDocumentPrinter({ ipcMain, win, dialog, pairing, read, save, BrowserWindow, platform = process.platform }) {
   const wc = win.webContents;
   let busy = false;
   async function route(event, format) {
@@ -36,7 +60,18 @@ function registerDocumentPrinter({ ipcMain, win, dialog, pairing, read, save, te
       return scope;
     }
     const actor = await authorize();
-    const queues = async () => (await wc.getPrintersAsync()).map(p => p.name).filter(n => typeof n === 'string' && n.trim());
+    async function queues() {
+      const printers = await wc.getPrintersAsync();
+      const ready = new Map();
+      for (const printer of printers) {
+        const name = printer.name;
+        if (typeof name !== 'string' || !name.trim() || name.includes('\0') ||
+            printers.filter(p => p.name === name).length !== 1) continue;
+        const page = pageFor(printer, format, platform);
+        if (page) ready.set(name, page);
+      }
+      return ready;
+    }
     const title = format === '80' ? '80 mm receipt' : report ? 'A4 till report' : 'A4 invoice';
     async function ask(message, detail, actions) {
       if (!current()) throw Error();
@@ -48,7 +83,8 @@ function registerDocumentPrinter({ ipcMain, win, dialog, pairing, read, save, te
     const routes = read(key) || {};
     let name = routes[format];
     const other = routes[format === '80' ? 'a4' : '80'];
-    const list = (await queues()).filter(n => n !== other);
+    const ready = await queues();
+    const list = [...ready.keys()].filter(n => n !== other);
     const available = list.includes(name);
     const actions = available ? ['Print'] : [];
     if (actor.manage) actions.push('Choose printer');
@@ -74,18 +110,32 @@ function registerDocumentPrinter({ ipcMain, win, dialog, pairing, read, save, te
       } while (operation === 'Next');
     }
     if (!['Print', 'Save', 'Test page'].includes(operation)) return 'cancelled';
-    const fresh = await authorize();
-    if (fresh.user !== actor.user || (operation !== 'Print' && !fresh.manage) ||
-        !(await queues()).includes(name) || !current()) return 'unavailable';
-    if (operation === 'Save') {
-      save(key, { ...routes, [format]: name });
-      return 'saved';
+    // For test pages the hidden window must finish loading before the
+    // final authorization and media check. Both paths submit at most once.
+    async function submit(target) {
+      const fresh = await authorize();
+      if (fresh.user !== actor.user || (operation !== 'Print' && !fresh.manage)) return 'unavailable';
+      const pageSize = (await queues()).get(name);
+      if (!pageSize || JSON.stringify(pageSize) !== JSON.stringify(ready.get(name)) || !current()) return 'unavailable';
+      if (operation === 'Save') {
+        save(key, { ...routes, [format]: name });
+        return 'saved';
+      }
+      const options = { silent: true, deviceName: name, printBackground: true, pageSize };
+      await new Promise((resolve, reject) => target.print(options, ok => ok ? resolve() : reject(Error())));
+      return 'sent';
     }
-    const options = { silent: true, deviceName: name, printBackground: true };
-    if (format === 'a4') options.pageSize = 'A4';
-    if (operation === 'Test page') await testPage(options, title);
-    else await new Promise((resolve, reject) => wc.print(options, ok => ok ? resolve() : reject(Error())));
-    return 'sent';
+    if (operation !== 'Test page') return submit(wc);
+    const w = new BrowserWindow({ show: false, webPreferences: {
+      contextIsolation: true, sandbox: true, nodeIntegration: false, javascript: false
+    } });
+    try {
+      const html = '<pre>Repair Access\nTest only — ' + title + '</pre>';
+      await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+      return await submit(w.webContents);
+    } finally {
+      if (!w.isDestroyed()) w.close();
+    }
   }
   ipcMain.handle('device:document', async (event, format) => {
     if (busy) return 'busy';
