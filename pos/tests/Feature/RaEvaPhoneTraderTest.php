@@ -166,7 +166,7 @@ class RaEvaPhoneTraderTest extends TestCase
         $this->assertSame($names, array_keys(EvaVoice::pages($this->owner))); // her page names stay, so the guide and the test still fit
         preg_match_all('/- [^"\\\\]+, \\\\"([^"\\\\]+)\\\\": ([^"\\\\]+)/', $said, $m); $old = array_combine($m[1], $m[2]); $this->assertGreaterThan(20, count($m[1]));
         foreach ($m[2] as $n) $this->assertContains($n, $names);
-        $this->assertSame(['Phones by IMEI', 'Inventory', 'Stock in by IMEI', 'Bulk sale', 'Trade-in', 'Receive a payment'], [$old['IMEI Stock'], $old['Non-IMEI Stock'], $old['Add New Parcel'], $old['Create Bulk Sale'], $old['Create Trade-in'], $old['Receive Payment']]);
+        $this->assertSame(['Phone stock list', 'Inventory', 'Stock in by IMEI', 'Bulk sale', 'Trade-in', 'Receive a payment'], [$old['IMEI Stock'], $old['Non-IMEI Stock'], $old['Add New Parcel'], $old['Create Bulk Sale'], $old['Create Trade-in'], $old['Receive Payment']]);
         $this->assertStringContainsString('- Accounts, \\"View\\": Accounts', $said); // two groups have a "View", so each line says its group
         $this->assertStringNotContainsString('words of the shop\'s old POS', $this->said($this->other));
     }

@@ -16,5 +16,16 @@ $money = fn ($p) => \App\Services\Phones\PhoneTrade::money((int) $p); @endphp
 @php if ($kind === 'customers') { $keep = ($keep ?? []) + ['of' => $choices['of'][2]]; $choices = []; } @endphp
 @else<form method="get" class="card ph-row"><div class="field"><label for="r-f">From</label><input id="r-f" type="date" name="from" value="{{ $from }}"></div><div class="field"><label for="r-t">To</label><input id="r-t" type="date" name="to" value="{{ $to }}"></div>@if(in_array($kind, ['customers', 'people'], true))<input type="hidden" name="of" value="{{ $choices['of'][2] }}">@endif<button class="btn">Show</button></form>@endif
 @if($by->count() > 1)<div class="card"><h2 style="margin-top:0">Each customer</h2><div class="table-wrap"><table class="ph-list" style="min-width:0"><thead><tr><th>Customer</th><th class="ph-num">Devices</th><th class="ph-num">Charges</th></tr></thead><tbody>@foreach($by as $n => $x)<tr><td>{{ $n ?: 'No name' }}</td><td class="ph-num">{{ $x[0] }}</td><td class="ph-num">{{ $money($x[1]) }}</td></tr>@endforeach</tbody></table></div></div>@endif
+@if($old && $kind === 'days')
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px">
+@foreach($summary as $label => [$count, $quoted])
+<section class="card"><h2>{{ $label }}</h2><table class="ph-list" style="min-width:0">
+<thead><tr><th>Items</th><th>Quoted cost</th></tr></thead>
+<tbody><tr><td>{{ $count }}</td><td>{{ \App\Services\Phones\PhoneTrade::money((int) $quoted) }}</td></tr></tbody>
+</table></section>
+@endforeach
+</div>
+<p class="tiny">Each stage uses its own date. A repair can appear in several stages. Quotes are not payments.</p>
+@endif
 @include('ra.phones._list')
 @endsection

@@ -17,6 +17,65 @@ class RaPhoneMatchTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_matched_lists_and_exports_respect_the_assigned_branch_and_shop(): void
+    {
+        $this->stock($this->owner, $this->branch->id, 1, 1, 'First model', 'A', '120');
+        $this->stock($this->owner, $this->second->id, 2, 1, 'Second model', 'B', '150');
+        $units = DB::table('ra_serial_units')->where('ra_shop_id', $this->shop)->orderBy('id')->get();
+        foreach ($units as $unit) {
+            \App\Services\Phones\PhoneMoves::put($unit, 'technician', $this->owner->id, null, 'Synthetic check');
+        }
+        $pending = '/pos/phones/moves?view=pending';
+        $done = '/pos/phones/moves?view=completed';
+        $this->actingAs($this->manager)->get($pending)->assertOk()->assertSee($this->imei(1))->assertDontSee($this->imei(2));
+        $this->get('/pos/phones?place=technician')->assertOk()->assertSee('Synthetic check')->assertDontSee($this->imei(2));
+        $csv = $this->get($pending.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString($this->imei(1), $csv);
+        $this->assertStringNotContainsString($this->imei(2), $csv);
+        $this->get('/pos/phones/other-items?catalogue=1&branch='.$this->second->id)->assertForbidden();
+        $this->get($done)->assertOk()->assertDontSee($this->imei(1));
+        \App\Services\Phones\PhoneMoves::put($units[0], 'qc', $this->owner->id, null, 'Check display');
+        $this->get($pending)->assertOk()->assertDontSee($this->imei(1));
+        $this->get($done)->assertOk()->assertSee($this->imei(1));
+        $this->get('/pos/phones?place=qc')->assertOk()->assertSee('Check display');
+        $this->get('/pos/phones/moves?view=model')->assertOk()->assertSee('Black');
+        $this->actingAs($this->other)->get($pending)->assertNotFound();
+        $this->get('/pos/phones/other-items?catalogue=1')->assertNotFound();
+        $this->actingAs($this->person('desk', 'cashier', $this->shop))->get($pending)->assertForbidden();
+        config(['ra_phone_layout.match' => '0']);
+        $this->actingAs($this->owner)->get($done)->assertNotFound();
+    }
+
+    public function test_stock_comparison_is_read_only_and_availability_uses_sellable_stock(): void
+    {
+        $this->stock($this->owner, $this->branch->id, 1, 1, 'Sample model', 'A', '120');
+        $this->actingAs($this->owner)->get('/pos/phones/reorder?view=comparison')->assertOk()
+            ->assertSee('Sample model')->assertDontSee('name="pick[]"', false);
+        $lookup = ['branch_id' => $this->branch->id, 'q' => 'Sample'];
+        $this->postJson('/pos/phones/orders/find', $lookup)->assertOk()
+            ->assertJsonPath('rows.0.details.model', 'Sample model')->assertJsonPath('rows.0.details.grade', 'A');
+        $this->get('/pos/phones/levels?show=available')->assertOk()->assertSee('Sample model');
+        $this->get('/pos/phones/levels?show=empty')->assertOk()->assertDontSee('Sample model');
+        $this->get('/pos/phones/other-items?catalogue=1')->assertOk()->assertSee('Non-IMEI items');
+        $this->get('/pos/accounts?show=balances')->assertOk()->assertSee('Debtors &amp; Creditors', false);
+        $this->actingAs($this->other)->getJson('/pos/phones/levels?show=empty')->assertUnprocessable();
+    }
+
+    public function test_owner_ranges_sorting_and_blank_template(): void
+    {
+        $path = '/pos/accounts/profit?by=month&from=2025-01-14&to=2025-02-05';
+        $this->actingAs($this->owner)->get($path)->assertOk()
+            ->assertSee('14 Jan 2025 to 31 Jan 2025')->assertSee('1 Feb 2025 to 5 Feb 2025');
+        $this->assertStringContainsString('14 Jan 2025 to 31 Jan 2025', $this->get($path.'&format=csv')->assertOk()->streamedContent());
+        $this->getJson('/pos/accounts/profit?from=2025-01-02&to=2025-01-01')->assertUnprocessable();
+        $this->getJson('/pos/accounts/trial-balance?sort=unexpected')->assertUnprocessable();
+        $this->get('/pos/accounts/trial-balance?sort=low')->assertOk()->assertViewHas('sort', 'low');
+        $this->get('/pos/accounts/import/example?blank=1')->assertOk()->assertDownload();
+        $this->actingAs($this->manager)->get($path)->assertForbidden();
+        $this->get('/pos/accounts/import/example?blank=1')->assertForbidden();
+        $this->actingAs($this->other)->get('/pos/accounts/import/example?blank=1')->assertForbidden();
+    }
+
     private User $owner; private User $manager; private User $other; private RaBranch $branch; private RaBranch $second; private int $shop;
 
     protected function setUp(): void
@@ -119,7 +178,7 @@ class RaPhoneMatchTest extends TestCase
         // Stock > IMEI STOCK: the old headings first, in the old order. Ours that the old POS doesn't have come after.
         $this->assertSame(['Date', 'At Location Days', 'IMEI', 'Category', 'Manufacturer', 'Model', 'Grade', 'Capacity', 'Colour', 'Extra Info', 'Purchase', 'sale price', 'Supplier', 'Place', 'Extra costs', 'Branch', 'Actions'], $this->heads($this->get('/pos/phones')->assertOk()->getContent()));
         // Items > IMEI Items
-        $this->assertSame(['Created At', 'Imei', 'Manufacturer', 'Model', 'Capacity', 'Grade', 'Supplier', 'Current Location', 'Purchase Price', 'Extra Cost / Info'], array_slice($this->heads($this->get('/pos/phones/items')->assertOk()->getContent()), 0, 10));
+        $this->assertSame(['ID', 'Created At', 'Imei', 'Manufacturer', 'Model', 'Capacity', 'Grade', 'Supplier', 'Current Location', 'Purchase Price', 'Extra Cost / Info'], array_slice($this->heads($this->get('/pos/phones/items')->assertOk()->getContent()), 0, 11));
         // Rate & Costs > IMEI
         $this->assertSame(['Set-Rate', 'Type', 'Manufacturer', 'Model', 'Grade', 'Capacity', 'Total'], array_slice($this->heads($this->get('/pos/phones/prices')->assertOk()->getContent()), 0, 7));
         // The titles the owner's list gives.
@@ -140,20 +199,20 @@ class RaPhoneMatchTest extends TestCase
         // With dates the balance says which day it is for, and that stays.
         $this->get('/pos/accounts?from='.now()->subDay()->toDateString().'&to='.now()->toDateString())->assertOk()->assertSee('Balance on')->assertDontSee('Account-Balance');
         // Purchases > View Inprocess and View Processed
-        $this->assertSame(['Id', 'Created At', 'Company', 'Contact', 'Expected Qty', 'Entered Qty', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/deliveries?state=finished')->assertOk()->getContent()), 0, 8));
+        $this->assertSame(['Id', 'Created At', 'Company', 'Contact', 'Location', 'Expected Qty', 'Entered Qty', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/deliveries?state=finished')->assertOk()->getContent()), 0, 9));
         // Purchases > View Returns and Sales > View Returns are one list with two sets of words.
-        $this->assertSame(['id', 'Created At', 'Company', 'Qty', 'Grand Total', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=supplier')->assertOk()->getContent()), 0, 7));
-        $this->assertSame(['id', 'Created At', 'Account', 'Qty', 'Grand Total', 'Returned To', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=customer')->assertOk()->getContent()), 0, 8));
-        // Sales: the old words, each in the place it had, because the capture doesn't give this list's order.
-        $this->assertSame(['id', 'Created At', 'Company', 'Contact', 'Qty', 'Amount Total', 'Discount', 'Grand Total', 'Left to pay', 'Note', 'Type', 'User.name', 'Payment Type'], array_slice($this->heads($this->get('/pos/accounts/sales')->assertOk()->getContent()), 0, 13));
+        $this->assertSame(['id', 'Created At', 'Company', 'Contact', 'Qty', 'Amount before adjustments', 'Discount', 'Extra charges', 'Grand Total', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=supplier')->assertOk()->getContent()), 0, 11));
+        $this->assertSame(['id', 'Created At', 'Account', 'Qty', 'Original amount', 'Retained', 'Grand Total', 'Returned To', 'Note', 'User.name'], array_slice($this->heads($this->get('/pos/phones/returns?kind=customer')->assertOk()->getContent()), 0, 10));
+        // Sales: the extra balance column follows the original fields.
+        $this->assertSame(['id', 'Created At', 'Company', 'Contact', 'Qty', 'Amount Total', 'Discount', 'Grand Total', 'Note', 'Type', 'User.name', 'Payment Type', 'Left to pay'], array_slice($this->heads($this->get('/pos/accounts/sales')->assertOk()->getContent()), 0, 13));
         // Accounts > Customers to chase: the old columns in the old order, then ours
         $this->assertSame(['Company', 'Contact Name', 'Company Number', 'Visit Again Days', 'Last Activity', 'Mobile', 'Phone', 'City', 'Account-Balance', 'Days ago', 'Sales', 'Spent', 'Actions'], array_slice($this->heads($this->get('/pos/accounts/visits')->assertOk()->getContent()), 0, 13));
         // Shop Repairs
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'ETA', 'Status'], array_slice($this->heads($this->get('/pos/phones/repairs?show=pending')->assertOk()->getContent()), 0, 8));
         $this->assertSame(['id', 'Created At', 'Customer Name', 'Contact', 'Item Details', 'Fault', 'Cost', 'Repaired', 'Status', 'Repairer', 'Handed Over'], array_slice($this->heads($this->get('/pos/phones/repairs?show=all')->assertOk()->getContent()), 0, 11));
         // Item Movement: the log keeps its own order, the summary takes the old one.
-        $this->assertSame(['Created At', 'IMEI', 'Item', 'From', 'To Location', 'Note', 'By'], array_slice($this->heads($this->get('/pos/phones/moves')->assertOk()->getContent()), 0, 7));
-        $this->assertSame(['Date', 'Moved In Location', 'Item Name', 'Total'], array_slice($this->heads($this->get('/pos/phones/moves?view=model')->assertOk()->getContent()), 0, 4));
+        $this->assertSame(['Event ID', 'Created At', 'IMEI', 'Item', 'From', 'To Location', 'Note', 'By'], array_slice($this->heads($this->get('/pos/phones/moves')->assertOk()->getContent()), 0, 8));
+        $this->assertSame(['Date', 'Moved In Location', 'Item Name', 'Capacity', 'Colour', 'Grade', 'Total'], array_slice($this->heads($this->get('/pos/phones/moves?view=model')->assertOk()->getContent()), 0, 7));
 
         // Searching under a heading and sorting by it still work, since only the words changed.
         $this->get('/pos/phones/costs?list=1&f[what]=screen')->assertOk()->assertSee('New screen');

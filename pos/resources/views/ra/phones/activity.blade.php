@@ -1,13 +1,15 @@
 @extends('ra.layout')
-@section('title', ($old ?? false) ? 'Activity Report' : 'Activity')
-@section('topbar', ($old ?? false) ? 'Activity Report' : 'Activity')
+@section('title', ($ranking ?? false) ? 'Most profitable customers' : (($old ?? false) ? 'Activity Report' : 'Activity'))
+@section('topbar', ($ranking ?? false) ? 'Most profitable customers' : (($old ?? false) ? 'Activity Report' : 'Activity'))
 @section('content')
 @php $T = \App\Services\Phones\PhoneTrade::class; $show = fn ($c) => is_int($c) ? $T::money($c) : $c; $num = $rows->isEmpty() ? [] : array_keys(array_filter($rows[0], fn ($c, $i) => is_int($c) || in_array($i, $sum), ARRAY_FILTER_USE_BOTH)); $many = 1000; @endphp
 @if($old ?? false)@include('ra.phones._activity_old_head')@else
 <div class="pagehead"><div><h1>{{ $chosen ? \App\Services\Phones\PhoneReports::FORMS[$form] : 'Activity' }}</h1>@if($chosen)<p class="sub">{{ \Carbon\Carbon::parse($from)->format('d M Y') }}{{ $to !== $from ? ' to '.\Carbon\Carbon::parse($to)->format('d M Y') : '' }}</p>@endif</div>@if($chosen)<div class="actions"><a class="btn soft" href="{{ request()->fullUrlWithQuery(['format' => 'xlsx']) }}">Export</a><button class="btn soft" type="button" onclick="print()">Print</button><a class="btn soft" href="{{ request()->fullUrlWithQuery(['format' => 'slip']) }}" target="_blank" rel="noopener">Print 80mm</a><a class="btn soft" href="{{ $whatsapp }}" target="_blank" rel="noopener noreferrer">Send by WhatsApp</a></div>@endif</div>
 @endif
 @include('ra.phones._nav')
-@if($old ?? false)@include('ra.phones._activity_old_form')@else
+@if($ranking ?? false)
+@include('ra.phones._ranking')
+@elseif($old ?? false)@include('ra.phones._activity_old_form')@else
 <form method="get" class="card ph-hide">@if($chosen)<details><summary style="cursor:pointer;font-weight:700">Choose another report or dates</summary><div style="margin-top:14px">@endif
 <div class="pw"><div class="field" style="--w:5"><label for="v-f">From</label><input id="v-f" type="date" name="from" value="{{ $from }}"></div><div class="field" style="--w:5"><label for="v-t">To</label><input id="v-t" type="date" name="to" value="{{ $to }}"></div></div>
 <fieldset style="border:0;padding:0;margin:16px 0 0"><legend style="font-weight:700;padding:0;margin-bottom:6px">Report</legend>@foreach(\App\Services\Phones\PhoneReports::FORMS as $k => $n)<label class="ph-check" style="padding:9px 0;margin:0;border-top:1px solid var(--stroke);cursor:pointer;align-items:flex-start"><input type="radio" name="form" value="{{ $k }}" @checked($form === $k)><span>{{ $n }}<span class="tiny" style="display:block;font-weight:400">{{ \App\Services\Phones\PhoneReports::ABOUT[$k] }}</span></span></label>@endforeach</fieldset>

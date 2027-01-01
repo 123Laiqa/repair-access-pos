@@ -66,6 +66,7 @@ final class PhoneMenu
             foreach ($items as $i) {
                 if (is_string($i)) { $in[] = ['head' => $i]; continue; }
                 [$words, $route, $params, $tick, $owner] = $i + [2 => [], 3 => null, 4 => 0];
+                if ($route === 'ra.phones.other' && isset($params['catalogue']) && !RaSearchIndex::may('ra.products', $u, $features)) continue;
                 if (!Route::has($route) || !self::open($route, $u) || (!preg_match('/^ra\.(phones|accounts)/', $route) && !RaSearchIndex::may($route, $u, $features)) || ($owner && $u->ra_role !== 'owner') || (($tick ??= PhoneRules::tick($route)) && !PhoneRules::may($u, $tick))) continue;
                 $in[] = ['words' => $words, 'url' => route($route, $params), 'on' => false];
                 if ($r->routeIs($route) && !array_diff_assoc(array_map('strval', $params), array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $now)) && (!$best || count($params) > $best[2])) $best = [$key, count($in) - 1, count($params)];

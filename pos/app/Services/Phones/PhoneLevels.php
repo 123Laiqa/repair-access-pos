@@ -53,20 +53,27 @@ final class PhoneLevels
      * Every model the shop knows. Available: in Stock and not reserved online. Committed: still to go out on open customer orders.
      * Final: what is left after those orders. Below zero means more is promised than is here. $days adds what was sold and came back in that time.
      */
-    public static function models(int $shop, array $branches, int $days = 0): Collection
+    public static function models(int $shop, array $branches, int $days = 0, bool $variants = false): Collection
     {
         $units = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->whereIn('status', PhoneMoves::owned())->groupBy('ra_product_id', 'status')->selectRaw('ra_product_id as p, status, COUNT(*) as n')->get();
         $web = DB::table('ra_stripe_stock_reservations as r')->join('ra_serial_units as u', fn ($j) => $j->on('u.serial', '=', 'r.serial')->on('u.ra_shop_id', '=', 'r.ra_shop_id'))->where('r.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches)->where('r.status', 'reserved')->where('u.status', 'in_stock')->groupBy('u.ra_product_id')->selectRaw('u.ra_product_id as p, COUNT(DISTINCT u.id) as n')->pluck('n', 'p');
         $want = PhoneOrders::on() ? DB::table('ra_phone_order_lines as l')->join('ra_phone_orders as o', 'o.id', '=', 'l.ra_phone_order_id')->where('o.ra_shop_id', $shop)->whereIn('o.ra_branch_id', $branches)->where('o.status', 'open')->whereColumn('l.quantity', '>', 'l.picked')->groupBy('l.ra_product_id')->selectRaw('l.ra_product_id as p, SUM(l.quantity - l.picked) as n')->pluck('n', 'p') : collect();
         $low = PhoneNames::on() ? DB::table('ra_phone_kinds')->where('ra_shop_id', $shop)->where('scope', 'low')->pluck('low_quantity', 'kind') : collect();
         $out = [];
-        $all = DB::table('ra_products as p')->leftJoin('ra_phone_products as k', 'k.ra_product_id', '=', 'p.id')->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->where('p.ra_shop_id', $shop)->where('p.serialized', 1)
-            ->get(['p.id', 'p.name', 'k.make', 'k.model', 'k.capacity', 'k.specs', 'd.brand'])->keyBy('id');
+        $all = DB::table('ra_products as p')->leftJoin('ra_phone_products as k', fn ($join) => $join->on('k.ra_product_id', '=', 'p.id')->where('k.ra_shop_id', $shop))->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->where('p.ra_shop_id', $shop)->where('p.serialized', 1)
+            ->get(['p.id', 'p.name', 'k.make', 'k.model', 'k.capacity', 'k.specs', 'd.brand', ...($variants ? ['k.type', 'k.grade', 'k.colour'] : [])])->keyBy('id');
         $key = [];
         foreach ($all as $p) {
             $x = $p->model === null ? [(string) $p->brand, $p->name, ''] : [(string) $p->make, $p->model.($p->specs ? " ($p->specs)" : ''), (string) $p->capacity];
             $key[$p->id] = $h = self::hash(array_map('mb_strtolower', $x));
             $out[$h] ??= ['kind' => $h, 'make' => $x[0], 'model' => $x[1], 'capacity' => $x[2], 'sold' => 0, 'returned' => 0, 'aside' => 0, 'available' => 0, 'committed' => 0, 'low' => isset($low[$h]) ? (int) $low[$h] : null];
+            if ($variants) foreach (['type', 'grade', 'colour'] as $field) {
+                if (trim((string) $p->$field) !== '') $out[$h][$field][$p->$field] = true;
+            }
+        }
+        // Keep the minimum and the quantities at model level, even with several grades.
+        if ($variants) foreach ($out as $h => $row) foreach (['type', 'grade', 'colour'] as $field) {
+            $out[$h][$field] = implode(', ', array_keys($row[$field] ?? []));
         }
         foreach ($units as $u) if (isset($key[$u->p])) $out[$key[$u->p]][$u->status === 'in_stock' ? 'available' : 'aside'] += (int) $u->n;
         foreach ($web as $p => $n) if (isset($key[$p])) { $out[$key[$p]]['available'] -= (int) $n; $out[$key[$p]]['aside'] += (int) $n; }

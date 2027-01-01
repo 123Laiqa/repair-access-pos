@@ -27,10 +27,11 @@ class RaPhoneMoreController extends RaPhoneExtrasController
     public function levels(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $show = $r->validate(['show' => 'nullable|in:low,here,short'])['show'] ?? '';
-        $rows = PhoneLevels::models($shop, $this->mine($branches), 30)->filter(fn ($x) => match ($show) { 'low' => $x['is_low'], 'here' => $x['available'] || $x['aside'] || $x['committed'], 'short' => $x['final'] < 0, default => true });
-        $list = PhoneList::show($r, 'phone-levels', ['make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Size'], 'sold' => ['Sold in 30 days', 'num'], 'returned' => ['Returned in 30 days', 'num'], 'aside' => ['Set aside', 'num'], 'available' => ['Available', 'num'], 'committed' => ['Committed', 'num'], 'final' => ['Final', 'num'], 'low' => ['Lowest to keep', 'num'], 'state' => ['State']],
-            $rows->map(fn ($x) => ['state' => $x['final'] < 0 ? 'Short' : ($x['is_low'] ? 'Low' : '')] + $x + ['_key' => $x['kind']]), ['choices' => ['show' => ['Show', ['' => 'Every model', 'here' => 'In stock or ordered', 'low' => 'Low', 'short' => 'More ordered than here'], $show]], 'sum' => ['sold', 'returned', 'aside', 'available', 'committed', 'final'], 'empty' => $show === 'low' ? 'Nothing is low.' : 'No phones yet.']);
+        $matched = \App\Services\Phones\OldWords::for($r->user());
+        $show = $r->validate(['show' => 'nullable|in:low,here,short'.($matched ? ',available,empty' : '')])['show'] ?? '';
+        $rows = PhoneLevels::models($shop, $this->mine($branches), 30, $matched)->filter(fn ($x) => match ($show) { 'available' => $x['available'] > 0, 'empty' => $x['available'] <= 0, 'low' => $x['is_low'], 'here' => $x['available'] || $x['aside'] || $x['committed'], 'short' => $x['final'] < 0, default => true });
+        $list = PhoneList::show($r, 'phone-levels', ($matched ? ['type' => ['Type'], 'grade' => ['Grade'], 'colour' => ['Colour']] : []) + ['make' => ['Make'], 'model' => ['Model'], 'capacity' => ['Size'], 'sold' => ['Sold in 30 days', 'num'], 'returned' => ['Returned in 30 days', 'num'], 'aside' => ['Set aside', 'num'], 'available' => ['Available', 'num'], 'committed' => ['Committed', 'num'], 'final' => ['Final', 'num'], 'low' => ['Lowest to keep', 'num'], 'state' => ['State']],
+            $rows->map(fn ($x) => ['state' => $x['final'] < 0 ? 'Short' : ($x['is_low'] ? 'Low' : '')] + $x + ['_key' => $x['kind']]), ['choices' => ['show' => ['Show', ['' => 'Every model', 'here' => 'In stock or ordered', 'low' => 'Low', 'short' => 'More ordered than here'] + ($matched ? ['available' => 'In stock', 'empty' => 'Out of stock'] : []), $show]], 'sum' => ['sold', 'returned', 'aside', 'available', 'committed', 'final'], 'empty' => $show === 'low' ? 'Nothing is low.' : 'No phones yet.']);
         return is_array($list) ? view('ra.phones.levels', $list) : $list;
     }
 
@@ -64,6 +65,29 @@ class RaPhoneMoreController extends RaPhoneExtrasController
         $ids = $this->mine($branches);
         if (!empty($d['branch'])) { abort_unless(in_array((int) $d['branch'], $ids, true), 403); $ids = [(int) $d['branch']]; }
         $of = $d['count'] ?? '';
+        if ($r->query('catalogue') === '1') {
+            abort_unless(\App\Services\Phones\OldWords::for($r->user()), 404);
+            abort_unless(\App\Services\RaSearchIndex::may('ra.products', $r->user(), \App\Support\RaShopFeatures::states($shop)), 403);
+            $query = DB::table('ra_products as p')->where('p.ra_shop_id', $shop)->where('p.serialized', 0)
+                ->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')
+                ->leftJoin('ra_catalog_devices as v', 'v.id', '=', 'd.device_id')
+                ->select(['p.id', 'p.created_at', 'p.barcode', 'p.category', 'p.name', 'p.is_active',
+                    'd.brand', 'v.brand as device_brand', 'v.model', 'd.condition', 'd.storage_gb', 'd.colour'])
+                ->selectSub(DB::table('ra_stocks')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $ids)
+                    ->whereColumn('ra_product_id', 'p.id')->selectRaw('SUM(quantity)'), 'quantity')
+                ->orderBy('p.name')->orderBy('p.id')->limit(PhoneList::MAX);
+            $cols = ['id' => ['ID'], 'created' => ['Created', 'day'], 'barcode' => ['Barcode'], 'category' => ['Type'],
+                'make' => ['Manufacturer'], 'model' => ['Model'], 'grade' => ['Grade'], 'capacity' => ['Capacity'],
+                'colour' => ['Colour'], 'quantity' => ['Quantity', 'num'], 'active' => ['Active'], 'name' => ['Item']];
+            $data = $query->get()->map(fn ($x) => ['id' => $x->id, 'created' => $x->created_at, 'barcode' => $x->barcode,
+                'category' => $x->category, 'make' => $x->brand ?: $x->device_brand, 'model' => $x->model, 'grade' => $x->condition,
+                'capacity' => $x->storage_gb ? $x->storage_gb.' GB' : '', 'colour' => $x->colour, 'quantity' => $x->quantity,
+                'active' => $x->is_active ? 'Yes' : 'No', 'name' => $x->name]);
+            $list = PhoneList::show($r, 'non-imei-catalogue', $cols, $data, [
+                'keep' => ['catalogue' => 1, 'branch' => $d['branch'] ?? ''], 'sum' => ['quantity']]);
+            return is_array($list) ? view('ra.phones.matched_list', $list + ['title' => 'Non-IMEI items',
+                'description' => 'Product catalogue with quantities in your selected branches. Blank means no count is recorded.']) : $list;
+        }
         $rows = DB::table('ra_stocks as s')->join('ra_products as p', 'p.id', '=', 's.ra_product_id')->join('ra_branches as b', 'b.id', '=', 's.ra_branch_id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $ids)->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->leftJoin('ra_catalog_devices as v', 'v.id', '=', 'd.device_id')->where('p.serialized', 0)->where('p.is_active', 1)
             ->when($of, fn ($q) => $q->where('s.quantity', ['plus' => '>', 'none' => '=', 'minus' => '<'][$of], 0))->orderBy('p.name')->limit(PhoneList::MAX)->get(['p.id', 'p.name', 'p.sku', 'p.barcode', 'p.category', 'p.price_pence', 'p.cost_pence', 's.quantity', 'b.name as branch', 'b.id as at', DB::raw('COALESCE(d.brand, v.brand) as make'), 'v.model', 'd.storage_gb', 'd.condition as grade', 'd.colour'])->unique(fn ($p) => $p->id.'-'.$p->at)->values();
         $stars = array_flip(PhoneRules::shop($shop)['favourites']);

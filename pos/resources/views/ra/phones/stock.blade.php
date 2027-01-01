@@ -1,7 +1,7 @@
 @extends('ra.layout')
 @php $S = \App\Services\Phones\OldStockPages::class; $me = auth()->user(); $old = $S::on($me);
-// The old POS has a title for the list of the phones in Stock only.
-$raTitle = $all ? \App\Services\Phones\OldWords::title($me, 'imei-items', 'All IMEIs') : ($place === 'in_stock' ? \App\Services\Phones\OldWords::title($me, 'imei-stock', $S::say($me, 'Phones in stock', 'stock')) : 'Phones in stock'); @endphp
+// The grouped list and each individual holding area have separate headings.
+$raTitle = $all ? \App\Services\Phones\OldWords::title($me, 'imei-items', 'All IMEIs') : ($place === 'in_stock' ? \App\Services\Phones\OldWords::title($me, 'imei-stock', $S::say($me, 'Phones in stock', 'stock')) : ($old ? (['qc' => 'Quality control stock', 'technician' => 'Stock in repair', 'unprocessed' => 'Unprocessed stock'][$place] ?? 'Phones in stock') : 'Phones in stock')); @endphp
 @section('title', $raTitle)
 @section('topbar', $raTitle)
 @section('content')

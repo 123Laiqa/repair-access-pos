@@ -27,7 +27,8 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     public function accounts(Request $r)
     {
         [$shop] = $this->who($r);
-        $d = $r->validate(['show' => 'nullable|in:owe_us,we_owe,off,'.implode(',', array_keys(Accounts::KINDS)), 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
+        $matched = \App\Services\Phones\OldWords::for($r->user());
+        $d = $r->validate(['show' => 'nullable|in:owe_us,we_owe,off,'.($matched ? 'balances,' : '').implode(',', array_keys(Accounts::KINDS)), 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
         $show = $d['show'] ?? '';
         // With dates, the balance is the one at the end of the last day, and three more columns say how it got there.
         $dated = !empty($d['from']) || !empty($d['to']);
@@ -39,14 +40,14 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         $owe = -(int) $all->whereNotIn('kind', Accounts::OWN)->where('balance', '<', 0)->sum('balance');
         $sold = DB::table('ra_sales')->where('ra_shop_id', $shop)->whereNotNull('ra_customer_id')->groupBy('ra_customer_id')->selectRaw('ra_customer_id as c, MAX(created_at) as d')->pluck('d', 'c');
         $paid = DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at')->groupBy('account_id')->selectRaw('account_id as c, MAX(paid_on) as d')->pluck('d', 'c');
-        $rows = $all->filter(fn ($a) => match ($show) { '', 'off' => true, 'owe_us' => $a->balance > 0 && !in_array($a->kind, Accounts::OWN, true), 'we_owe' => $a->balance < 0 && !in_array($a->kind, Accounts::OWN, true), 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show })
+        $rows = $all->filter(fn ($a) => match ($show) { 'balances' => $a->balance != 0 && !in_array($a->kind, Accounts::OWN, true), '', 'off' => true, 'owe_us' => $a->balance > 0 && !in_array($a->kind, Accounts::OWN, true), 'we_owe' => $a->balance < 0 && !in_array($a->kind, Accounts::OWN, true), 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show })
             ->sortBy($show === 'owe_us' ? fn ($a) => -$a->balance : ($show === 'we_owe' ? 'balance' : fn ($a) => mb_strtolower($a->name)))->values();
         $cols = ['name' => ['Name'], 'created' => ['Added', 'day'], 'contact' => ['Contact'], 'number' => ['Company number'], 'visit' => ['Buys within', 'num'], 'last' => ['Last used', 'day'], 'vat' => ['VAT number'], 'phone' => ['Phone'], 'email' => ['Email'], 'type' => ['Type'], 'currency' => ['Currency']] + (Accounts::more() ? ['mobile' => ['Mobile']] : []) + ($dated ? ['before' => ['Balance before', 'money'], 'plus' => ['Added', 'money'], 'minus' => ['Paid or credited', 'money']] : []) + ['balance' => [empty($d['to']) ? 'Balance' : 'Balance on '.\Carbon\Carbon::parse($d['to'])->format('d M Y'), 'money']];
         if ($dated) $cols = array_intersect_key($cols, array_flip(['name', 'contact', 'phone', 'type', 'before', 'plus', 'minus', 'balance']));
         $list = PhoneList::show($r, 'accounts', $cols, $rows->map(fn ($a) => ['name' => $a->name, 'created' => $a->created_at, 'contact' => $a->contact, 'number' => $a->company_number, 'visit' => ($a->visit_days ?? null) ? $a->visit_days.' days' : '', 'last' => max(substr((string) ($sold[$a->ra_customer_id] ?? ''), 0, 10), substr((string) ($paid[$a->id] ?? ''), 0, 10)), 'vat' => $a->vat_number, 'phone' => $a->phone, 'email' => $a->email, 'type' => Accounts::kind($a), 'mobile' => $a->mobile ?? '', 'before' => $moves[(int) $a->id][0] ?? 0, 'plus' => $moves[(int) $a->id][1] ?? 0, 'minus' => $moves[(int) $a->id][2] ?? 0, 'currency' => ($a->currency ?? null) ?: 'GBP', 'balance' => $a->balance,
             '_small' => ['balance' => !$a->balance ? '' : ($a->kind === 'bank' ? ($a->balance < 0 ? 'overdrawn' : '') : (in_array($a->kind, Accounts::OWN, true) ? '' : ($a->balance > 0 ? 'owes you' : 'you owe')))], '_to' => ['name' => $u = route('ra.accounts.show', $a->id)],
             '_do' => array_values(array_filter([['Statement', $u, 'sheet', []], $a->kind === 'bank' ? null : ['Receive or make a payment', route('ra.accounts.pay', ['way' => $a->ra_po_supplier_id && !$a->ra_customer_id ? 'out' : 'in', 'account' => $a->id]), 'cost', []], ['Edit', $u.'#details', 'pen', []], $a->ra_customer_id ? ['Invoices sent to them', route('ra.accounts.sent', ['f' => ['customer' => $a->name]]), 'chat', []] : null]))]),
-            ['choices' => ['show' => ['Show', ['' => 'Everyone', 'owe_us' => 'They owe you', 'we_owe' => 'You owe them'] + collect(Accounts::KINDS)->map(fn ($n, $k) => Accounts::many($k))->all() + ['off' => 'Deleted'], $show], 'from' => ['From', 'date', $d['from'] ?? ''], 'to' => ['To', 'date', $d['to'] ?? '']], 'sum' => $dated || in_array($show, ['owe_us', 'we_owe'], true) ? array_merge($dated ? ['before', 'plus', 'minus'] : [], ['balance']) : [], 'empty' => 'No accounts yet.']);
+            ['choices' => ['show' => ['Show', ['' => 'Everyone', 'owe_us' => 'They owe you', 'we_owe' => 'You owe them'] + ($matched ? ['balances' => 'Debtors & Creditors'] : []) + collect(Accounts::KINDS)->map(fn ($n, $k) => Accounts::many($k))->all() + ['off' => 'Deleted'], $show], 'from' => ['From', 'date', $d['from'] ?? ''], 'to' => ['To', 'date', $d['to'] ?? '']], 'sum' => $dated || in_array($show, ['owe_us', 'we_owe'], true) ? array_merge($dated ? ['before', 'plus', 'minus'] : [], ['balance']) : [], 'empty' => 'No accounts yet.']);
         return is_array($list) ? view('ra.accounts.list', $list + ['show' => $show, 'owed' => $owed, 'owe' => $owe, 'banks' => $all->where('kind', 'bank')]) : $list;
     }
 
@@ -195,8 +196,10 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         [$from, $to] = [$d['from'] ?? null, $d['to'] ?? null];
         if ($from && $to && $from > $to) [$from, $to] = [$to, $from];
         $rows = $from || $to ? Accounts::trialBetween($shop, $from, $to) : Accounts::trial($shop);
+        $sort = \App\Services\Phones\OldWords::for($r->user()) ? ($r->validate(['sort' => 'nullable|in:type,high,low'])['sort'] ?? 'type') : 'type';
+        if ($sort !== 'type') usort($rows, fn ($a, $b) => ($a[2] <=> $b[2]) * ($sort === 'high' ? -1 : 1));
         if (in_array($r->query('format'), ['xlsx', 'csv'], true)) return PhoneSheet::download('trial-balance', ['Group', 'Name', 'Debit', 'Credit'], array_map(fn ($x) => [$x[0], $x[1], $x[2] > 0 ? $x[2] : null, $x[2] < 0 ? -$x[2] : null], $rows), $r->query('format'));
-        return view('ra.accounts.trial', ['rows' => $rows, 'from' => $from, 'to' => $to]);
+        return view('ra.accounts.trial', ['sort' => $sort, 'rows' => $rows, 'from' => $from, 'to' => $to]);
     }
 
     /** What was earned and spent, week by week, month by month or year by year. The figures are the shop's own profit report, once for each period. */
@@ -208,16 +211,29 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         $by = $d['by'] ?? 'month';
         $today = \Carbon\CarbonImmutable::now('Europe/London')->startOfDay();
         $end = isset($d['to']) ? min($today, \Carbon\CarbonImmutable::parse($d['to'], 'Europe/London')) : $today;
+        $start = null;
+        $periods = ['week' => 12, 'month' => 12, 'year' => 5][$by];
+        if (\App\Services\Phones\OldWords::for($r->user()) && $r->filled('from')) {
+            $raw = $r->validate(['from' => 'required|date_format:Y-m-d|after:2010-01-01'])['from'];
+            $start = \Carbon\CarbonImmutable::parse($raw, 'Europe/London');
+            if ($start > $end || $start->diffInDays($end) > 366) T::no('Select up to one year ending today or earlier.', 'from');
+            $periods = match ($by) {
+                'week' => 1 + (int) $start->startOfWeek()->diffInWeeks($end->startOfWeek()),
+                'month' => 1 + (int) $start->startOfMonth()->diffInMonths($end->startOfMonth()),
+                'year' => 1 + $end->year - $start->year,
+            };
+        }
         $rows = [];
-        for ($n = ['week' => 12, 'month' => 12, 'year' => 5][$by] - 1; $n >= 0; $n--) {
+        for ($n = $periods - 1; $n >= 0; $n--) {
             $a = match ($by) { 'week' => $end->startOfWeek()->subWeeks($n), 'month' => $end->startOfMonth()->subMonths($n), 'year' => $end->startOfYear()->subYears($n) };
             $z = min($end, match ($by) { 'week' => $a->endOfWeek(), 'month' => $a->endOfMonth(), 'year' => $a->endOfYear() });
+            if ($start) $a = max($a, $start);
             $f = $reports->figures($shop, $a->toDateString(), $z->toDateString(), null);
-            $rows[] = [match ($by) { 'week' => $a->format('j M').' to '.$z->format('j M Y'), 'month' => $a->format('M Y'), 'year' => $a->format('Y') }, $f['income'], -$f['cost'] - $f['parts'], $f['gross_profit'], -$f['expenses_total'], -$f['pay'], $f['net_profit']];
+            $rows[] = [$start ? $a->format('j M Y').' to '.$z->format('j M Y') : match ($by) { 'week' => $a->format('j M').' to '.$z->format('j M Y'), 'month' => $a->format('M Y'), 'year' => $a->format('Y') }, $f['income'], -$f['cost'] - $f['parts'], $f['gross_profit'], -$f['expenses_total'], -$f['pay'], $f['net_profit']];
         }
         $heads = ['When', 'Income', 'Cost of what you sold', 'Gross profit', 'Shop costs', 'Staff pay', 'Profit'];
         if (!empty($d['format'])) return PhoneSheet::download("profit-by-$by", $heads, $rows, $d['format']);
-        return view('ra.accounts.profit', ['rows' => $rows, 'heads' => $heads, 'by' => $by, 'to' => $end->toDateString()]);
+        return view('ra.accounts.profit', ['from' => $start?->toDateString(), 'rows' => $rows, 'heads' => $heads, 'by' => $by, 'to' => $end->toDateString()]);
     }
 
     public function wording(Request $r)
@@ -254,6 +270,12 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     public function example(Request $r)
     {
         $this->who($r);
+        if ($r->query('blank') === '1') {
+            abort_unless($r->user()->ra_role === 'owner' && \App\Services\Phones\OldWords::for($r->user()), 403);
+            return PhoneSheet::download('accounts-template', Accounts::more()
+                ? ['Name', 'Type', 'Contact', 'Phone', 'Mobile', 'Email', 'Address line 1', 'Address line 2', 'City', 'Postcode', 'Country', 'Company number', 'VAT number', 'Balance']
+                : ['Name', 'Type', 'Contact', 'Phone', 'Email', 'Address', 'Company number', 'VAT number', 'Balance'], []);
+        }
         if (!Accounts::more()) return PhoneSheet::download('accounts-example', ['Name', 'Type', 'Contact', 'Phone', 'Email', 'Address', 'Company number', 'VAT number', 'Balance'], [['Example Phones Ltd', 'Customer', 'Sam', '0161 000 0000', 'sales@example.test', '1 High Street, Manchester', '12345678', 'GB123456789', 12050], ['Example Supplies', 'Supplier', '', '', '', '', '', '', -50000]]);
         return PhoneSheet::download('accounts-example', ['Name', 'Type', 'Contact', 'Phone', 'Mobile', 'Email', 'Address line 1', 'Address line 2', 'City', 'Postcode', 'Country', 'Company number', 'VAT number', 'Balance'], [['Example Phones Ltd', 'Customer', 'Sam', '0161 000 0000', '07700 900000', 'sales@example.test', 'Unit 1', '1 High Street', 'Manchester', 'M1 1AA', 'United Kingdom', '12345678', 'GB123456789', 12050], ['Example Supplies', 'Supplier', '', '', '', '', '', '', '', '', '', '', '', -50000]]);
     }
@@ -308,8 +330,12 @@ class RaPhoneAccountsController extends RaPhoneTradeController
             $s->pay = $s->acct ? ($s->due ? ($s->paid ? 'Part paid' : 'On account') : 'Paid') : ['cash' => 'Cash', 'card_recorded' => 'Card', 'bank_transfer_recorded' => 'Bank transfer'][$s->payment_method] ?? ucfirst(str_replace('_', ' ', $s->payment_method));
             return $s;
         };
-        $columns = \App\Services\Phones\OldWords::columns($r->user(), 'sales', self::SALES); // the old words only, so each stays in its place
-        if (!empty($d['format'])) return PhoneSheet::download('sales', array_column($columns, 0), (clone $q)->limit(20000)->get()->map($dress)->map(fn ($s) => [(string) $s->id, substr($s->created_at, 0, 16), $s->company ?? 'Walk-in', $s->phone, (string) $s->items, $s->amount, (int) $s->discount ?: null, (int) $s->total, $s->due ?: null, $s->note, $s->type, $s->person, $s->pay]), $d['format']);
+        $columns = \App\Services\Phones\OldWords::columns($r->user(), 'sales', self::SALES);
+        if (!empty($d['format'])) return PhoneSheet::download('sales', array_column($columns, 0), (clone $q)->limit(20000)->get()->map($dress)->map(fn ($s) => array_map(fn ($key) => match ($key) {
+            'id', 'items' => (string) $s->$key, 'created_at' => substr($s->created_at, 0, 16),
+            'company' => $s->company ?? 'Walk-in', 'discount' => (int) $s->discount ?: null,
+            'total' => (int) $s->total, 'due' => $s->due ?: null, default => $s->$key,
+        }, array_keys($columns))), $d['format']);
         $page = $q->paginate((int) ($d['rows'] ?? 50))->withQueryString();
         $page->getCollection()->transform($dress);
         $sent = DB::table('ra_sale_sends')->where('ra_shop_id', $shop)->whereIn('ra_sale_id', $page->pluck('id'))->whereIn('status', ['sent', 'opened'])->orderBy('id')->get()->groupBy('ra_sale_id');

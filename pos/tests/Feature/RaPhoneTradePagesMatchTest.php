@@ -293,7 +293,7 @@ class RaPhoneTradePagesMatchTest extends TestCase
         $this->inOrder(['Create New Sale Order', 'Date', 'Account', 'Create a new account', 'Note', 'Order Type', 'Currency', '£ GBP', 'XR', 'Enter rate', 'Discount', 'Add item to the order', 'Add a new model', 'Import Items from Excel', 'Download template', 'Find an item',
             'Make', 'Model', 'Grade', 'Capacity', 'Colour', 'Item', 'Qty', 'Rate', 'Total', '#', 'Action', 'Bank Details', 'Terms And Conditions', 'Create Sale Order!'], $text);
         $this->none(['New order', 'Customer', 'New account', 'Sale type', 'Lines from Excel', 'Example file', 'Quantity', 'Price', 'Save order', 'Pounds'], $text);
-        $this->assertSame(['Item', 'Qty', 'Rate', 'Total', '#', 'Action'], $this->headings($html, 'Rate'));
+        $this->assertSame(['Category', 'Make', 'Model', 'Grade', 'Item', 'Qty', 'Rate', 'Total', '#', 'Action'], $this->headings($html, 'Rate'));
         // The script puts each line in the same order as the headings.
         preg_match('/<script type="application\/json" id="o-set">(.*?)<\/script>/s', $html, $m);
         $this->assertSame(OldTradePages::ORDER_LINE, json_decode($m[1], true)['order']);
@@ -344,7 +344,7 @@ class RaPhoneTradePagesMatchTest extends TestCase
 
         // "Parcels View (In-Process)": Add Items, A4, View/Edit, Mark as processed. Our label button stays, after them.
         $html = $this->html($this->owner, '/pos/phones/deliveries?state=open');
-        $this->assertSame(['Id', 'Created At', 'Company', 'Contact', 'Expected Qty', 'Entered Qty', 'Note', 'User.name'], array_slice($this->headings($html, 'Expected Qty'), 0, 8));
+        $this->assertSame(['Id', 'Created At', 'Company', 'Contact', 'Location', 'Expected Qty', 'Entered Qty', 'Note', 'User.name'], array_slice($this->headings($html, 'Expected Qty'), 0, 9));
         $this->assertSame(['Add Items', 'A4', 'View/Edit', 'Mark as processed', 'Print labels'], $this->rowButtons($html));
         $this->assertStringContainsString('href="'.route('ra.phones.add', ['delivery' => $open]).'" aria-label="Add Items"', $html);
         // "Parcels View (Processed)": A4, View/Edit, Mark as unprocessed.

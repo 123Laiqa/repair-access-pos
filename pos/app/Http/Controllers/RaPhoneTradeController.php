@@ -57,6 +57,22 @@ class RaPhoneTradeController extends RaOperationsController
         if (!empty($d['branch'])) { abort_unless(in_array((int) $d['branch'], $ids, true), 403); $ids = [(int) $d['branch']]; }
         $columns = \App\Services\Phones\OldWords::columns($r->user(), $all ? 'imei-items' : 'imei-stock', array_diff_key(self::COLUMNS, $branches->count() > 1 ? [] : ['branch' => 1]));
         $q = PhoneStock::query($shop, $ids)->when(!$all, fn ($w) => $w->whereIn('u.status', PhoneMoves::owned()))->when($d['place'] ?? null, fn ($w, $v) => $w->where('u.status', $v));
+        if (\App\Services\Phones\OldWords::for($r->user())) {
+            if ($all) $columns = ['id' => ['ID', null]] + $columns;
+            elseif (in_array($d['place'] ?? '', ['qc', 'technician', 'unprocessed'], true)) {
+                // Only show the most recent move into this location. No event means no provenance.
+                $last = DB::table('ra_unit_events as e')->where('e.ra_shop_id', $shop)
+                    ->whereColumn('e.ra_serial_unit_id', 'u.id')->where('e.kind', 'move')
+                    ->where('e.now', PhoneMoves::PLACES[$d['place']])
+                    ->whereNotExists(fn ($later) => $later->from('ra_unit_events as next_move')->where('next_move.ra_shop_id', $shop)
+                        ->whereColumn('next_move.ra_serial_unit_id', 'e.ra_serial_unit_id')->where('next_move.kind', 'move')
+                        ->whereColumn('next_move.id', '>', 'e.id'))->orderByDesc('e.id')->limit(1);
+                $q->selectSub((clone $last)->select('e.was'), 'origin')
+                    ->selectSub((clone $last)->select('e.note'), 'move_note')
+                    ->selectSub((clone $last)->join('users as actor', fn ($j) => $j->on('actor.id', '=', 'e.user_id')->where('actor.ra_shop_id', $shop))->select('actor.name'), 'moved_by');
+                $columns += ['origin' => ['From', null], 'moved_by' => ['By', null], 'move_note' => ['Note', null]];
+            }
+        }
         foreach ($d['f'] ?? [] as $k => $v) if (($v = trim((string) $v)) !== '' && isset($columns[$k]) && $columns[$k][1])
             if ($k === 'place') $q->where(fn ($p) => $p->whereIn('u.status', array_keys(array_filter(PhoneMoves::PLACES + ['sold' => 'Sold', 'returned_to_supplier' => 'Returned to supplier', 'refurbishing' => 'Refurbishing', 'in_transit' => 'In transit'], fn ($n) => stripos($n, $v) !== false)) ?: ['?'])->when(PhoneNames::on(), fn ($p) => $p->orWhere(fn ($s) => $s->whereIn('u.status', PhoneMoves::SPOTS)->where('i.spot', 'like', '%'.addcslashes($v, '%_\\').'%'))));
             else foreach (preg_split('/\s+/', $v) as $w) $q->whereRaw($columns[$k][1]." LIKE ? ESCAPE '!'", ['%'.str_replace(['!', '%', '_', ' '], ['!!', '!%', '!_', '%'], $w).'%']);

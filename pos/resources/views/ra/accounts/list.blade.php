@@ -1,5 +1,5 @@
 @extends('ra.layout')
-@php $raW = fn (string $ours) => \App\Services\Phones\OldAccountPages::say(auth()->user(), $ours, 'list'); @endphp
+@php $raW = fn (string $ours) => $ours === 'Accounts' && $show === 'balances' ? 'Debtors & Creditors' : \App\Services\Phones\OldAccountPages::say(auth()->user(), $ours, 'list'); @endphp
 @section('title', $raW('Accounts'))
 @section('topbar', $raW('Accounts'))
 @section('content')

@@ -1,9 +1,10 @@
 @extends('ra.layout')
-@section('title', 'Extra costs')
-@section('topbar', 'Extra costs')
+@php $pageName = \App\Services\Phones\OldWords::for(auth()->user()) ? ($only ? 'Items with extra costs' : 'Add costs or notes in bulk') : 'Extra costs'; @endphp
+@section('title', $pageName)
+@section('topbar', $pageName)
 @section('content')
 @php $S = \App\Services\Phones\OldStockPages::class; $me = auth()->user(); $old = $S::on($me); $say = fn (string $w) => $S::say($me, $w, 'costs'); @endphp
-<div class="pagehead"><div><h1>Extra costs</h1><p class="sub">Screens, batteries, postage. Each cost is counted in that phone's profit.</p></div>@if($only)<div class="actions"><a class="btn" href="{{ route('ra.phones.costs') }}">Add costs</a></div>@endif</div>
+<div class="pagehead"><div><h1>{{ $pageName }}</h1><p class="sub">Screens, batteries, postage. Each cost is counted in that phone's profit.</p></div>@if($only)<div class="actions"><a class="btn" href="{{ route('ra.phones.costs') }}">Add costs</a></div>@endif</div>
 @include('ra.phones._nav')
 @if(!$only)<form class="ph-hide" method="post" action="{{ route('ra.phones.costs.save') }}">@csrf<div class="ph-half" style="margin-bottom:16px"><section class="card">@if($old)<h2>Extra cost <small class="tiny" style="font-weight:400">{{ $S::MORE['cost'] }}</small></h2>@else<h2>Extra cost</h2>@endif<div class="pw"><div class="field" style="--w:15"><label for="c-w">{{ $say('What for') }}</label><input id="c-w" name="what" maxlength="120" placeholder="{{ $say('Screen') }}" value="{{ old('what') }}"></div><div class="field" style="--w:9"><label for="c-c">{{ $say('Cost for each phone') }}</label><input id="c-c" name="cost" inputmode="decimal" placeholder="{{ $say('£') }}" value="{{ old('cost') }}"></div></div>@if($old)<p class="tiny" style="margin:10px 0 0">{{ $S::MORE['both'] }}</p>@endif</section>
 <section class="card">@if($old)<h2>Extra info <small class="tiny" style="font-weight:400">{{ $S::MORE['label'] }}</small></h2>@else<h2>Extra info</h2>@endif<div class="field"><label for="c-n">{{ $say('Extra info on the phone') }}</label><input id="c-n" name="info" maxlength="300" placeholder="{{ $say('Leave empty to keep it') }}" value="{{ old('info') }}"></div>@if($old)<p class="tiny" style="margin:10px 0 0">{{ $S::MORE['replaces'] }} {{ $S::MORE['keep'] }}</p>@endif</section></div>

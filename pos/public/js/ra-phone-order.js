@@ -17,7 +17,7 @@
   function branch() { return $('o-b') ? $('o-b').value : set.branch; }
   function put(r) {
     var same = lines.find(function (l) { return l.i === r.i && r.typed === undefined; }); dirty = true; if (same) { same.q++; return; }
-    lines.push({ i: r.i, name: r.name, q: r.q || 1, b: r.p, own: r.typed !== undefined && r.typed !== null, p: r.typed !== undefined && r.typed !== null ? r.typed : (r.p ? cur.own(r.p) : null), t: r.t || 'standard', stock: r.stock });
+    lines.push({ i: r.i, details: r.details, name: r.name, q: r.q || 1, b: r.p, own: r.typed !== undefined && r.typed !== null, p: r.typed !== undefined && r.typed !== null ? r.typed : (r.p ? cur.own(r.p) : null), t: r.t || 'standard', stock: r.stock });
   }
   function totals() {
     var a = 0, g = 0; lines.forEach(function (l) { a += (l.p || 0) * l.q; g += (cur.gbp(l.p) || 0) * l.q; }); var d = $('o-d').value.trim(), pc = $('o-dt').value === 'percent' ? Math.round(Number(d) * 100) : 0;
@@ -35,9 +35,12 @@
       var off = el('button', { type: 'button', className: 'btn soft', textContent: 'Remove' }); off.setAttribute('aria-label', 'Remove ' + l.name); off.addEventListener('click', function () { lines.splice(n, 1); dirty = true; draw(); });
       // The page says which column comes where; without that, the order is ours.
       var cell = { number: el('td', { textContent: n + 1 }), item: el('td', {}, [l.name, l.stock === null || l.stock === undefined ? null : el('div', { className: 'tiny', textContent: l.stock + ' in stock' })]), tax: t ? el('td', {}, [t]) : null, quantity: el('td', { className: 'ph-num' }, [q]), price: el('td', { className: 'ph-num' }, [p]), total: sum, off: el('td', {}, [off]) };
+      if (set.order) ['type', 'make', 'model', 'grade'].forEach(function (key) {
+        cell[key] = el('td', { textContent: (l.details && l.details[key]) || '' });
+      });
       b.append(el('tr', {}, (set.order || ['number', 'item', 'tax', 'quantity', 'price', 'total', 'off']).map(function (k) { return cell[k]; })));
     });
-    if (!lines.length) b.append(el('tr', {}, [el('td', { colSpan: 7, textContent: 'Nothing on this order yet.' })])); mark(); totals();
+    if (!lines.length) b.append(el('tr', {}, [el('td', { colSpan: b.closest('table').tHead.rows[0].cells.length, textContent: 'Nothing on this order yet.' })])); mark(); totals();
   }
   var timer; $('o-q').addEventListener('input', function () {
     clearTimeout(timer); var q = $('o-q').value.trim(); if (q.length < 2) { $('o-pick').hidden = true; return; }

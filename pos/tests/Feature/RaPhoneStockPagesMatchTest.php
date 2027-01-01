@@ -177,7 +177,7 @@ class RaPhoneStockPagesMatchTest extends TestCase
         $this->get('/pos/phones?place=in_stock&f[type]=Phone')->assertOk()->assertSee($this->imei(1));
         // The old POS has a title for Stock only: the other places and the whole list keep ours.
         $this->assertStringContainsString('<h1>Phones in stock</h1>', $this->page($this->owner, ''));
-        $this->assertStringContainsString('<h1>Phones in stock</h1>', $this->page($this->owner, '?place=qc'));
+        $this->assertStringContainsString('<h1>Quality control stock</h1>', $this->page($this->owner, '?place=qc'));
 
         // Items > IMEI Items: the same buttons above the list, and only the eye on a row.
         $html = $this->page($this->owner, '/items');
@@ -240,7 +240,7 @@ class RaPhoneStockPagesMatchTest extends TestCase
         $all = $this->page($this->owner, '/levels');
         $this->assertStringContainsString('<td class="ph-num lv-d"></td>', $all);
         $this->assertStringContainsString('placeholder="Set Qty"', $all);
-        $this->assertSame(['Current Stock', 'Set-Min-Qty', 'Differnce Stock-MinQty', 'Sold last 30 days', 'Return last 30 days', 'Manufacturer', 'Model', 'Capacity'], array_slice($this->heads($all), 0, 8));
+        $this->assertSame(['Current Stock', 'Set-Min-Qty', 'Differnce Stock-MinQty', 'Sold last 30 days', 'Return last 30 days', 'Type', 'Manufacturer', 'Model', 'Capacity', 'Grade', 'Colour'], array_slice($this->heads($all), 0, 11));
 
         // Stock Alert > Sold vs Stock
         $html = $this->page($this->owner, '/reorder');

@@ -73,7 +73,7 @@ final class OldTradePages
     ];
 
     /** The order of the columns on a customer's order: the old ones in the old order, then our number of the line, and the button that takes a line off at the end, where the old one is. */
-    public const ORDER_LINE = ['tax', 'item', 'quantity', 'price', 'total', 'number', 'off'];
+    public const ORDER_LINE = ['tax', 'type', 'make', 'model', 'grade', 'item', 'quantity', 'price', 'total', 'number', 'off'];
 
     public static function on(?object $u): bool
     {

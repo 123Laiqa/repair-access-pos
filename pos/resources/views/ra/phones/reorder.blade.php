@@ -1,8 +1,9 @@
 @extends('ra.layout')
-@section('title', 'Reorder')
-@section('topbar', 'Reorder')
+@php $pageName = \App\Services\Phones\OldWords::for(auth()->user()) ? 'Reorder low stock' : 'Reorder'; @endphp
+@section('title', $pageName)
+@section('topbar', $pageName)
 @section('content')
-<div class="pagehead"><div><h1>Reorder</h1><p class="sub">What sold against what you have. Tick items to make a purchase order.</p></div><div class="actions"><a class="btn soft" href="{{ request()->fullUrlWithQuery(['format' => 'xlsx']) }}">Export</a><button class="btn soft" type="button" onclick="print()">Print</button><a class="btn soft" href="{{ route('ra.phones.reorder') }}">Reset</a></div></div>
+<div class="pagehead"><div><h1>{{ $pageName }}</h1><p class="sub">What sold against what you have. Tick items to make a purchase order.</p></div><div class="actions"><a class="btn soft" href="{{ request()->fullUrlWithQuery(['format' => 'xlsx']) }}">Export</a><button class="btn soft" type="button" onclick="print()">Print</button><a class="btn soft" href="{{ route('ra.phones.reorder') }}">Reset</a></div></div>
 @include('ra.phones._nav')
 @php $S = \App\Services\Phones\OldStockPages::class; $me = auth()->user(); $old = $S::on($me); @endphp
 @if($old){{-- The old POS's order: the dates first, with its three quick choices under them, and the button at the end. The search box is ours and stays, after the dates. --}}

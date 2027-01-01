@@ -389,7 +389,11 @@ class RaPhoneActivityMatchTest extends TestCase
         $this->stock($this->owner, $b, 1, 2);
         $buyer = $this->add('Corner Phones');
         $this->sell($this->owner, $b, [1 => '150', 2 => '150'], (int) $buyer->ra_customer_id, ['pay' => 'account']);
-        // The menu's link: Best customers, with our words and our columns, under the old form.
+        $ranking = '/pos/phones/activity?form=customers&ranking=1';
+        $this->actingAs($this->owner)->get($ranking.'&limit=10&months=3')->assertOk()->assertSee('Most profitable customers')->assertSee('Corner Phones');
+        $this->get($ranking.'&minimum=1000')->assertOk()->assertDontSee('Corner Phones');
+        $this->getJson($ranking.'&limit=999')->assertUnprocessable();
+        // The standard activity report remains available.
         $page = $this->actingAs($this->owner)->get('/pos/phones/activity?form=customers')->assertOk()->assertSee('<h1>Best customers</h1>', false)->assertSee('Report Type')->assertSee('Show Activity')->assertSee('Send by WhatsApp');
         [$heads, $rows, $foot] = $this->listed($page->getContent());
         $this->assertSame(['Customer', 'Sales', 'Items kept', 'Total after returns', 'Cost', 'Profit', 'Last sale'], $heads);

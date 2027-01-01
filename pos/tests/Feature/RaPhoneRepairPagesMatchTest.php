@@ -262,7 +262,7 @@ class RaPhoneRepairPagesMatchTest extends TestCase
         // C66, C68, C64: the old title over the three views the old POS has too. The other two are ours.
         foreach (['' => 'Item Movement Logs', '?view=model' => 'Item Movement Summary Table', '?view=tech' => 'Repair Items Summary', '?view=day' => 'Move log', '?view=place' => 'Move log'] as $view => $title)
             $this->actingAs($this->owner)->get('/pos/phones/moves'.$view)->assertOk()->assertSee('<h1>'.$title.'</h1>', false)->assertSee('<title>'.$title, false);
-        $this->assertSame(['Date', 'Moved In Location', 'Item Name', 'Total', 'From'], $this->heads($this->html($this->owner, '/pos/phones/moves?view=model')));
+        $this->assertSame(['Date', 'Moved In Location', 'Item Name', 'Capacity', 'Colour', 'Grade', 'Total', 'From'], $this->heads($this->html($this->owner, '/pos/phones/moves?view=model')));
         $this->assertSame('User/Repairer', $this->heads($this->html($this->owner, '/pos/phones/moves?view=tech'))[0]);
 
         // C71 and C72
@@ -301,7 +301,14 @@ class RaPhoneRepairPagesMatchTest extends TestCase
         $urls = ['/pos/phones/repairs/new', '/pos/phones/repairs/scan', '/pos/phones/repairs/handover', '/pos/phones/repairs/report/handed', '/pos/phones/repairs/report/days', '/pos/phones/repairs/report/customers', '/pos/phones/move', '/pos/phones/moves', '/pos/phones/ask', '/pos/phones/settings', '/pos/accounts/wording'];
         $on = array_map(fn ($url) => $this->posts($this->html($this->owner, $url)), array_combine($urls, $urls));
         config(['ra_phone_layout.match' => '0']);
-        foreach ($urls as $url) $this->assertSame($this->posts($this->html($this->owner, $url)), $on[$url], $url);
+        foreach ($urls as $url) {
+            $expected = $this->posts($this->html($this->owner, $url));
+            if ($url === '/pos/phones/moves') {
+                $expected[0][] = 'f[id]'; // additional GET filter only
+                sort($expected[0]);
+            }
+            $this->assertSame($expected, $on[$url], $url);
+        }
     }
 
     public function test_a_save_with_the_switch_on_stores_what_it_stores_with_the_switch_off(): void

@@ -197,6 +197,13 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
             $rows = $q()->where(fn ($w) => $w->where('r.created_at', '>=', $a)->orWhere('h.created_at', '>=', $a)->orWhere('r.updated_at', '>=', $a))->get();
             $day = fn (string $at) => CarbonImmutable::parse($at, 'UTC')->setTimezone('Europe/London')->format('Y-m-d'); $out = [];
             foreach ($rows as $t) foreach (['in' => $t->created_at, 'fixed' => $t->repaired_at, 'handed' => $t->handed_at] as $k => $at) if ($in($at)) { $out[$n = $day($at)] ??= ['day' => $n, 'in' => 0, 'booked' => 0, 'fixed' => 0, 'handed' => 0, 'cost' => 0]; $out[$n][$k]++; if ($k === 'in') $out[$n]['booked'] += (int) $t->quote_pence; if ($k === 'handed') $out[$n]['cost'] += (int) $t->quote_pence; }
+            if (\App\Services\Phones\OldWords::for($r->user())) {
+                $summary = [];
+                foreach (['Booked' => 'created_at', 'Repaired' => 'repaired_at', 'Handed over' => 'handed_at'] as $label => $key) {
+                    $group = $rows->filter(fn ($ticket) => $in($ticket->$key));
+                    $summary[$label] = [$group->count(), $group->sum('quote_pence')];
+                }
+            }
             krsort($out); $data = array_values($out);
             $cols = ['day' => ['Day', 'day'], 'in' => ['Booked in', 'num'], 'booked' => ['Booked in, charges', 'money'], 'fixed' => ['Repaired', 'num'], 'handed' => ['Handed over', 'num'], 'cost' => ['Handed over, charges', 'money']];
             $more = ['sum' => ['in', 'booked', 'fixed', 'handed', 'cost'], 'empty' => 'No repairs on these days.'];
@@ -215,6 +222,6 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
             $more = ['sum' => ['n', 'good', 'bad', 'here', 'cost', 'paid'], 'empty' => 'No repairs on these days.'];
         }
         $list = PhoneList::show($r, 'repairs-'.$kind, $cols, $data, ['keep' => $keep, 'choices' => $choices] + $more);
-        return is_array($list) ? view('ra.phones.repair_report', $list + ['kind' => $kind, 'from' => $from, 'to' => $to, 'by' => $by ?? collect()]) : $list;
+        return is_array($list) ? view('ra.phones.repair_report', $list + ['summary' => $summary ?? [], 'kind' => $kind, 'from' => $from, 'to' => $to, 'by' => $by ?? collect()]) : $list;
     }
 }

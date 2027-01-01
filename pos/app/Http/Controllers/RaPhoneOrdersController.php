@@ -64,7 +64,7 @@ class RaPhoneOrdersController extends RaPhoneExtrasController
             foreach ($ids as $l => $p) $left[$l] = array_sum(array_map(fn ($i) => (int) ($have[$i] ?? 0), $p));
         }
         $can = !$o || ($o->status === 'open' && !$o->lines->sum('picked'));
-        return view('ra.phones.order', ['o' => $o, 'can' => $can, 'stock' => $left, 'branches' => $branches, 'branch' => $branch, 'people' => DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->whereNotIn('id', \App\Services\Phones\Accounts::gone($shop, 'ra_customer_id'))->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']),
+        return view('ra.phones.order', ['details' => $this->attributes($r, $shop, $o ? $o->lines->pluck('ra_product_id')->all() : []), 'o' => $o, 'can' => $can, 'stock' => $left, 'branches' => $branches, 'branch' => $branch, 'people' => DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->whereNotIn('id', \App\Services\Phones\Accounts::gone($shop, 'ra_customer_id'))->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']),
             'uses' => DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->whereNotNull('currency')->whereNotNull('ra_customer_id')->pluck('currency', 'ra_customer_id'), 'rates' => Currency::rates($shop), 'taxes' => PhoneSale::taxes($shop, $branch), 'rules' => PhoneRules::shop($shop), 'key' => (string) Str::uuid(),
             'sales' => $o ? DB::table('ra_phone_order_sales')->where('ra_phone_order_id', $id)->orderBy('ra_sale_id')->pluck('ra_sale_id') : collect()]);
     }
@@ -87,11 +87,27 @@ class RaPhoneOrdersController extends RaPhoneExtrasController
         return back()->with('message', ['open' => 'This order is open again.', 'done' => 'Order closed.', 'cancelled' => 'Order taken off the list. Stock was not touched.'][$now]);
     }
 
+    private function attributes(Request $r, int $shop, array $ids): array
+    {
+        if (!$ids || !\App\Services\Phones\OldWords::for($r->user())) return [];
+        return DB::table('ra_phone_products')->where('ra_shop_id', $shop)->whereIn('ra_product_id', array_unique($ids))
+            ->get(['ra_product_id', 'type', 'make', 'model', 'grade'])->keyBy('ra_product_id')->all();
+    }
+
+    private function orderRows(Request $r, int $shop, array $rows)
+    {
+        $attributes = $this->attributes($r, $shop, array_column($rows, 'i'));
+        foreach ($rows as $index => $row) {
+            if (isset($attributes[$row['i']])) $rows[$index]['details'] = $attributes[$row['i']];
+        }
+        return response()->json(['rows' => $rows]);
+    }
+
     public function find(Request $r)
     {
         [$shop, $branches] = $this->who($r);
         $q = T::clean($r->validate(['q' => 'required|string|max:80', 'branch_id' => 'required|integer'])['q'], 80);
-        return response()->json(['rows' => mb_strlen($q) < 2 ? [] : PhoneOrders::find($shop, $this->at($r, $branches), $q)]);
+        return $this->orderRows($r, $shop, mb_strlen($q) < 2 ? [] : PhoneOrders::find($shop, $this->at($r, $branches), $q));
     }
 
     /** A phone the shop has not had before. Only its name is made; no stock is added. */
@@ -99,7 +115,7 @@ class RaPhoneOrdersController extends RaPhoneExtrasController
     {
         [$shop] = $this->who($r);
         $d = $r->validate(['make' => 'required|string|max:80', 'model' => 'required|string|max:120', 'capacity' => 'nullable|string|max:30', 'grade' => 'nullable|string|max:80', 'colour' => 'nullable|string|max:80']);
-        return response()->json(['rows' => [$this->row(DB::transaction(fn () => PhoneStock::product($shop, ['sale' => 0] + PhoneStock::check($shop, [$d + ['type' => 'Phone', 'imei' => '356938035643809']])['rows'][0])), 1, null, null)]]);
+        return $this->orderRows($r, $shop, [$this->row(DB::transaction(fn () => PhoneStock::product($shop, ['sale' => 0] + PhoneStock::check($shop, [$d + ['type' => 'Phone', 'imei' => '356938035643809']])['rows'][0])), 1, null, null)]);
     }
 
     private function row(int $id, int $q, ?int $minor, ?string $tax): array
@@ -114,7 +130,7 @@ class RaPhoneOrdersController extends RaPhoneExtrasController
         [$shop] = $this->who($r);
         $r->validate(['file' => 'required|file|max:5120']);
         $in = $files->read($r->file('file'));
-        return response()->json(['rows' => DB::transaction(fn () => array_map(fn ($l) => $this->row($l['id'], $l['quantity'], $l['pence'], $l['tax']), self::fromFile($shop, $in, PhoneOrders::MAX)))]);
+        return $this->orderRows($r, $shop, DB::transaction(fn () => array_map(fn ($l) => $this->row($l['id'], $l['quantity'], $l['pence'], $l['tax']), self::fromFile($shop, $in, PhoneOrders::MAX))));
     }
 
     public function sample(Request $r)

@@ -6,7 +6,7 @@
 @php $S = \App\Services\Phones\OldStockPages::class; $me = auth()->user(); $old = $S::on($me);
 // The old words for the choices it has, first; what is posted stays.
 if ($old && isset($choices['show'])) $choices['show'][1] = $S::choices($me, 'levels', $choices['show'][1]); @endphp
-<div class="pagehead"><div><h1>{{ $raTitle }}</h1>@if($old)<p class="sub">{{ $S::MORE['click'] }}</p>@endif<p class="sub">Available can be sold now. Committed is still to go out on customer orders. Final is what is left after those.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.reorder') }}">Reorder</a></div></div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1>@if($old)<p class="sub">{{ $S::MORE['click'] }}</p>@endif<p class="sub">Available can be sold now. @if($old)Grades and colours describe the catalogue. Counts and minimums are per model and size.@endif Committed is still to go out on customer orders. Final is what is left after those.</p></div><div class="actions"><a class="btn" href="{{ route('ra.phones.reorder') }}">Reorder</a></div></div>
 @include('ra.phones._nav')
 <p id="lv-said" role="status" class="tiny" style="min-height:20px"></p>
 {{-- One of the old choices is a long line: it must not push the page wider than a phone. --}}

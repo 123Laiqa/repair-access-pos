@@ -15,6 +15,13 @@ $sets = [$M['this'] => [$day->startOfMonth(), $day], $M['last'] => [$day->startO
 <form method="get" class="ph-row ph-hide" style="margin-bottom:10px" role="group" aria-labelledby="d-p"><b id="d-p" style="align-self:end;padding-bottom:12px">{{ $M['period'] }}</b><div class="field"><label for="d-f">From</label><input id="d-f" type="date" name="from" value="{{ $from }}"></div><div class="field"><label for="d-t">To</label><input id="d-t" type="date" name="to" value="{{ $to }}"></div><button class="btn soft">{{ $w('Show') }}</button></form>
 <p class="tiny" style="margin:0 0 10px">{{ $M['text'] }}</p>
 <div class="ph-row ph-hide" style="margin-bottom:16px">@foreach($sets as $t => [$a, $z])<a class="btn soft" href="{{ route('ra.accounts.dashboard', ['from' => $a->format($f), 'to' => $z->format($f)]) }}">{{ $t }}</a>@endforeach</div>
+<div class="ad-sum">
+@foreach(['sales' => 'Sales less refunds', 'income' => 'Other income', 'supplier' => 'Supplier payments', 'expense' => 'Expenses paid', 'capital' => 'Net capital flow'] as $key => $label)
+@php $in = $kinds[$key][1] ?? 0; $out = $kinds[$key][2] ?? 0; @endphp
+<div class="card">{{ $label }}<b>{{ $m(in_array($key, ['supplier','expense']) ? $out : $in - $out) }}</b></div>
+@endforeach
+</div>
+<p class="tiny">Cash movements for the selected period. Stock purchases on credit appear when paid.</p>
 @else
 <form method="get" class="ph-row ph-hide" style="margin-bottom:16px"><div class="field"><label for="d-f">From</label><input id="d-f" type="date" name="from" value="{{ $from }}"></div><div class="field"><label for="d-t">To</label><input id="d-t" type="date" name="to" value="{{ $to }}"></div><button class="btn soft">Show</button></form>
 <div class="ad-sum"><a class="card" href="{{ route('ra.accounts', ['show' => 'owe_us']) }}">They owe you<b>{{ $m($owed) }}</b></a><a class="card" href="{{ route('ra.accounts', ['show' => 'we_owe']) }}">You owe<b>{{ $m($owe) }}</b></a>

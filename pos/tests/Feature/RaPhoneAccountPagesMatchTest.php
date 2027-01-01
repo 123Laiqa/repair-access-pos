@@ -190,7 +190,7 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         '/pos/accounts/ledger' => [['Account Ledger', 'All accounts', 'Account', 'Date Range', 'From', 'To', 'Leave empty to get all.', 'View Ledger'], ['Show']],
         '/pos/accounts/profit' => [['Profit & Loss Report', 'Export', 'Print', 'Up to', 'Monthly', 'One row per calendar month in the selected range.', 'Weekly', 'One row per ISO week (Monday to Sunday).', 'Yearly', 'One row per calendar year.', 'Show Profit & Loss', 'When', 'Income'],
             ['Profit and loss', 'Week by week', 'Month by month', 'Year by year']],
-        '/pos/accounts/trial-balance' => [['Trial Balance', 'Export', 'Print', 'Date Range', 'From', 'To', 'Generate Trial Balance', 'Name', 'Debit', 'Credit', 'Total'], ['Trial balance', 'Show']],
+        '/pos/accounts/trial-balance' => [['Trial Balance', 'Export', 'Date Range', 'From', 'To', 'Sort by', 'Print / save PDF', 'Generate Trial Balance', 'Name', 'Debit', 'Credit', 'Total'], ['Trial balance', 'Show']],
         '/pos/phones/end-of-day' => [['End of day', 'Count the drawer, say what goes in the envelope, and save the day.', 'Day', 'Show', 'Print the day', 'Print on the till roll', 'Send by WhatsApp', '1 - What the shop took today', '2 - Count the drawer', 'Coins', 'Coin or note', 'How many', 'Amount',
             'Notes', 'Coin or note', 'How many', 'Amount', 'Counted in the drawer', '3 - Cash up', 'Into the envelope', 'Float left in the drawer', 'Note', 'Save the cash-up'], ['Print on till roll ', 'Total in the drawer', 'Save the count', 'Save and close the till']],
     ];
@@ -314,7 +314,15 @@ class RaPhoneAccountPagesMatchTest extends TestCase
         foreach (['/pos/accounts/new', '/pos/accounts/import', '/pos/accounts/pay?way=in', '/pos/accounts/pay?way=out', '/pos/accounts/pay?way=journal', '/pos/accounts/dashboard', '/pos/accounts/ledger', '/pos/accounts/profit', '/pos/accounts/trial-balance', '/pos/phones/end-of-day'] as $url) {
             // One difference on purpose: "Should Visit Again" is the old list of days for the matched shop, a number box for the other (its own test is above).
             $but = function (array $p) { foreach ($p as $k => $x) if (is_array($x)) unset($p[$k]['visit_days']); return $p; };
-            $this->assertSame($but($this->posted($this->html($this->other, $url))), $but($this->posted($this->html($this->owner, $url))), $url);
+            $expected = $but($this->posted($this->html($this->other, $url)));
+            if ($url === '/pos/accounts/profit') $expected[0][] = 'from';
+            if ($url === '/pos/accounts/trial-balance') {
+                $expected[0][] = 'sort';
+                $expected[1]['sort'] = ['high', 'low', 'type'];
+                ksort($expected[1]);
+            }
+            sort($expected[0]);
+            $this->assertSame($expected, $but($this->posted($this->html($this->owner, $url))), $url);
         }
         // The month box is the one box added: it asks for the month the page already takes in its address.
         [$n, $v] = $this->posted($this->html($this->other, '/pos/accounts/monthly')); [$n2, $v2] = $this->posted($this->html($this->owner, '/pos/accounts/monthly'));
