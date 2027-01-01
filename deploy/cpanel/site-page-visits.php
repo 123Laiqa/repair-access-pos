@@ -24,12 +24,15 @@ try {
             $hit = preg_match($q['pages'], rtrim($m[8], '/') ?: '/'); $in = preg_match($q['signed'], rtrim($m[8], '/') ?: '/');
             $all[$ip]['n'] = ($all[$ip]['n'] ?? 0) + 1; if ($in && $m[9] === '200') $staff[$ip][gmdate('m-d', $w)] = 1;
             if (preg_match('~^/livewire/message/(admin[\w.-]*|account\.login)~', $m[8], $lw) || ($m[7] === 'POST' && preg_match('~^/(admin-login|login)$~', $m[8], $lw))) { $k = $lw[1].' '.$m[9]; $tools[$k]['n'] = ($tools[$k]['n'] ?? 0) + 1; $tools[$k]['who'][$ip] = 1; $tools[$k]['days'][gmdate('m-d', $w)] = 1; $lwip[$ip][$k] = ($lwip[$ip][$k] ?? 0) + 1; }
+            if ($m[9] === '200' && preg_match('~^/(admin(?!-login)|dashboard|customer-inquiries|orders|users|customers|contacts/)~', $m[8])) { $k = $m[7].' '.preg_replace('~\d+~', '#', $m[8]); $adm[$k]['n'] = ($adm[$k]['n'] ?? 0) + 1; $adm[$k]['who'][$ip] = 1; if (str_starts_with($m[8], '/contacts/')) $one[$m[8]] = 1; }
+            if ($m[7] === 'POST' && $m[9] === '302' && preg_match('~^/(admin-login|login)$~', $m[8])) $post[$ip] = 1;
             if ($hit && !isset($done[$h.$n])) $V[$ip][] = [$w, $m[7], rtrim($m[8], '/'), (int) $m[9], (int) $m[10], $m[12] ?? '', str_contains($x, 'page=')];
         }
         echo '  '.(str_contains($l, '.gz') ? 'archived ' : 'current ').preg_replace('~.*[/=]~', '', preg_replace('~cpsess\w+~', '', $l)).' '.$r->status().' '.strlen($b)." bytes, $n visits".($first ? ', '.gmdate('Y-m-d H:i', $first).' to '.gmdate('Y-m-d H:i', $last) : '')."\n";
     }
 } catch (Throwable $e) { echo 'STOP: '.$clean($e->getMessage())."\n"; } finally { try { if (isset($sess)) echo 'signed out: '.$web()->get("$base$sess/logout/")->status()."\n"; } catch (Throwable) { echo "sign-out not answered\n"; } }
 $bot = '/bot|crawl|spider|slurp|facebookexternal|semrush|ahrefs|python|curl|wget|go-http|scan|headless|okhttp|axios|java|libwww|httpclient|monitor|preview|GPT|Claude|censys|zgrab|nuclei/i'; $me = array_unique(array_filter([gethostbyname($q['domain']), gethostbyname('phonelabsburnley.co.uk'), '127.0.0.1']));
+echo 'single messages opened: '.count($one ?? [])." different\n"; foreach ($adm ?? [] as $k => $o) echo "opened $k: $o[n] times, ".count($o['who']).' visitors, of whom sent a sign-in form: '.count(array_intersect_key($o['who'], $post ?? []))."\n";
 foreach ($tools ?? [] as $k => $o) echo "staff tool $k: $o[n] times, ".count($o['who']).' visitors, days '.implode(',', array_keys($o['days']))."\n";
 uasort($V, fn ($a, $b) => min(array_column($a, 0)) <=> min(array_column($b, 0))); $i = 0;
 foreach ($V as $ip => $hs) { $i++; $ok = array_filter($hs, fn ($h) => $h[3] === 200); $ua = (string) end($hs)[5]; $pg = []; foreach ($hs as $h) { $k = preg_replace('~\d+~', '#', $h[2]); $pg["$h[1] $k $h[3]"] = ($pg["$h[1] $k $h[3]"] ?? 0) + 1; }
