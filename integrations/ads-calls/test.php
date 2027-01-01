@@ -21,6 +21,7 @@ foreach ([
 }
 require $path;
 require __DIR__.'/ManualIntake.php';
+require __DIR__.'/Coverage.php';
 
 function check(bool $ok, string $label): void
 {
@@ -36,6 +37,7 @@ final class Fixture implements Authority, DailyStore
     public array $records = [];
     public array $done = [];
     public int $writes = 0;
+    public array $ledger = [];
 
     public function __construct(public ?Scope $scope) {}
     public function current(DailyBinding $binding): ?Scope { return $this->scope; }
@@ -58,11 +60,13 @@ final class Fixture implements Authority, DailyStore
             ++$this->writes;
         }
         $this->done[$jobId] = true;
+        $this->ledger[] = ['scope'=>$this->scope, 'report'=>$report, 'revision'=>count($this->ledger)+1, 'counts'=>$counts];
         return ['committed'=>count($ready)];
     }
     public function finishNoChanges(string $jobId, DailyBinding $binding, ReportMetadata $report, array $counts): void
     {
         $this->done[$jobId] = true;
+        $this->ledger[] = ['scope'=>$this->scope, 'report'=>$report, 'revision'=>count($this->ledger)+1, 'counts'=>$counts];
     }
     public function fail(string $jobId, string $reason, bool $retryable): void {}
     public function quarantine(DailyBinding $binding, string $sourceId, string $reason): void {}
@@ -150,9 +154,17 @@ foreach (['withheld','****'] as $value) {
     $approve($missing);
     check($run($missing)['missing_or_unusable']===1,'unavailable');
 }
+$summary = Coverage::summarize($scope,$now,$store->ledger);
+check($summary['masked']===1 && $summary['withheld']===0,'latest verified revision only');
+$prior = Coverage::summarize($scope,$now,array_slice($store->ledger,0,-1));
+check($prior['withheld']===1 && $prior['masked']===0,'withheld separate');
+check($summary['status']==='gaps' && count($summary['missing_days'])===6,'missing days');
+check(Coverage::summarize($scope,$now,[])['status']==='pending','link only pending');
 check($store->writes===0,'no unsafe writes');
 $approve($bytes);
 check($run($bytes)['skipped']===1,'same day replay');
+$replayed = array_merge($store->ledger,array_reverse($store->ledger));
+check(Coverage::summarize($scope,$now,$replayed)===$summary,'replay does not double count');
 $now = $now->modify('+1 day');
 $result = $run($bytes);
 check($result['committed']===1 && $result['status']==='attention','late metadata and stale report');
@@ -161,4 +173,13 @@ check(!str_contains(json_encode($result),substr($number(1),2)),'redacted');
 $restated = synthetic($number(2),$binding->cid);
 $approve($restated);
 check($run($restated)['stale_or_conflict']===1 && $store->writes===1,'restatement');
+$summary = Coverage::summarize($scope,$now,$store->ledger);
+check($summary['status']==='pending' && $summary['needs_review']===1,'stale and conflict');
+check(Coverage::summarize($scope,$now->modify('+7 days'),$store->ledger)['latest_day']===null,'aged out');
+try {
+    Coverage::summarize($wrong,$now,$store->ledger);
+    throw new RuntimeException('unexpected scope accepted');
+} catch (\InvalidArgumentException $e) {
+    check($e->getMessage()==='invalid_coverage','cross-scope ledger');
+}
 echo "PASS $checks adapter checks\n";
