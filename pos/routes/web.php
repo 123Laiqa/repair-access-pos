@@ -178,6 +178,7 @@ require __DIR__.'/ra_w122_secure_api.php';
 require __DIR__.'/ra_w123_booking_api.php';
 // S1–S5 website settings.
 require __DIR__.'/ra_website_settings.php';
+require __DIR__."/ra_mobile_builder.php";
 require __DIR__.'/ra_lookup.php';
 require __DIR__.'/ra_identity.php';
 

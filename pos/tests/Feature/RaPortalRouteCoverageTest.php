@@ -68,6 +68,10 @@ class RaPortalRouteCoverageTest extends TestCase
     {
         parent::setUp();
         config([
+            'ra_mobile_builder.enabled' => true,
+            'ra_mobile_builder.shop' => 1,
+            'ra_mobile_builder.branch' => 1,
+            'ra_mobile_builder.verified_domain' => 'example.test',
             'ra_portals.enabled' => true,
             'ra_portals.staff_host' => self::STAFF,
             'ra_portals.operator_host' => self::OPERATOR,
@@ -158,7 +162,7 @@ class RaPortalRouteCoverageTest extends TestCase
             if (RaDedicatedStorefront::isCustomerPath(Request::create('https://shop.example.test'.$path, 'GET'))) {
                 return true;
             }
-            foreach ([self::STAFF, self::OPERATOR, self::SERVICE, self::UNKNOWN] as $host) {
+            foreach ([self::STAFF, self::OPERATOR, self::SERVICE, self::UNKNOWN, 'testmobileapp.example.test'] as $host) {
                 foreach ($methods as $method) {
                     if ($this->served($host, $path, $method)) {
                         return true;

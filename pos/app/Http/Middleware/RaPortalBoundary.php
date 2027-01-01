@@ -16,6 +16,12 @@ final class RaPortalBoundary
 
     public function handle(Request $request, Closure $next): Response
     {
+        // The preview vhost has a single route and never enters storefront or staff routing.
+        if (\App\Services\RaAppBuilder::pilot() && $request->getHost() === 'testmobileapp.'.config('ra_mobile_builder.verified_domain')) {
+            abort_unless($request->is('app-preview') && $request->isSecure() && $request->getPort() === 443
+                && $request->getHost() === \App\Services\RaAppBuilder::host(), 404);
+            return $this->isolatedSession($request, $next, 'app_preview');
+        }
         if (RaStaffPortalOrigin::matches($request)) {
             return RaStaffPortalOrigin::serve($request, function (Request $canonical) use ($next) {
                 if ($file = $this->publicFile($canonical)) return $file;
@@ -116,6 +122,11 @@ final class RaPortalBoundary
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
         $request->attributes->set(RaPortalHosts::TRIAL_KEY, $trial);
 
+        return $this->isolatedSession($request, $next, $portal);
+    }
+
+    private function isolatedSession(Request $request, Closure $next, string $portal): Response
+    {
         // StartSession retains its driver in the container across requests in tests and some runtimes.
         $keys = ['session.cookie', 'session.domain', 'session.path', 'session.secure', 'session.http_only'];
         $previous = config()->getMany($keys);
