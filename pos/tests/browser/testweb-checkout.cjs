@@ -38,7 +38,7 @@ async function setup(browser,width,stripe,answer){
  await page.addInitScript(()=>{window.Stripe=(key,options)=>({initCheckoutElementsSdk:({clientSecret})=>({
   loadActions:async()=>({type:'success',actions:{getSession:()=>({id:clientSecret.split('_secret_')[0],livemode:true,status:{type:'open'},currency:'gbp',
    total:{total:{minorUnitsAmount:window.fixtureDue,amount:'£'+(window.fixtureDue/100).toFixed(2)}},canConfirm:true}),confirm:async()=>({type:'success'})}}),
-  on(){},createPaymentElement:()=>({on(){},mount(el){el.textContent='Stripe card form ('+options.locale+')'},destroy(){}})})})});
+  on(){},createPaymentElement:settings=>({on(){},mount(el){window.paymentSettings=settings;el.textContent='Stripe card form ('+options.locale+')'},destroy(){}})})})});
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url());
   if(u.hostname==='checkout.stripe.com')return r.fulfill({contentType:'text/html',body:'<h1>Intercepted Stripe page</h1>'});
@@ -67,7 +67,7 @@ async function card(r,b,state,page){
  const due=b.collection_payment==='deposit'?Math.floor((b.total+5)/10):b.total;state.n++;
  const id='cs_live_fixture'+state.n,ref=(b.type==='buy'?'ORD':'REP')+'-ABCDEF12345'+state.n;
  await page.evaluate(v=>{window.fixtureDue=v},due);
- return json(r,{ref,type:b.type,method:b.method,total:b.total,payElements:{mode:'live',host,sessionId:id,publishableKey:'pk_live_fixture',clientSecret:id+'_secret_fixture',ref,duePence:due,wallets:{applePay:false,googlePay:false}}});
+ return json(r,{ref,type:b.type,method:b.method,total:b.total,payElements:{mode:'live',host,sessionId:id,publishableKey:'pk_live_fixture',clientSecret:id+'_secret_fixture',ref,duePence:due,wallets:{applePay:b.type==='repair',googlePay:b.type==='buy'}}});
 }
 const contact=async(p,full=true)=>{for(const [k,v] of Object.entries({first:'Fixture',...(full?{}:{last:'Customer'}),email:'fixture@example.test',phone:'07700900012'}))await p.locator('[data-field="'+k+'"]').fill(v);await p.locator('[data-action="details-next"]').click()};
 const start=async p=>{await p.goto('https://'+host+'/#/repair/product/repair-1');await p.waitForURL('**/booking/2');await p.locator('[data-action="next"]').click();await p.waitForURL('**/booking/3')};
@@ -83,6 +83,11 @@ const amount=(p,v)=>p.locator('[data-action="ra-collection-payment"][data-value=
 const submit=async(p,type)=>{const t=p.locator('[data-check="terms"]');if(!await t.isChecked())await t.check();await p.locator('[data-action="submit'+type+'"]').click()};
 // The card fields sit straight under the picked option, on screen without scrolling, and the old button is really gone.
 const under=async(p,type,name,width)=>{
+ const settings=await p.evaluate(()=>window.paymentSettings);
+ assert.equal(settings.layout.defaultCollapsed,false,'Show the card form when the Element mounts');
+ assert.equal(settings.paymentMethodOrder[0],'card');
+ // Only the provider can decide whether a permitted wallet is usable on this device.
+ assert.deepEqual(settings.wallets,{applePay:type==='repair'?'auto':'never',googlePay:type==='buy'?'auto':'never',link:'never'});
  await p.waitForTimeout(900);
  const v=await p.evaluate(type=>{const o=document.querySelector('[data-action="ra-online"][aria-pressed="true"]'),x=document.querySelector('#ra-inline-payment'),f=document.querySelector('#ra-stripe-payment-element').getBoundingClientRect(),head=document.querySelector('header').getBoundingClientRect(),shown=t=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent===t);return !!b&&b.offsetParent!==null};
   return {next:o?.nextElementSibling===x,gap:x.getBoundingClientRect().top-o.getBoundingClientRect().bottom,option:o.getBoundingClientRect().top>=head.bottom-1,seen:f.top>=0&&f.bottom<=innerHeight,retry:shown('Retry secure payment'),submit:document.querySelector('[data-action="submit'+type+'"]').offsetParent!==null,wide:document.documentElement.scrollWidth<=innerWidth}},type);

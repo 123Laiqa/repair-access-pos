@@ -65,7 +65,7 @@ final class RaExchangeCheckout
 
     private function canPay(int $shop, object $row, array $d, int $net): bool
     {
-        return $net >= 30 && in_array($row->status,['payment_due','checkout_open','checkout_starting'],true)
+        return RaPilotExchange::amountAllowed($d['choice'] ?? '', $net) && in_array($row->status,['payment_due','checkout_open','checkout_starting'],true)
             && isset($d['inspection']['serial']) && !empty($d['inspection']['confirmed_by'])
             && in_array($d['choice'],RaPaymentMethods::STRIPE_METHODS,true)
             && isset(RaPilotExchange::methods($shop)['pay'][$d['choice']]);
@@ -111,7 +111,7 @@ final class RaExchangeCheckout
             $d = json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
             RaPilotExchange::assertOrigin($row,$d);
             if ($row->status === 'payment_due') {
-                $d['provider'] = ['started'=>now()->timestamp,'mode'=>$mode,'account'=>$account];
+                $d['provider'] = ['started'=>now()->timestamp,'mode'=>$mode,'account'=>$account,'gbp_only'=>true];
                 $this->save($row,$d,'checkout_starting');
             } else {
                 RaExchangePosting::require($row->status==='checkout_starting' && $d['provider']['mode']===$mode
@@ -125,6 +125,8 @@ final class RaExchangeCheckout
         $session = $client->checkout->sessions->create([
             'mode'=>'payment','client_reference_id'=>$ref,'customer_email'=>$row->customer_email,
             'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],
+            // Keep pre-release retries byte-compatible with their original Stripe idempotency key.
+            ...(!empty($d['provider']['gbp_only']) ? ['adaptive_pricing'=>['enabled'=>false]] : []),
             'payment_method_types'=>RaPaymentMethods::stripeTypes($d['choice']),
             'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>$d['net_pence'],
                 'product_data'=>['name'=>'Inspected exchange balance '.$ref]]]],
