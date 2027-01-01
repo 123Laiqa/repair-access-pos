@@ -106,15 +106,13 @@ final class RaPilotExchange
         if ($shop !== 3 && config('ra_stripe.mode') === 'live' && RaExchangeCheckout::accountPin($shop) === null) $online = false;
         if (!$online) {
             $allowed = array_intersect($allowed, ['pay_at_store']);
-            // A shop without online payment always takes the balance at the counter.
-            if ($shop !== 3) $allowed = ['pay_at_store'];
+            if (self::legacyCounter($shop)) $allowed = ['pay_at_store'];
         }
         return [
             'pay' => array_intersect_key(RaPaymentMethods::METHODS, array_flip($allowed)),
             'receive' => ['cash' => 'Cash at store', 'bank' => 'Bank transfer']
                 + (\App\Services\Customers\RaStoreCredit::enabled($shop) ? ['credit'=>'Store credit'] : []),
             'bankDetails' => RaExchangePayouts::ready(),
-            'counterForPennies' => $shop !== 3, // too little for a card payment
         ];
     }
 
@@ -251,9 +249,8 @@ final class RaPilotExchange
             self::check($credit > 0 && $net === (int)$data['net_pence'], 'Review the updated exchange balance.');
             $direction = $net > 0 ? 'pay' : ($net < 0 ? 'receive' : 'even');
             self::check($net === 0 ? $data['choice'] === null : isset(self::methods($shop)[$direction][$data['choice']])
-                || ($shop !== 3 && $net > 0 && $net < 30 && $data['choice'] === 'pay_at_store'),
+                && ($net < 0 || self::amountAllowed($data['choice'], $net)),
                 'Choose an available method for this balance.');
-            self::check($net <= 0 || $net >= 30 || $data['choice'] === 'pay_at_store', 'Choose pay at store for a balance under 30p.');
             foreach ($items as $item) {
                 self::check(StorefrontRequests::stock($item['product_id'],$shop,$branch)->where('quantity','>=',$item['qty'])
                     ->decrement('quantity',$item['qty'],['updated_at'=>now()]) === 1, 'Stock changed. Review your basket.');
@@ -278,10 +275,28 @@ final class RaPilotExchange
             + $data;
     }
 
+    // Preserve counter booking for legacy shops without a payment policy, even while Stripe is pending.
+    private static function legacyCounter(int $shop): bool
+    {
+        return $shop !== 3
+            && !DB::table('ra_payment_method_settings')->where('ra_shop_id', $shop)->where('mode', config('ra_stripe.mode'))->exists()
+            && !DB::table('ra_workflow_payment_methods')->where('ra_shop_id', $shop)->where('workflow', 'buy')->exists();
+    }
+
+    public static function amountAllowed(string $choice, int $net): bool
+    {
+        return match ($choice) {
+            'pay_at_store' => $net > 0,
+            'klarna' => $net >= 100 && $net <= 800000,
+            'card', 'apple_pay', 'google_pay' => $net >= 30,
+            default => false,
+        };
+    }
+
     /** A choice the shop can still take. A shop with no payment settings of its own is paid at the counter. */
     public static function takes(int $shop, string $choice): bool
     {
-        return ($shop !== 3 && $choice === 'pay_at_store') || in_array($choice,app(RaPaymentMethods::class)->eligible($shop,'buy'),true);
+        return ($choice === 'pay_at_store' && self::legacyCounter($shop)) || in_array($choice,app(RaPaymentMethods::class)->eligible($shop,'buy'),true);
     }
 
     /** The shop's price for the old device after checking it, agreed with the customer who is there. */
@@ -321,7 +336,7 @@ final class RaPilotExchange
         self::check($checked['why'] === '', $checked['why']);
         $serial = $checked['imei'];
         if ($net > 0) {
-            self::check(self::takes((int)$row->ra_shop_id,$details['choice']),
+            self::check(self::amountAllowed($details['choice'], $net) && self::takes((int)$row->ra_shop_id,$details['choice']),
                 'The selected payment method is disabled. Cancel and rebook with an available method.');
         }
         $details['inspection'] = ['serial'=>$serial,'confirmed_by'=>$actor,'confirmed_at'=>now()->toIso8601String()];

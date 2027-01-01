@@ -155,6 +155,29 @@ class RaBuySellCheckoutTest extends TestCase
         $this->assertStringNotContainsString('Sell your old device too', $this->page()->getContent());
     }
 
+    public function test_counter_fallback_never_overrides_an_explicit_switch_or_buy_policy(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now(), 'ra_shop_id' => self::SHOP, 'method' => 'pay_at_store'];
+        DB::table('ra_payment_method_settings')->insert(['mode' => 'test', 'enabled' => 0] + $now);
+        $this->customer($this->order(11000))->assertStatus(422);
+        DB::table('ra_payment_method_settings')->update(['enabled' => 1]);
+        DB::table('ra_workflow_payment_methods')->insert(['workflow' => 'buy', 'allowed' => 0] + $now);
+        $this->customer($this->order(10))->assertStatus(422);
+        $this->assertFalse(RaPilotExchange::takes(self::SHOP, 'pay_at_store'));
+        $this->assertSame(2, (int) DB::table('ra_stocks')->where('ra_product_id', $this->phone)->value('quantity'));
+        DB::table('ra_workflow_payment_methods')->update(['allowed' => 1]);
+        $this->customer($this->order(10))->assertOk()->assertJsonPath('choice', 'pay_at_store');
+    }
+
+    public function test_klarna_applies_to_the_final_balance_only_within_the_signed_checkout_limits(): void
+    {
+        foreach ([99 => false, 100 => true, 800000 => true, 800001 => false] as $net => $expected) {
+            $this->assertSame($expected, RaPilotExchange::amountAllowed('klarna', $net));
+        }
+        $this->assertTrue(RaPilotExchange::amountAllowed('card', 30));
+        $this->assertFalse(RaPilotExchange::amountAllowed('card', 29));
+    }
+
     public function test_a_shop_without_online_payment_takes_the_balance_at_the_counter(): void
     {
         $this->customer($this->order(11000, 'card'))->assertStatus(422);
@@ -307,10 +330,12 @@ class RaBuySellCheckoutTest extends TestCase
         $client->accounts = \Mockery::mock();
         $client->accounts->shouldReceive('retrieve')->andReturnUsing(function () use (&$merchant) {
             return \Stripe\Account::constructFrom(['id' => $merchant, 'country' => 'GB', 'charges_enabled' => true, 'business_profile' => ['name' => 'Sample Shop'],
-                'capabilities' => ['card_payments' => 'active']]);
+                'capabilities' => ['card_payments' => 'active', 'klarna_payments' => 'active']]);
         });
         $sessions = \Mockery::mock();
         $sessions->shouldReceive('create')->andReturnUsing(function ($params, $opts) use (&$session) {
+            $this->assertSame(['enabled'=>false], $params['adaptive_pricing'] ?? null);
+            $this->assertSame('gbp', $params['line_items'][0]['price_data']['currency']);
             $this->assertStringStartsWith('exchange-live-19-', $opts['idempotency_key']);
             $this->assertSame(['acct_merchant19', self::HOST], [$params['metadata']['account'], $params['metadata']['host']]);
             $this->assertStringStartsWith('https://'.self::HOST.'/#/status?exchange=', $params['success_url']);
@@ -324,6 +349,21 @@ class RaBuySellCheckoutTest extends TestCase
             $m->shouldReceive('localReadiness')->andReturn(['available' => true]);
             $m->shouldReceive('clientForShop')->with(self::SHOP, 'live')->andReturn($client);
         });
+    }
+
+    public function test_klarna_is_checked_again_after_inspection_changes_the_balance(): void
+    {
+        $merchant = 'acct_merchant19';
+        $session = [];
+        $this->live($merchant, $session);
+        $now = ['created_at' => now(), 'updated_at' => now(), 'ra_shop_id' => self::SHOP, 'method' => 'klarna'];
+        DB::table('ra_payment_method_settings')->insert(['mode' => 'live', 'enabled' => 1] + $now);
+        DB::table('ra_workflow_payment_methods')->insert(['workflow' => 'buy', 'allowed' => 1] + $now);
+        $this->customer($this->order(99, 'klarna'))->assertStatus(422);
+        $ref = $this->customer($this->order(100, 'klarna'))->assertOk()->json('ref');
+        $this->check($this->row($ref), ['agreed_price' => '199.01', 'price_agreed' => 1])->assertSessionHasErrors();
+        $this->assertSame('pending_inspection', $this->row($ref)->status);
+        $this->assertSame([], $session);
     }
 
     public function test_online_balance_uses_only_the_shops_own_reviewed_account(): void

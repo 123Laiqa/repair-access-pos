@@ -192,7 +192,7 @@ async function raInlineElementsMount(p,type,total){
   if(!panel.isConnected||!valid(actions.getSession()))throw Error();
   checkout.on('change',valid);
   paymentElement=checkout.createPaymentElement({
-   layout:{type:'accordion',defaultCollapsed:true,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
+   layout:{type:'accordion',defaultCollapsed:false,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
    paymentMethodOrder:mode==='live'&&p.host!=='testweb.phonelabs.co.uk'?['card','apple_pay','google_pay']:['card','apple_pay','google_pay','klarna'],
    wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
   });

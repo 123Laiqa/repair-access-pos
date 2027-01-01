@@ -167,8 +167,8 @@
    apple_pay:'Pay on a secure page once we have checked your old device.',google_pay:'Pay on a secure page once we have checked your old device.',klarna:'Pay with Klarna once we have checked your old device.',
    cash:'Collect it at the counter once we have checked your old device.',bank:'We send it to your bank account once we have checked your old device.',credit:'Kept on your account at this shop to spend later.'};
  function checkoutForm(balance) {
-   let options=Object.entries(balance>0?methods.pay:methods.receive).filter(([k])=>balance<=0||balance>=30||k==='pay_at_store');
-   if (balance>0&&balance<30&&!options.length&&methods.counterForPennies) options=[['pay_at_store','Pay at store']];
+   const options=Object.entries(balance>0?methods.pay:methods.receive).filter(([k])=>
+     balance<=0 || k==='pay_at_store' || (k==='klarna' ? balance>=100 && balance<=800000 : balance>=30));
    if (balance && !options.length) return '<p>No payment method is available. Please contact the shop.</p>';
    if (!options.some(([k])=>k===picked)) picked=options.length===1?options[0][0]:'';
    return `<form id="exchange-order" class="card stack" autocomplete="on">
