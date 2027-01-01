@@ -19,7 +19,7 @@
       g.querySelectorAll('[data-pl]').forEach(c => {
         const t = c.dataset.pl;
         // On "All features", a search also looks through apps and settings pages.
-        const inTab = tab === 'all' ? t === 'feature' || t === 'paid' || words.length > 0 : tab === 'apps' ? t === 'app' : tab === 'pages' ? t === 'page' : c.dataset.tabs !== undefined ? c.dataset.tabs.split(' ').includes(tab) : t === 'feature' && c.dataset.status === tab;
+        const inTab = tab === 'all' ? t === 'feature' || t === 'paid' || t === 'assistant' || words.length > 0 : tab === 'apps' ? t === 'app' || t === 'assistant' : tab === 'pages' ? t === 'page' : c.dataset.tabs !== undefined ? c.dataset.tabs.split(' ').includes(tab) : t === 'feature' && c.dataset.status === tab;
         const show = inTab && words.every(w => has(c.dataset.text, w));
         c.hidden = !show; shown = shown || show;
       });

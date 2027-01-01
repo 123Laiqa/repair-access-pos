@@ -120,7 +120,8 @@ class RaController extends Controller
         $request->session()->forget(['ra_mfa_passed', \App\Services\RaMfaSkips::SESSION]);
         // "Go live with this website" on a trade test website: after signing in, carry on to the page that asks for the yes.
         $next = (string) $request->session()->get('url.intended');
-        if (in_array(parse_url($next, PHP_URL_PATH), [route('ra.spt.website', [], false), route('ra.shutdown', [], false)], true)) return redirect()->intended(route('ra.home'));
+        // Connecting Claude, or its Yes card: the same.
+        if (in_array($path = parse_url($next, PHP_URL_PATH), [route('ra.spt.website', [], false), route('ra.shutdown', [], false), route('ra.connector.authorize', [], false)], true) || preg_match('~^/pos/connected-apps/yes/[A-Za-z0-9-]{9}$~D', (string) $path)) return redirect()->intended(route('ra.home'));
         if (RaDedicatedStorefront::brandedStaff($request)) return $this->home($request);
         return redirect()->route('ra.home');
     }

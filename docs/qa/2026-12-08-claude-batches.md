@@ -2943,6 +2943,18 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Bank transfer: `RA_BANK_TRANSFER_SHOPS=all`, `RA_BANK_TRANSFER_WHILE_FREE=true`, `RA_BANK_TRANSFER_CRM=true`. `banktransfercheck` passes. Nothing shows to shops until our bank details are saved in Super Admin.
 - Eva plan names and prices: this release, migration `2026_12_31_210000_name_the_plans_eva_and_set_their_prices`. Up, down and up on MariaDB with a shop in it; a price changed by hand is left alone.
 
+## 31 Dec 2026: Claude connector (branch `claude/amazing-hopper-2nv8tb`, NOT released, off for every shop)
+
+- Owner: "give the full controls in the connector", the same tap rules as Eva. Report, limits, release and undo steps: `docs/connector/README.md`. Every page and save with its group: `docs/connector/pos-pages.md`.
+- Switch `RA_CLAUDE_CONNECTOR_SHOPS` (empty or `0` is off). Migration `2026_12_31_220000_create_ra_connector`: six new tables, nothing changed; added to the expected list.
+- **Sandbox proof, made-up shops only:**
+  - Full suite with main at 003736a6 merged: 3,908 tests, 2 skipped. Three errors in `RaSalesSiteTest`, there before this work (`website/posweb/dist/pricing.html` is not in this copy). `RaSellerIdsTest` failed once while four parts ran side by side and shared one test folder; on its own it passes.
+  - Connector tests: 34, on SQLite and on MariaDB 10.11. Migration up, down and up on MariaDB with records in it.
+  - Official MCP client and a real browser: connect, ask a price, change it, book a repair, find a customer, a sale after a tap, a return that waited for the tap, disconnect.
+  - Eight identical requests at once made one card; eight yeses at once made one booking (MariaDB).
+- **Not live, not tried:** a real Claude account, Claude's own servers against the live address, the staff app on a real phone (it compiles).
+- **Blocker for live:** the hosting's Imunify360 refused an automated POST to `/mcp` with 403 on 31 Dec. 160.79.104.0/21 has to be allowed, with the owner's yes.
+- Rollback: `RA_CLAUDE_CONNECTOR_SHOPS=0`; then revert the merge and roll back the one migration with `--path`.
 ## All nine live (31 Dec, live 003736a6, PR for the plan prices merged)
 
 - Plan prices on live: 9.99, 19.99, 39.99, 99.99, names Eva Lite to Eva Pro. None had been changed by hand and no shop had asked for a plan at an old price.
@@ -3082,6 +3094,15 @@ Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44
 - Undo: `shopdetailsundo`.
 - 21:57 UTC: the hours line for shop 50 added on the owner's request, shown at both sizes; bookings unchanged. `shopdetailsundo` now takes out only this line; the 12 above are in the older `before-*.json` beside it.
 
+## More in the New customer window: live for shop 44 only (31 Dec, 23:06 UTC, owner's request)
+
+- PR 530, live e3561c6a, commit 60452236 picked on its own (the app's Add stock button stays out). Full suite no failures, 2 skipped; browser check, all five parts, passed.
+- `tillcustomercheck` on live, rolled back: shop 44 has More, and notes, address and source are saved; shops 3, 19, 24 have no New customer window.
+- Undo: revert the merge, or `RA_CHECKOUT_CUSTOMERS_SHOPS=0`.
+- 23:13 UTC: second owner logins added at shops 39 (user 67) and 42 (user 68) on the owner's request. Password link rehearsed for each, nothing sent. The first logins are unchanged. Undo: `loginoff`.
+- 23:19 UTC: approved welcome email sent once to shop 42's owner, accepted by the mail server. Its test booking walks to the last step (Pay at Store), nothing submitted.
+- Shop 39's email not sent: its test booking stops at step 3 of 7, because Pay at Store is saved for buying only, not for repairs. Nothing changed; waits for the owner.
+
 ## 31 Dec 2026: old POS match, part 2: every other page of the phone trader menu (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 
 Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (31 Dec). Page by page: `docs/qa/2026-12-31-old-pos-match.md`, "Part 2".
@@ -3103,6 +3124,14 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Same switch, no migration, nothing with the switch off. Tests: `RaPhoneMatchTest` (6), `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite with `main` at PR 522 merged in, four parts, SQLite: 3,916 tests, no failures, 2 skipped (the two browser journeys that need `RA_EXCHANGE_BROWSER`). MariaDB was not available here.
 - Open: "Should Visit Again" as a list (days for "1 Month" not read yet; the default needs the owner's yes).
 - Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.
+
+## 31 Dec 2026: Claude connector, seeing customers and sales starts on (branch `claude/amazing-hopper-2nv8tb`, NOT released)
+
+- Owner, asked "Should I let Claude see a shop's customers and sales?": "Yes, let Claude see them". Not a yes to release or to turn it on at a shop.
+- "Let Claude see customer details and sales" starts on when an owner first turns Claude on. The page says so before the Turn on button. The owner can stop it before or after, and that choice stays when the connector goes off and on. ChatGPT starts off.
+- `sees` for each assistant in `pos/config/ra_connector.php`. No new migration; the column's own default stays off.
+- Sandbox proof, with main at aca6313b merged: full suite 3,913 tests, 2 skipped, only the three `RaSalesSiteTest` errors known from before. 35 connector tests. The run with the official MCP client and a browser, again all good.
+- Undo: `'sees' => false` for Claude, or revert the commit. Shops that already turned it on keep their setting until the owner changes it.
 
 ## 31 Dec 2026: old POS match, Make a Payment opens on Cash (branch `claude/dreamy-thompson-xxlnp2`, after d1377de, NOT approved to go live)
 

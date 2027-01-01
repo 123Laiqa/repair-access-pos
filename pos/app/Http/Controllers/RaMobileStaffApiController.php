@@ -216,6 +216,27 @@ class RaMobileStaffApiController extends Controller
         return $this->pageHelp($r);
     }
 
+    /** What Claude (or another assistant) prepared for this person and may only do after their own tap. */
+    public function connectorCards(Request $r, array $answer = [])
+    {
+        [$u, , $error] = $this->auth($r);
+        if ($error) return $error;
+        abort_unless(\App\Services\Connector\Connector::offers($u), 404);
+        return $this->json(['waiting' => \App\Services\Connector\Requests::cards($u)->map(fn ($c) => ['ref' => $c['ref'], 'assistant' => $c['assistant'], 'title' => $c['title'], 'near' => $c['near'], 'warning' => $c['where'], 'until' => $c['until'],
+            'on_website' => $c['sensitive'] && $u->mfaRequired(), 'lines' => array_map(fn ($l) => ['label' => $l['label'], 'was' => $l['was'], 'now' => $l['now'], 'name' => $l['name'] ?? null], $c['lines'])])->values()] + $answer);
+    }
+
+    public function connectorAnswer(Request $r, string $ref)
+    {
+        [$u, , $error] = $this->auth($r);
+        if ($error) return $error;
+        abort_unless(\App\Services\Connector\Connector::offers($u) && \App\Services\Connector\Requests::find($u, $ref), 404);
+        $yes = (bool) $r->validate(['yes' => 'required|boolean'])['yes'];
+        $a = \App\Services\Connector\Requests::tap($u, $ref, $yes, 'app', !$u->mfaRequired());
+        $say = $a['refused'] ?? (\App\Services\Connector\Requests::says($u, $ref) ?: ($yes ? 'Saved.' : 'You said no. Nothing was saved.'));
+        return $this->connectorCards($r, ['answer' => ['ref' => $ref, 'done' => ($a['status'] ?? '') === 'done', 'wrong' => $yes && ($a['status'] ?? '') !== 'done', 'say' => $say]]);
+    }
+
     public function creditAccounts(Request $r)
     {
         [$u, $branch, $error] = $this->branchScope($r);
