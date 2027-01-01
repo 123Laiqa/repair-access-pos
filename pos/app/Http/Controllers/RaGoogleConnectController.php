@@ -7,6 +7,7 @@ use App\Services\RaGbpApi;
 use App\Services\RaGoogleConnect as G;
 use App\Services\RaGoogleDrive;
 use App\Services\RaMarketing;
+use App\Services\Marketing\AdsShopLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -29,7 +30,11 @@ final class RaGoogleConnectController extends Controller
         $shop = (int) $u->ra_shop_id;
         $status = G::status($shop);
         $accounts = null;
-        if ($r->query('choose') === 'ads' && $u->ra_role === 'owner' && $status['ads']['connected'] && G::ready('ads')) {
+        $staged = AdsShopLink::on((int) $u->ra_shop_id);
+        $pending = $staged && $u->ra_role === 'owner' ? AdsShopLink::pending($r) : null;
+        if (!AdsShopLink::canView($u)) $status['ads'] = ['connected' => false, 'detail' => null, 'problem' => null];
+        if ($pending && $r->query('choose') === 'ads') $accounts = $pending['accounts'];
+        if (!$staged && $r->query('choose') === 'ads' && $u->ra_role === 'owner' && $status['ads']['connected'] && G::ready('ads')) {
             try {
                 $accounts = RaMarketing::adsClient()->accounts($this->ads($shop));
             } catch (Throwable $e) {
@@ -37,12 +42,16 @@ final class RaGoogleConnectController extends Controller
             }
         }
         return view('ra.google-connect.index', ['status' => $status, 'ready' => collect(G::SERVICES)->mapWithKeys(fn ($s) => [$s => G::ready($s)])->all(),
-            'isOwner' => $u->ra_role === 'owner', 'accounts' => $accounts, 'current' => $accounts ? $this->ads($shop)->account_id : null]);
+            'isOwner' => $u->ra_role === 'owner', 'accounts' => $accounts, 'current' => !$staged && $accounts ? $this->ads($shop)->account_id : null,
+            'stagedAds' => $staged, 'adsPending' => $pending !== null,
+            'adsRequest' => $staged && $u->ra_role === 'owner' ? DB::table('ra_ads_agency_requests')->where('ra_shop_id', $shop)->where('status', 'pending')->first() : null,
+            'adsVerified' => $staged && ($this->ads($shop)->ads_auth_context ?? null) === 'direct']);
     }
 
     public function start(Request $r, string $service)
     {
         $this->user($r, true);
+        if ($service === 'ads') $r->session()->forget(AdsShopLink::SESSION);
         return G::begin($r, $service, $service === 'drive' ? ['folder' => 'Repair Access POS'] : []);
     }
 
@@ -80,6 +89,11 @@ final class RaGoogleConnectController extends Controller
                     $this->audit($u, 'gbp.connected');
                     return redirect()->route('ra.seo.google')->with('message', 'Connected to Google. Link each branch to its Google location.');
                 default:
+                    if (AdsShopLink::on((int) $u->ra_shop_id)) {
+                        AdsShopLink::beginSelection($r, $code, $to);
+                        return redirect()->route('ra.google-connect', ['choose' => 'ads'])->with('status', 'Choose the advertiser for this shop. No account has changed yet.');
+                    }
+                    abort_if((RaMarketing::connections($shop)->get('google_ads')->ads_auth_context ?? null) === 'direct', 409);
                     $a = RaMarketing::adsClient()->exchange($code, $to);
                     RaMarketing::storeConnections($shop, (int) $u->id, 'google_ads', ['google_ads' => $a]);
                     RaMarketing::syncAds($shop);
@@ -113,6 +127,13 @@ final class RaGoogleConnectController extends Controller
         $u = $this->user($r, true);
         $d = $r->validate(['account' => ['required', 'regex:/^\d{10}$/D']]);
         $shop = (int) $u->ra_shop_id;
+        if (AdsShopLink::on((int) $u->ra_shop_id)) {
+            abort_unless(G::ready('ads'), 409);
+            $r->validate(['request_agency' => 'sometimes|accepted']);
+            AdsShopLink::select($r, $d['account'], $r->boolean('request_agency'));
+            return $this->done('Advertiser verified and connected. Any requested team access waits for human review.');
+        }
+        abort_if(($this->ads($shop)->ads_auth_context ?? null) === 'direct', 409);
         abort_unless(G::ready('ads') && ($c = $this->ads($shop)), 409, 'Connect Google Ads first.');
         try {
             $ok = in_array($d['account'], RaMarketing::adsClient()->accounts($c), true); // re-read, so a crafted form cannot pick another account
@@ -124,6 +145,14 @@ final class RaGoogleConnectController extends Controller
         $this->audit($u, 'marketing.ads_account_chosen');
         RaMarketing::syncAds($shop);
         return $this->done(RaMarketing::adsAccountName($d['account']).' is now used for your figures.');
+    }
+
+    public function withdrawAgency(Request $r)
+    {
+        $u = $this->user($r, true);
+        abort_unless(AdsShopLink::on((int) $u->ra_shop_id), 404);
+        AdsShopLink::withdraw((int) $u->ra_shop_id, (int) $u->id);
+        return $this->done('Pending team access request withdrawn. No Google permissions have changed.');
     }
 
     private function ads(int $shop): ?object

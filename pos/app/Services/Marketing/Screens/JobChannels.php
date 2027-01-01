@@ -67,7 +67,8 @@ final class JobChannels
 
     public static function open(int $shop, array $branches)
     {
-        return DB::table('ra_marketing_contacts')->where('ra_shop_id', $shop)->whereNull('outcome')->where(fn ($q) => $q->whereNull('ra_branch_id')->orWhereIn('ra_branch_id', $branches));
+        $q = DB::table('ra_marketing_contacts')->where('ra_shop_id', $shop)->whereNull('outcome')->where(fn ($q) => $q->whereNull('ra_branch_id')->orWhereIn('ra_branch_id', $branches));
+        return \App\Services\Marketing\AdsShopLink::scopeContacts($q, $shop, $branches);
     }
 
     /** Saves the answer given while booking. */

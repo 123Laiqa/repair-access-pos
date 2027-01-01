@@ -93,6 +93,7 @@ final class ChannelPages
     {
         [$a, $z] = JobChannels::between($this->from, $this->to);
         $q = DB::table('ra_marketing_contacts')->where('ra_shop_id', $this->shop)->where('channel', $this->k)->where(fn ($q) => $q->whereNull('ra_branch_id')->orWhereIn('ra_branch_id', $this->branches))->where('happened_at', '>=', $a)->where('happened_at', '<', $z);
+        $q = \App\Services\Marketing\AdsShopLink::scopeContacts($q, $this->shop, $this->branches);
         $all = (clone $q)->count(); if (!$all) return;
         $say = ['job' => 'Done', 'no_job' => 'Came, no job', 'nobody' => 'Nobody came'];
         $this->add('table', ['title' => $this->k === 'google_ads' ? 'Calls from your ads' : 'Messages', 'sub' => $all > 10 ? "The 10 newest of $all" : '', 'head' => ['When', 'Town', 'Length', 'Who', 'What happened'], 'rows' => $q->orderByDesc('happened_at')->limit(10)->get()->map(fn ($c) => [self::day($c->happened_at, 'j M, g:i A'), $c->place ?: '–',

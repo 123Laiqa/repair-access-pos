@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Marketing\AdsCallsDashboard;
 use App\Services\{RaBankTransfer, RaMarketingPlans};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,9 +58,16 @@ class RaMarketingPlansController extends Controller
 
     // ---- shop: Google Ads sample window ----------------------------------------------------------------------
 
-    /** Approved design, 18 Dec 2026. Sample rows only: nothing is read from Google and nothing is saved. */
+    /** Approved design, 18 Dec 2026. Never mix the sample with connected data. */
     public function adsSample(Request $r)
     {
+        if (AdsCallsDashboard::enabled()) {
+            $user = $this->staff($r);
+            $link = AdsCallsDashboard::connection($user);
+            abort_unless($link, 403);
+            return response()->view('ra.marketing.ads_sample', AdsCallsDashboard::data($link))
+                ->header('Cache-Control', 'private, no-store');
+        }
         abort_unless(RaMarketingPlans::adsSampleOn(), 404);
         $u = $this->staff($r);
         $rows = RaMarketingPlans::adsSampleRows();
