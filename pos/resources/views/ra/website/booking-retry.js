@@ -18,7 +18,10 @@
     if (d.times) visitTimes.set(visitKey(d.iso), d.times);
     if (d.windows) { raCollectWindows.set(d.iso, d.windows); raCollectFetchedDays.add(d.iso); raCollectWindowVersionSeen = d.seen; }
   }
-  const keep = (type, key) => { try { sessionStorage.setItem(KEEP, JSON.stringify({type, key, at: Date.now(), hash: location.hash, day: day(), S: {...S, records: []}})); } catch {} };
+  const fingerprint = async ({previous_key, ...body}) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)))), b => b.toString(16).padStart(2, '0')).join('');
+  const snapshot = (type, key, fingerprint) => { try { return JSON.stringify({type, key, fingerprint, at: Date.now(), hash: location.hash, day: day(), S: {...S, records: []}}); } catch { return null; } };
+  const keep = (value) => { try { if (value) sessionStorage.setItem(KEEP, value); } catch {} };
+  const unresolved = () => Object.assign(Error('The earlier request is not confirmed. Review your original details or contact the shop.'), {unresolved: true});
   const lost = (check, booking) => Object.assign(Error(booking ? 'We could not confirm this yet. Please try again.' : 'We could not reach the shop. Please try again.'), {lost: true, check});
 
   // One question to the shop. No answer, a page instead of an answer, or a server fault are all "we don't know".
@@ -38,7 +41,7 @@
   }
   const arrived = async (key) => {
     const s = await timed({action: 'request_state', key});
-    if (s.found === true) { forget(); throw Object.assign(Error('This has already gone through.'), {ref: String(s.ref)}); }
+    if (s.found === true && typeof s.ref === 'string' && s.ref.trim()) { forget(); throw Object.assign(Error('This has already gone through.'), {ref: s.ref}); }
     return s;
   };
 
@@ -46,22 +49,30 @@
   submitShopRequest = async function (payload) {
     const word = payload?.key && WORD[payload.type];
     if (!word) return timed(payload);
+    const old = kept(), hash = await fingerprint(payload), original = old ? null : snapshot(payload.type, payload.key, hash);
     try {
-      const old = kept();
-      // Something was changed since the unanswered try. Find out about that one first, so there are never two.
-      // The server closes an earlier unpaid online payment itself when it is told previous_key.
-      if (old && old.key !== payload.key && payload.previous_key !== old.key) { await arrived(old.key); forget(); }
+      // An absent row is not proof that the earlier POST will not commit later.
+      // previous_key is not a cancellation fence for an uncommitted online request either.
+      if (old && (old.key !== payload.key || (old.fingerprint && old.fingerprint !== hash))) {
+        try { await arrived(old.key); } catch (e) { if (e.ref) throw e; }
+        throw unresolved();
+      }
       const r = await timed(payload);
       forget();
       return r;
     } catch (e) {
-      const old = kept();
-      if (e.lost) { keep(payload.type, old?.key || payload.key); failed = {type: payload.type, check: e.check}; }
-      else if (e.ref) failed = {type: payload.type, ref: e.ref};
+      if (e.unresolved) failed = {type: old.type, changed: true};
+      else if (e.lost) {
+        // Never replace the original key or review with edited details (even if state lookup fails).
+        if (!old) keep(original);
+        failed = {type: payload.type, check: e.check};
+      }
+      else if (e.ref) failed = {type: old?.type || payload.type, ref: e.ref};
       else if (old && old.key === payload.key) {
-        // Refused this time, but the unanswered try may have been accepted.
-        try { if (!(await arrived(old.key)).waiting) forget(); }
+        // Refused this time: the original attempt may still be running. Absence is not definitive.
+        try { await arrived(old.key); }
         catch (x) { if (x.ref) failed = {type: payload.type, ref: x.ref}; }
+        if (!failed) failed = {type: old.type, changed: true};
       }
       throw e;
     }
@@ -81,15 +92,31 @@
     document.querySelector('.ra-retry')?.remove();
     const main = document.querySelector('main');
     if (!notice || !main || !['wizard', 'checkout'].includes(S.view)) return;
-    const {type, ref, check, back} = notice, word = WORD[type], box = document.createElement('div'), add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; box.append(el); return el; };
+    const {type, ref, check, back, changed} = notice, word = WORD[type], box = document.createElement('div'), add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; box.append(el); return el; };
     box.className = 'ra-retry'; box.setAttribute('role', 'alert'); box.tabIndex = -1;
     if (ref) {
       add('b', 'Your first ' + word + ' did go through');
       add('p', 'Your reference is ' + ref + '. We have not sent a second one. To change anything, contact the shop.');
       add('button', 'Contact the shop').onclick = () => { notice = null; go('#/stores'); };
+    } else if (changed) {
+      add('b', 'Your earlier ' + word + ' is not confirmed');
+      add('p', 'We have not sent the changed details. Review the original details and retry them without changes, or contact the shop before sending another request.');
+      add('button', 'Review original details').onclick = () => {
+        const saved = kept();
+        if (!saved || !saved.S || saved.type !== type) {
+          notice = {type, changed: true};
+          go('#/stores');
+          return;
+        }
+        restore(saved);
+        notice = {type, back: true};
+        go(saved.hash);
+        show(true);
+      };
+      add('button', 'Contact the shop').onclick = () => { notice = null; go('#/stores'); };
     } else {
       add('b', back ? 'Your details are back' : "We couldn't confirm your " + word);
-      add('p', (back ? 'We could not confirm your ' + word + ' before the page was refreshed.' : 'The website did not answer, so your ' + word + ' may not have gone through. Your details are still here.') + ' You can safely try again. It will not be sent or charged twice.');
+      add('p', (back ? 'We could not confirm your ' + word + ' before the page was refreshed.' : 'The website did not answer, so your ' + word + ' may not have gone through. Your details are still here.') + ' Retry without changing the details to reuse the original request. Do not start another request while the result is uncertain.');
       // Only opening the page again gets past a visitor check: the browser cannot show it inside a form.
       add('button', 'Try again').onclick = () => check ? location.reload() : createRecord(type);
     }
@@ -107,11 +134,12 @@
 
   // After a refresh on the same step, the details come back once the catalogue is in.
   const old = kept(), open = route;
+  function restore(saved) {
+    Object.assign(S, saved.S, {records: []});
+    putDay(saved.day);
+  }
   function back() {
-    const branch = S.branch;
-    Object.assign(S, old.S, {records: []});
-    if (!storeList[S.branch]) S.branch = branch;
-    putDay(old.day);
+    restore(old);
     notice = {type: old.type, back: true};
   }
   if (old && old.hash === location.hash) {
