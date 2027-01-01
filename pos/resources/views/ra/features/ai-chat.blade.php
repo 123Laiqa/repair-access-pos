@@ -68,7 +68,7 @@
             feedback.textContent = 'Preparing preview…';
             try {
                 draft = await call('/service/preview', payload);
-                review.textContent = [draft.summary, draft.warning, draft.body.subject, draft.body.description].join('\n\n');
+                review.textContent = [draft.summary, draft.warning, draft.body.subject, 'Shop branch ' + draft.body.branch_id, draft.body.description].join('\n\n');
                 feedback.textContent = '';
                 yes.hidden = edit.hidden = false;
             } catch (error) {

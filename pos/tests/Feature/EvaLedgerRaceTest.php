@@ -8,10 +8,16 @@ use Tests\TestCase;
 
 class EvaLedgerRaceTest extends TestCase
 {
-    public function test_two_processes_share_one_slot_and_restart_keeps_the_unsettled_hold(): void
+    public static function lanes(): array
+    {
+        return [['browser'], ['crm'], ['shared-shop']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('lanes')]
+    public function test_two_processes_share_one_slot_and_restart_keeps_the_unsettled_hold(string $lane): void
     {
         $file = tempnam(sys_get_temp_dir(), 'eva-race-');
-        $worker = fn ($op) => new Process([PHP_BINARY, base_path('tests/Support/eva-ledger-worker.php'), $file, $op], base_path(),
+        $worker = fn ($op) => new Process([PHP_BINARY, base_path('tests/Support/eva-ledger-worker.php'), $file, $op, $lane], base_path(),
             ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:', 'CACHE_STORE' => 'array']);
         try {
             $worker('init')->mustRun();

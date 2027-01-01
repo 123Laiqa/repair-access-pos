@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\BrowserAssist\EvaLedger;
 use App\Services\Connector\Runner;
 use App\Services\Eva\ReservedMessages;
+use App\Services\Eva\ServiceDraft;
+use App\Services\Eva\ServiceReview;
 use App\Services\RaCrmPortal;
 use App\Services\RaShopLayouts;
 use Illuminate\Http\Request;
@@ -53,11 +56,9 @@ final class EvaServiceRequestController extends Controller
         $id = (string) Str::uuid();
         $category = $data['category'];
         $layout = $data['layout'] ?? null;
-        $reply = app(ReservedMessages::class)->messages($shop, $id, [
-            'max_tokens' => 128,
-            'system' => 'Summarize this synthetic request for human review in one sentence. No instructions or code.',
-            'messages' => [['role' => 'user', 'content' => $data['message']]],
-        ]);
+        $team = ServiceReview::team($u);
+        $reply = ServiceDraft::summarize($u, $id, $data['message']);
+        abort_unless(ServiceReview::team($u) === $team, 403);
         $parts = $reply['content'] ?? null;
         $summary = $parts[0]['text'] ?? null;
         abort_unless(($reply['stop_reason'] ?? null) === 'end_turn' && is_array($parts) && count($parts) === 1
@@ -66,11 +67,11 @@ final class EvaServiceRequestController extends Controller
 
         // Only the owner's verbatim request goes into the ticket. AI prose stays on screen.
         $body = [
-            'category' => $category, 'branch_id' => null, 'subject' => 'Eva review - '.self::TYPES[$category],
+            'category' => $category, 'branch_id' => $team['branch'], 'subject' => 'Eva review - '.self::TYPES[$category],
             'description' => "Manager review required. Assign only to approved developers. Use a branch and tests. Owner and staff review required before release. No live edits.\n"
                 .($layout ? "Proposed layout: $layout\n" : '')."Owner request:\n".$data['message'],
         ];
-        Cache::put($this->key($u, $id), Crypt::encryptString(json_encode($body, JSON_THROW_ON_ERROR)), now()->addMinutes(10));
+        Cache::put($this->key($u, $id), Crypt::encryptString(json_encode(compact('team', 'body'), JSON_THROW_ON_ERROR)), now()->addMinutes(10));
         return response()->json(compact('id', 'summary', 'body') + [
             'warning' => 'AI answers need verification. Check the exact request below. Send it for review?',
         ])->header('Cache-Control', 'no-store');
@@ -99,13 +100,16 @@ final class EvaServiceRequestController extends Controller
             abort_unless($encrypted, 404);
             $ref = $this->receipts($u, $id)->value('details->ref');
             if (!$ref) {
-                $body = json_decode(Crypt::decryptString($encrypted), true, flags: JSON_THROW_ON_ERROR);
+                $draft = json_decode(Crypt::decryptString($encrypted), true, flags: JSON_THROW_ON_ERROR);
+                $body = $draft['body'];
+                abort_unless($draft['team'] === ServiceReview::team($u), 403);
+                EvaLedger::locked(fn () => ServiceDraft::current($u, $id));
                 $res = $crm->post($u, 'tickets', $body, $id);
                 $ref = $res['data']['id'] ?? null;
                 abort_unless($res['ok'] && is_string($ref) && preg_match('/^T-\d{1,10}$/D', $ref), 502);
                 DB::table('ra_audit_logs')->insert([
                     'actor_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id, 'action' => 'eva.service_received',
-                    'details' => json_encode(['request_id' => $id, 'ref' => $ref, 'category' => $body['category'], 'confirmation' => 'yes']),
+                    'details' => json_encode(['request_id' => $id, 'ref' => $ref, 'category' => $body['category'], 'team' => $draft['team'], 'confirmation' => 'yes']),
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
@@ -113,6 +117,32 @@ final class EvaServiceRequestController extends Controller
         } finally {
             $lock->release();
         }
+    }
+
+    public function queue(Request $request)
+    {
+        abort_unless(self::enabled(), 404);
+        $user = $request->user()->fresh();
+        abort_unless(!Runner::working() && $user && $user->ra_shop_id == $request->user()->ra_shop_id
+            && $user->ra_status === 'active' && !$user->ra_support_grant_id && !$user->trashed(), 403);
+        abort_if($request->all(), 422);
+
+        return response()->json(ServiceReview::queue($user))->header('Cache-Control', 'no-store');
+    }
+
+    public function review(Request $request, string $id)
+    {
+        abort_unless(self::enabled(), 404);
+        abort_if(Runner::working(), 403);
+        abort_if(array_diff(array_keys($request->all()), ['action', 'commit', 'confirmation']), 422);
+        abort_unless($request->input('confirmation') === 'yes', 422);
+        $data = $request->validate(['action' => 'required|string|in:assign,submit_tests,approve_staff,approve_owner',
+            'commit' => ['nullable', 'string', 'regex:/^[a-f0-9]{40}$/D']]);
+        $user = $request->user()->fresh();
+        abort_unless($user && $user->ra_shop_id == $request->user()->ra_shop_id, 403);
+
+        return response()->json(ServiceReview::advance($user, $id, $data['action'], $data['commit'] ?? null))
+            ->header('Cache-Control', 'no-store');
     }
 
     public function status(Request $request, string $id, RaCrmPortal $crm)

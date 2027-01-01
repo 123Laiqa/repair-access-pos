@@ -42,17 +42,30 @@ final class EvaLedger
         $global = config('eva_browser.global');
         $crm = config('eva_browser.crm');
         abort_unless(is_int($crm) && $crm > 0 && is_int($global) && $global > $crm, 503);
-        foreach ([[self::rows(), $global - $crm, config('eva_browser.ms')],
-            [self::rows()->where('ra_shop_id', $row->ra_shop_id), $shop['budget'] ?? null, $shop['ms'] ?? null]] as [$query, $money, $ms]) {
-            abort_unless(is_int($money) && is_int($ms) && $ms > 0, 503);
-            abort_if($query->sum('micro_usd') > $money - self::HOLD ||
-                $query->sum('tab_ms') + $query->sum('cloud_ms') > $ms - self::LEASE, 429);
+        $service = $row->mode === 'crm';
+        abort_unless($service || in_array($row->mode, ['tab', 'cloud'], true), 503);
+        $bucket = self::rows()->where('mode', $service ? '=' : '!=', 'crm');
+        $local = self::rows()->where('ra_shop_id', $row->ra_shop_id);
+        // Browser time stays separate. Both consumers debit the same shop and lifetime total.
+        foreach ([[self::rows(), $global], [$bucket, $service ? $crm : $global - $crm],
+            [$local, $shop['budget'] ?? null]] as [$query, $money]) {
+            abort_unless(is_int($money) && $money > 0, 503);
+            abort_if($query->sum('micro_usd') > $money - self::HOLD, 429);
+        }
+        $lease = [];
+        if (!$service) {
+            foreach ([[self::rows(), config('eva_browser.ms')], [$local, $shop['ms'] ?? null]] as [$query, $ms]) {
+                abort_unless(is_int($ms) && $ms > 0, 503);
+                abort_if($query->sum('tab_ms') + $query->sum('cloud_ms') > $ms - self::LEASE, 429);
+            }
+            $lease[$row->mode.'_ms'] = self::LEASE;
         }
         $start = self::nowMs();
-        abort_unless(self::rows()->where('session_id', $row->session_id)->where('phase', 'approved')->update([
-            'phase' => 'reserved', 'micro_usd' => self::HOLD, $row->mode.'_ms' => self::LEASE,
-            'started_ms' => $start, 'deadline_ms' => $start + self::LEASE, 'updated_at' => now(),
-        ]) === 1, 409);
+        abort_unless(self::rows()->where('session_id', $row->session_id)->where('phase', 'approved')
+            ->where('ra_shop_id', $row->ra_shop_id)->where('mode', $row->mode)->update($lease + [
+                'phase' => 'reserved', 'micro_usd' => self::HOLD,
+                'started_ms' => $start, 'deadline_ms' => $start + self::LEASE, 'updated_at' => now(),
+            ]) === 1, 409);
     }
 
     // Settle once even if the customer stopped during inference. Missing usage retains full hold.

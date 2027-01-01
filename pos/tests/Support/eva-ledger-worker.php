@@ -14,12 +14,18 @@ if (! app()->environment('testing') || ! is_file($argv[1])) {
 }
 config(['database.default' => 'race', 'database.connections.race' => ['driver' => 'sqlite', 'database' => $argv[1], 'busy_timeout' => 5000],
     'eva_browser.global' => EvaLedger::HOLD + 100, 'eva_browser.crm' => 100, 'eva_browser.ms' => 60000]);
+$lane = $argv[3] ?? 'browser';
+if ($lane !== 'browser') {
+    config(['eva_browser.global' => 2 * EvaLedger::HOLD, 'eva_browser.crm' => EvaLedger::HOLD]);
+}
 DB::purge('race');
 if ($argv[2] === 'init') {
     (require database_path('migrations/2027_01_01_130000_create_eva_browser_ledger.php'))->up();
     foreach ([1, 2] as $id) {
-        EvaLedger::rows()->insert(['session_id' => $id, 'owner_id' => $id, 'ra_shop_id' => $id, 'approval' => Str::uuid(),
-            'mode' => $id === 1 ? 'tab' : 'cloud', 'target' => 'https://inventory.test/demo', 'kind' => 'read_page', 'phase' => 'approved']);
+        $crm = $lane === 'crm' || ($lane === 'shared-shop' && $id === 2);
+        EvaLedger::rows()->insert(['session_id' => $id, 'owner_id' => $id, 'ra_shop_id' => $lane === 'shared-shop' ? 1 : $id, 'approval' => Str::uuid(),
+            'mode' => $crm ? 'crm' : ($id === 1 ? 'tab' : 'cloud'), 'target' => $crm ? 'tickets' : 'https://inventory.test/demo',
+            'kind' => $crm ? 'summary' : 'read_page', 'phase' => 'approved']);
     }
     exit(0);
 }
