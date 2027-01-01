@@ -1,4 +1,5 @@
 """Offline checks. Never overwrite the operator's dist or contact a host."""
+import csv
 import json
 from pathlib import Path
 import re
@@ -60,14 +61,42 @@ class Discovery(unittest.TestCase):
                     page = (root / path).read_text() if path else home
                     self.assertEqual(re.findall(r'rel="canonical" href="([^"]+)"', page), [url])
                     self.assertIn('name="robots" content="index,follow"', page)
-                    for bot in ['Googlebot', 'OAI-SearchBot', 'Claude-SearchBot']:
+                    if path in ('repair-shops.html', 'phone-stores.html', 'switching.html'):
+                        info = schema(page)
+                        self.assertEqual(info['@type'], 'WebPage')
+                        self.assertEqual(info['url'], url)
+                        self.assertIn(info['name'], page)
+                        self.assertEqual(info['about']['url'], site + '/')
+                    if path in ('features.html', 'repair-shops.html', 'phone-stores.html', 'switching.html'):
+                        self.assertNotRegex(page.lower(), r'£|free trial|first month free|"offers"|"review"')
+                        self.assertEqual(page.count('<h1>'), 1)
+                        self.assertEqual(page.count('<div'), page.count('</div>'))
+                        for href in re.findall(r'<a [^>]*href="(/[^"]*)"', page):
+                            target, _, fragment = href.partition('#')
+                            self.assertIn(site + target, urls)
+                            if fragment:
+                                self.assertIn(f'id="{fragment}"', (root / target[1:]).read_text())
+                    for bot in ['Googlebot', 'bingbot', 'PerplexityBot', 'OAI-SearchBot', 'Claude-SearchBot']:
                         self.assertTrue(robots.can_fetch(bot, url))
-                        self.assertFalse(robots.can_fetch(bot, site + '/admin'))
-                for href in re.findall(r'<a [^>]*href="(/[^"]*)"', home + features):
-                    path, _, anchor = href.partition('#')
-                    self.assertIn(site + path, urls)
-                    if anchor:
-                        self.assertIn(f'id="{anchor}"', (root / path[1:]).read_text())
+                        for private in ['/admin', '/login', '/register', '/account', '/start-trial', '/pos/']:
+                            self.assertFalse(robots.can_fetch(bot, site + private))
+                for domain in ['blog.repairdesk.co', 'help.repairdesk.co', 'squareup.com', 'www.eposnow.com']:
+                    self.assertIn(f'href="https://{domain}/', features)
+                self.assertIn('datetime="2027-01-01"', features)
+                self.assertIn('/features.html#guide', home)
+                self.assertIn('/features.html#questions', home)
+
+    def test_baseline(self):
+        questions = re.findall(r'^\d+\. (.+)$', (HERE / 'MONITORING.md').read_text(), re.M)
+        self.assertEqual(len(set(questions)), 10)
+        with (HERE / 'baseline.csv').open() as template:
+            rows = list(csv.DictReader(template))
+        self.assertEqual([r['question'] for r in rows], questions)
+        for row in rows:
+            self.assertNotRegex(row['question'].lower(), 'repair access|repair agent|repairagent')
+            self.assertEqual(row['status'], 'pending')
+            for key in ('mention', 'shortlist', 'direct_citation'):
+                self.assertEqual(row[key], '')
 
     def test_private_builder(self):
         root = self.build('https://preview.invalid', '--noindex')

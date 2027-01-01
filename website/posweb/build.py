@@ -121,12 +121,16 @@ QUESTIONS = [
      'No. You can use the POS without your own domain. A connected shop website for repair bookings and online orders is optional.'),
     ('Can I move my existing stock list?',
      'Yes. Preview the stock import before committing it. Check quantities, branch assignments and device identifiers against your original export.'),
+    ('Does recording an IMEI prove a phone belongs to the seller?',
+     'No. An IMEI identifies a handset. Keep ownership checks and your decision to buy separate from the inventory record.'),
+    ('Can I import past repairs with my stock CSV?',
+     'The stock preview covers products, quantities and branches. Confirm how to handle open repairs and historical records separately before switching.'),
     ('What should I check before signing up?',
      'Ask for a written price per shop, VAT treatment, the first payment date, renewal and cancellation terms, and any separate website charges.'),
 ]
 
 
-def structured_data(file):
+def structured_data(file, title, desc):
     if file == 'index.html':
         data = {'@type': 'SoftwareApplication', 'name': 'Repair Access',
                 'applicationCategory': 'BusinessApplication', 'operatingSystem': 'Web browser', 'url': SITE + '/'}
@@ -135,6 +139,11 @@ def structured_data(file):
                 'mainEntity': [{'@type': 'Question', 'name': q,
                                 'acceptedAnswer': {'@type': 'Answer', 'text': answer}}
                                for q, answer in QUESTIONS]}
+    elif file in ('repair-shops.html', 'phone-stores.html', 'switching.html'):
+        data = {'@type': 'WebPage', 'name': title, 'description': desc,
+                'url': SITE + '/' + file, 'inLanguage': 'en-GB',
+                'about': {'@type': 'SoftwareApplication', 'name': 'Repair Access',
+                          'applicationCategory': 'BusinessApplication', 'url': SITE + '/'}}
     else:
         return ''
     payload = json.dumps({'@context': 'https://schema.org', **data}).replace('<', r'\u003c')
@@ -144,7 +153,7 @@ def structured_data(file):
 def page(file, title, desc, body):
     top, mob = nav_html(file)
     canon = SITE + ('/' if file == 'index.html' else '/' + file)
-    ld = structured_data(file)
+    ld = structured_data(file, title, desc)
     return f'''<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -326,6 +335,28 @@ FEATURES = f'''<header class="hero small"><div class="wrap"><div class="hero-cop
     <aside class="card"><h3>Before you switch</h3><p>Keep your original export. Try a small sample and compare quantities and identifiers before importing the rest. Ask which records need separate handling.</p><a href="/switching.html">Read the stock migration guide</a></aside>
   </div>
 </div></section>
+<section id="compare"><div class="wrap">
+  <h2>Which POS fits your phone shop?</h2>
+  <p class="lead">Repair Access publishes this comparison. We checked supplier documentation on <time datetime="2027-01-01">1 January 2027</time>. These examples cover selected tasks. Ask each supplier to show the same task on the UK plan you would buy.</p>
+  <div class="grid3 mt-l">
+    <article class="card"><h3>Repair Access and RepairDesk</h3>
+      <p>Repair Access records a handset’s IMEI and condition during a trade-in. <a href="https://blog.repairdesk.co/2026/09/29/how-to-manage-trade-ins-and-buybacks-alongside-repairs-in-one-system/">RepairDesk’s buyback guide</a> describes capturing the IMEI, condition, cost and resale price. It also documents <a href="https://help.repairdesk.co/portal/en/kb/articles/how-to-make-it-mandatory-to-enter-imei-serial-number-on-pos-tickets-28-1-2025">required identifiers on repair tickets</a>.</p>
+      <p>Ask both teams to demonstrate what happens if someone skips an identifier or enters the same handset twice.</p></article>
+    <article class="card"><h3>Repair Access and Square</h3>
+      <p>Repair Access shows stock by branch and supports transfers. <a href="https://squareup.com/help/gb/en/article/8254-transfer-stock-between-locations-with-square-for-retail">Square’s UK transfer guide</a> describes moving individual items or bulk stock with Square for Retail Plus.</p>
+      <p>Move two cases and a single handset. Ask each supplier to show where the handset identifier appears after receipt.</p></article>
+    <article class="card"><h3>Repair Access and Epos Now</h3>
+      <p>Repair Access provides owner, manager, cashier and technician roles. Epos Now describes custom reporting across locations in its <a href="https://www.eposnow.com/uk/store/software/apps/multi-site-manager/">Multi-Site Manager app</a>.</p>
+      <p>Ask both teams to show a branch manager’s view and an owner’s report across shops. Check whether extra subscriptions are needed.</p></article>
+  </div>
+  <p class="mt-l">An undocumented capability is an open question. We have not tested these products side by side.</p>
+</div></section>
+<section class="bg-soft" id="costs"><div class="wrap">
+  <h2>How much would the POS cost my shop?</h2>
+  <p class="lead">Ask for a written quote for your number of shops. Separate the POS subscription from an optional shop website. Check whether VAT is included and when the first payment leaves your account.</p>
+  <p class="mt-l">Compare a full year. Add setup, hardware, subscription payments and any website costs, then estimate processing fees using the same sales volume for every quote. Ask how renewal, refunds and cancellation notice affect the total.</p>
+  <p><a href="/contact.html">Ask about pricing for your shop</a></p>
+</div></section>
 <section id="questions"><div class="wrap">
   <h2>Repair Access POS questions</h2>
   <div class="faq">{SHOP_FAQ}</div>
@@ -352,8 +383,8 @@ PRICING = f'''<header class="hero small"><div class="wrap"><div class="hero-copy
 {cta()}'''
 
 SWITCHING = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
-  <div class="eyebrow">Switching POS</div><h1>Moving from another system?</h1>
-  <p class="lead">Bring your stock across from a spreadsheet export and check every change before it is saved.</p>
+  <div class="eyebrow">Switching POS</div><h1>How do I move stock to Repair Access?</h1>
+  <p class="lead">Export a CSV, preview stock by branch and confirm only after the quantities match your original list.</p>
 </div></div></header>
 <section><div class="wrap"><div class="switch">
   <div><h2>How it works</h2><p>Export your stock list from your old system as a CSV file. Repair Access shows you what it will do before anything changes.</p></div>
@@ -363,11 +394,15 @@ SWITCHING = f'''<header class="hero small"><div class="wrap"><div class="hero-co
   <div class="card"><h3>Nothing changes by surprise</h3><p>You see the preview first. Stock only changes when you confirm.</p></div>
   <div class="card"><h3>Branch by branch</h3><p>Quantities go to the branch you choose, so each shop’s stock stays right.</p></div>
   <div class="card"><h3>Keep a copy</h3><p>Export your stock list again at any time.</p></div>
+</div>
+<div class="mt-l"><h2>What should I check before switching?</h2>
+  <p class="lead">Keep an untouched export and note the time. Start with a small sample covering a handset, a part and an accessory. Compare each branch separately. A total of ten cases can hide two assigned to the wrong shop.</p>
+  <p class="mt-l">Pause if a SKU is duplicated or a quantity differs. Check which fields carry over for <a href="/phone-stores.html">handsets tracked by IMEI</a>. Plan separately for open repair tickets, deposits and sales history. Keep the old system available until you reconcile the new counts and record any sales made during the move.</p>
 </div></div></section>
 {cta('Start with a clean setup.', 'Create your account, add your branches, then bring your stock across.')}'''
 
 
-def solution(eyebrow, h1, lead, points, cards, close):
+def solution(eyebrow, h1, lead, points, cards, close, guide=''):
     pts = ''.join(f'<div><b>{t}</b>{d}</div>' for t, d in points)
     cds = ''.join(f'<div class="card"><h2 class="h3">{t}</h2><p>{d}</p></div>' for t, d in cards)
     return f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
@@ -375,28 +410,35 @@ def solution(eyebrow, h1, lead, points, cards, close):
   <div class="cta-row"><a class="btn btn-p" href="{SIGNUP}">{CTA}</a><a class="btn btn-s" href="/pricing.html">See pricing</a></div>
 </div></div></header>
 <section><div class="wrap"><div class="needs wide">{pts}</div>
-<div class="grid3 mt-l">{cds}</div>
+<div class="grid3 mt-l">{cds}</div>{guide}
 <p class="center mt-l"><a class="btn btn-s" href="/features.html">All features</a></p></div></section>
 {cta(*close)}'''
 
 
-REPAIR = solution('Mobile repair shops', 'Every repair, from booking to collection',
-    'Book devices in, quote, repair and hand back, with the details of every job in one place.',
+REPAIR = solution('Mobile repair shops', 'Point of sale for UK mobile phone repair shops',
+    'Repair Access links the repair ticket, fault notes, quote and customer approval so the next shift can follow the job through to collection.',
     [('Repair tickets', 'One ticket per device, from booking to collection.'), ('Device details', 'Faults, notes and device details on every ticket.'),
      ('Quotes and approval', 'Quote the repair and record the customer’s approval.'), ('Collection checks', 'Check the device and the customer when they pick up.')],
     [('Parts from stock', 'Sell parts and accessories alongside the repair, from the same stock your counter uses.'),
      ('Paid at the till', 'Take payment for repairs at the counter with receipts and refunds.'),
      ('Online bookings', 'Add a shop website and repair bookings arrive straight in your POS.')],
-    ('Bring your repair counter into one system.', 'Create your shop account and start with repairs on day one.'))
+    ('See a repair from start to finish.', 'Bring a typical repair scenario to your demo.'),
+    guide='''<div class="mt-l"><h2>What happens when the quote changes?</h2>
+    <p class="lead">Suppose a screen repair reveals a damaged connector. Pause the work, note the extra fault and agree the revised total before fitting the part. Check that the person on the till can find the approval and explain the amount at collection.</p>
+    <p><a href="/features.html#guide">Try the counter handover exercise</a> or <a href="/features.html#compare">compare POS workflows</a>.</p></div>''')
 
-STORES = solution('Phone and accessory stores', 'Sell phones and accessories without losing track',
+STORES = solution('Phone and accessory stores', 'Phone trade-ins and IMEI stock tracking',
     'Phones tracked one by one by IMEI, accessories by quantity, and trade-ins with checks before you buy.',
     [('Every phone by IMEI', 'One record per handset, from trade-in to sale.'), ('Accessories by quantity', 'Stock levels per branch with purchase orders.'),
      ('Trade-ins with checks', 'Condition grading and checks before you pay.'), ('A record of every device', 'Everything bought and sold, kept together.')],
     [('Counter sales', 'Sell products, accessories and repairs at the till.'),
      ('Gift cards and loyalty', 'Gift cards and loyalty points for your regular customers.'),
      ('Staff sales reports', 'See what each member of staff sold.')],
-    ('Stock you can trust.', 'Create your shop account and add your stock.'))
+    ('Check the handset trail.', 'Ask to see a trade-in, stock check and sale in one demonstration.'),
+    guide='''<div class="mt-l"><h2>Why track a phone by IMEI?</h2>
+    <p class="lead">Two phones can share the same model, colour and capacity. Recording the individual handset identifier lets staff distinguish the one bought as a trade-in from the one already on the shelf.</p>
+    <p class="mt-l">Check the device against the record, grade its condition and complete your ownership checks before buying. At resale, match the handset again. An IMEI alone cannot establish ownership or guarantee a device is safe to buy.</p>
+    <p><a href="/switching.html">Plan a stock import</a> or <a href="/features.html#costs">compare first-year costs</a>.</p></div>''')
 
 MULTI = solution('Multi-branch shops', 'All your branches under one account',
     'Stock, staff and sales for every branch, with each person seeing only what their role allows.',
@@ -547,9 +589,9 @@ files = {
     'index.html': page('index.html', 'Repair Access · POS for repair shops and phone stores', 'Repairs, phone sales, trade-ins and stock in one POS for UK mobile repair shops and phone stores.', HOME),
     'features.html': page('features.html', 'Phone repair POS features, demo guide and FAQ · Repair Access', 'Repairs, till, stock, trade-ins, staff roles and shop websites in one POS.', FEATURES),
     'pricing.html': page('pricing.html', 'Pricing · Repair Access', '£20 a month per shop, first month free. Optional shop website £850 one-off.', PRICING),
-    'switching.html': page('switching.html', 'Switching POS · Repair Access', 'Bring your stock across from another POS with a preview before anything changes.', SWITCHING),
-    'repair-shops.html': page('repair-shops.html', 'POS for mobile repair shops · Repair Access', 'Repair tickets from booking to collection, quotes, collection checks and parts from stock.', REPAIR),
-    'phone-stores.html': page('phone-stores.html', 'POS for phone and accessory stores · Repair Access', 'Phones tracked by IMEI, accessories by quantity, trade-ins with checks.', STORES),
+    'switching.html': page('switching.html', 'How to move phone shop stock by CSV · Repair Access', 'Bring your stock across from another POS with a preview before anything changes.', SWITCHING),
+    'repair-shops.html': page('repair-shops.html', 'UK mobile phone repair shop POS · Repair Access', 'Repair tickets from booking to collection, quotes, collection checks and parts from stock.', REPAIR),
+    'phone-stores.html': page('phone-stores.html', 'Phone trade-ins and IMEI stock tracking · Repair Access', 'Phones tracked by IMEI, accessories by quantity, trade-ins with checks.', STORES),
     'multi-branch.html': page('multi-branch.html', 'POS for multi-branch phone shops · Repair Access', 'Stock per branch, transfers, purchase orders and staff roles under one account.', MULTI),
     'trade-suppliers.html': page('trade-suppliers.html', 'POS for trade parts and accessories suppliers · Repair Access', 'Customer price lists, bulk sales by list and trade stock in one POS.', TRADE),
     'websites.html': page('websites.html', 'Shop websites · Repair Access', 'A shop website for repair bookings, phone sales and trade-ins that runs on your POS.', WEBSITES),
