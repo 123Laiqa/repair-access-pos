@@ -2,6 +2,7 @@
 # Repair Access POS: release runner for cPanel Git deployment (.cpanel.yml calls this on every deploy).
 #
 # It does nothing unless ~/ra-release-control/action holds one action word, written just before the deploy:
+#   testwebpreflight  read-only targeted configuration; requires exact testwebpreflight-expected-head
 #   status    read-only: PHP version, release revision, live pending migrations, caches, maintenance flag
 #   rehearse  copy live code + a copy of the live database into ~/ra-rehearsal and a throwaway database,
 #             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
@@ -181,6 +182,10 @@ pack_copies() {
 }
 
 case "$ACTION" in
+testwebpreflight)
+  /bin/bash "$ROOT/deploy/cpanel/testweb-preflight.sh" "$ROOT" "$L" "$PHP" "$CTL"
+  exit $?
+  ;;
 status)
   echo "live caches: $(caches "$L")"
   [ -f "$L/storage/framework/down" ] && echo "live maintenance: ON" || echo "live maintenance: off"
