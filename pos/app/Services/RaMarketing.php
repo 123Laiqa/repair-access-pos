@@ -94,6 +94,7 @@ class RaMarketing
 
     public static function disconnect(int $shop, int $user, string $platform): void
     {
+        if ($platform === 'google_ads') \App\Services\Marketing\AdsShopLink::withdraw($shop, $user);
         DB::table('ra_marketing_connections')->where('ra_shop_id', $shop)->where('platform', $platform)
             ->update(['status' => 'disconnected', 'token_encrypted' => null, 'refresh_encrypted' => null, 'token_expires_at' => null, 'updated_at' => now()]);
         self::audit($shop, $user, 'marketing.disconnected', ['platform' => $platform]);
@@ -112,6 +113,7 @@ class RaMarketing
         $conns = DB::table('ra_marketing_connections')->where('platform', 'google_ads')->where('status', 'active')
             ->when($shop, fn ($q) => $q->where('ra_shop_id', $shop))->get();
         foreach ($conns as $c) {
+            if (\App\Services\Marketing\AdsShopLink::on((int) $c->ra_shop_id) && $c->provider !== self::adsClient()->name()) continue;
             try {
                 foreach (self::adsClient()->daily($c, $from, $to) as $row) {
                     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $row['day'])) continue;
@@ -119,11 +121,11 @@ class RaMarketing
                         ['impressions' => $row['impressions'], 'clicks' => $row['clicks'], 'cost_micros' => $row['cost_micros'], 'conversions' => $row['conversions'],
                             'currency' => mb_substr($row['currency'], 0, 3), 'created_at' => now(), 'updated_at' => now()]);
                 }
-                DB::table('ra_marketing_connections')->where('id', $c->id)->update(['last_error' => null, 'updated_at' => now()]);
+                DB::table('ra_marketing_connections')->where('id', $c->id)->where('account_id', $c->account_id)->where('status', 'active')->update(['last_error' => null, 'updated_at' => now()]);
                 \App\Services\Marketing\Screens\ChannelData::keepCalls($c);
                 $ok++;
             } catch (Throwable $e) {
-                DB::table('ra_marketing_connections')->where('id', $c->id)->update(['last_error' => mb_substr($e->getMessage(), 0, 250), 'updated_at' => now()]);
+                DB::table('ra_marketing_connections')->where('id', $c->id)->where('account_id', $c->account_id)->where('status', 'active')->update(['last_error' => mb_substr($e->getMessage(), 0, 250), 'updated_at' => now()]);
                 $bad++;
             }
         }

@@ -19,6 +19,7 @@ class RaMarketingScreensController extends Controller
         $u = $r->user();
         abort_unless($u && Screens::on((int) $u->ra_shop_id), 404);
         abort_unless(Screens::for($u), 403);
+        abort_if(\App\Services\RaMarketing::adsOn() && !\App\Services\Marketing\AdsShopLink::canView($u), 403, 'Shop-wide Ads reports require access to every branch.');
         abort_if($owner && $u->ra_role !== 'owner', 403, 'Only the shop owner can do this.');
         abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);
         return $u;
@@ -163,7 +164,8 @@ class RaMarketingScreensController extends Controller
         $fits = ['call' => ['job', 'no_job', 'nobody'], 'message' => ['job', 'no_job', 'nobody'], 'source' => ['found'], 'cost' => ['cost']][$kind];
         if (!in_array($d['say'], $fits, true)) throw ValidationException::withMessages(['say' => 'That answer does not fit.']);
         if ($kind === 'call' || $kind === 'message') {
-            $c = DB::table('ra_marketing_contacts')->where('ra_shop_id', $u->ra_shop_id)->where('kind', $kind)->where('id', $id)->where(fn ($q) => $q->whereNull('ra_branch_id')->orWhereIn('ra_branch_id', $branches))->first();
+            $q = DB::table('ra_marketing_contacts')->where('ra_shop_id', $u->ra_shop_id)->where('kind', $kind)->where('id', $id)->where(fn ($q) => $q->whereNull('ra_branch_id')->orWhereIn('ra_branch_id', $branches));
+            $c = \App\Services\Marketing\AdsShopLink::scopeContacts($q, (int) $u->ra_shop_id, $branches)->first();
             abort_unless($c, 404);
             if ($d['say'] === 'job') JobChannels::match($c, $job((int) $d['repair']), (int) $u->id);
             else DB::table('ra_marketing_contacts')->where('id', $id)->whereNull('outcome')->update(['outcome' => $d['say'], 'answered_by' => $u->id, 'answered_at' => now(), 'updated_at' => now()]);
