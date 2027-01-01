@@ -45,6 +45,10 @@ final class Requests
         $method = strtoupper($job['method']); $route = Runner::route($method, $job['address']);
         if (!$route || $method === 'GET' || $method === 'HEAD') return ['refused' => 'There is no such job in the POS.'];
         $needs = self::needs($u, $method, $job['address'], $job['fields']); $name = (string) $route->getName();
+        if ($link->assistant==='chatgpt' && ChatGptData::needsCustomerPermission($job['address'],$job['fields'])) {
+            if (!Connector::sees((int)$u->ra_shop_id,'chatgpt')) return ['refused'=>'Customer permissions are off.'];
+            if ($needs!==HandsRules::PERSON) $needs=HandsRules::TAP;
+        }
         if ($needs === HandsRules::PERSON) {
             Connector::log($link, 'save', 'refused', $name);
             return ['refused' => 'This one is only ever done by the person themselves, in the POS. A yes to you does not change that.', 'open' => self::personPage($job['from'] ?? null)];
@@ -68,6 +72,7 @@ final class Requests
                 'expires_at' => now()->addMinutes((int) config('ra_connector.yes_minutes')), 'created_at' => now(), 'updated_at' => now()]);
             return [DB::table('ra_connector_requests')->find($id), true];
         });
+        if (!$new && $link->assistant === 'chatgpt' && (int) $row->link_id !== (int) $link->id) return ['status' => $row->status, 'saved' => $row->status === 'done', 'note' => 'This exact save was already submitted in another connection. Open the POS to check it.'];
         if (!$new && $row->status !== 'waiting') return ['reference' => $row->ref, 'status' => $row->status] + ($row->status === 'done' ? ['saved' => true, 'note' => 'This exact save was already done a moment ago, so it was not done twice. If the person really wants a second one, send it again with second_one true.', 'result' => self::result($row)] : ['note' => 'This exact save is being done now.']);
         if ($needs === HandsRules::NONE) return self::run($u, $link, $row, 'chat');
         if ($new) Connector::log($link, 'asked', $needs === HandsRules::TAP ? 'waits_tap' : 'waits_yes', $name, $row->ref);
@@ -146,6 +151,8 @@ final class Requests
     private static function run(User $u, object $link, object $row, string $in, bool $fresh = false): array
     {
         $d = self::details($row);
+        if ($link->assistant==='chatgpt' && ChatGptData::needsCustomerPermission($d['address'],$d['fields']) && (!Connector::sees((int)$u->ra_shop_id,'chatgpt') || $in==='chat'))
+            return ['refused'=>'Customer record permissions or native approval are required.'];
         // The rules may have changed since it was written down.
         $needs = self::needs($u, $d['method'], $d['address'], $d['fields']);
         $rank = [HandsRules::NONE => 0, HandsRules::CHAT => 1, HandsRules::TAP => 2, HandsRules::PERSON => 3];
