@@ -101,6 +101,38 @@ LOG=$H/backups/ra-release-$TS-$ACTION.log
 set -C
 exec >"$LOG" 2>&1 || exit 1
 set +C
+if [ "$ACTION" = crmpreflight ]; then
+  # Private review-only checkout. The single control line has no database input.
+  crm_metadata() {
+    local file="$CTL/crmpreflight-plan" line rev tree phase c output
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    line=$(cat "$file") || return 1
+    [[ "$line" =~ ^([0-9a-f]{40})\ ([0-9a-f]{40})\ (before534|after534|before535)$ ]] || return 1
+    rev=${BASH_REMATCH[1]}; tree=${BASH_REMATCH[2]}; phase=${BASH_REMATCH[3]}
+    printf '%s\n' "$line" | cmp -s "$file" - || return 1
+    [ "$(git -C "$ROOT" rev-parse HEAD)" = "$rev" ] &&
+      [ "$(git -C "$ROOT" rev-parse 'HEAD^{tree}')" = "$tree" ] || return 1
+    output=$(git -C "$ROOT" status --porcelain --ignored --untracked-files=all -- .cpanel.yml deploy/cpanel) || return 1
+    [ -z "$output" ] || return 1
+    for c in /usr/local/bin/php /opt/cpanel/ea-php84/root/usr/bin/php /opt/cpanel/ea-php83/root/usr/bin/php /opt/cpanel/ea-php82/root/usr/bin/php; do
+      [ -x "$c" ] || continue
+      "$c" -n -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);' >/dev/null || continue
+      output=$(timeout 20 "$c" -d display_errors=0 -d log_errors=0 -d auto_prepend_file= -d auto_append_file= -r '
+        set_error_handler(static function () { throw new RuntimeException(); });
+        try {
+          require "/home/phonelabs/ra-release-repo/deploy/cpanel/crm-preflight.php";
+          echo CrmPreflight::inspect($argv[1]);
+        } catch (Throwable) { exit(1); }
+      ' -- "$phase") || return 1
+      [[ "$output" =~ ^[0-9a-f]{64}$ ]] || return 1
+      printf 'MATCH %s\n' "$output"
+      return 0
+    done
+    return 1
+  }
+  crm_metadata 2>/dev/null || { echo MISMATCH; exit 1; }
+  exit 0
+fi
 echo "ACTION=$ACTION REV=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) START $(date -u '+%F %T') UTC"
 
 PHP=""
