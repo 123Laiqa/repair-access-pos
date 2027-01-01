@@ -3132,3 +3132,34 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - `sees` for each assistant in `pos/config/ra_connector.php`. No new migration; the column's own default stays off.
 - Sandbox proof, with main at aca6313b merged: full suite 3,913 tests, 2 skipped, only the three `RaSalesSiteTest` errors known from before. 35 connector tests. The run with the official MCP client and a browser, again all good.
 - Undo: `'sees' => false` for Claude, or revert the commit. Shops that already turned it on keep their setting until the owner changes it.
+
+### 31 Dec 2026, 23:28 UTC: phone trader pages part 2 and the Claude connector (PR 531, db11c123)
+
+- **Live**: phone trader pages part 2 and follow-up on the shops already in `RA_PHONE_MATCH_SHOPS` (test shop and three test copies). Claude connector on for the test shop only (`RA_CLAUDE_CONNECTOR_SHOPS=24`); ChatGPT off; own-computer programs off.
+- **Tests**: full suite, no failures, 2 skipped. Connector (35) and phone page (32) tests also on MariaDB. Pages looked at in a browser at 390 and 1280 on the local demo.
+- **Live checks**: `phonepages`: all pages open on 24, 46, 47, 48, Receive Payment opens on Cash, a parcel shows Rate on 46-48; shops 19, 3, 44 unchanged. `connectorcheck`: one whole connection rehearsed as shop 24's owner (turn on, sign in, key, six reading tools, a save that waits, turn off) and rolled back; shops 3, 19, 44, 46 get "not found". From outside: sign-in details 200, `/mcp` 401 as it should be.
+- **Not tried**: a real Claude account; calls from Claude's own address range; the staff app's card screen (needs an app build).
+- **Hosting**: our hosting login has no access to the server's bot protection (`firewalllook`), so no address range was let in. `RA_CONNECTOR_URL` left blank: the staff address is the default.
+- **Undo**: `RA_CLAUDE_CONNECTOR_SHOPS=0` (ends every connection's access at once), `RA_PHONE_MATCH_SHOPS=0`, or revert either merge.
+
+### 31 Dec 2026, 23:44 UTC: second owner login at shop 23 (data only, no release)
+
+- Login 69 added as a second owner; login 29 and its two-step set-up unchanged. The "Forgot your password?" link rehearsed for both, nothing sent, no open links. New server check `ownerlogintry` signs in as the new login inside one database step and takes it back: password accepted, POS overview opens.
+- Undo: control file `login-off.json` `{"user":69,"shop":23,"to":"disabled"}` and action `loginoff`.
+## 31 Dec 2026: old POS match, Make a Payment opens on Cash (branch `claude/dreamy-thompson-xxlnp2`, after d1377de, NOT approved to go live)
+
+- Owner, 31 Dec 23:18 UTC: "Yes, Cash there too". On a matched shop Make a Payment opens with Cash chosen, as Receive Payment does. Every other shop still opens on Bank. A journal has no way to pay.
+- **This commit is not part of what was approved at d1377de.** Release d1377de without it; this one waits for its own yes.
+- On a matched shop an untouched Make a Payment form now saves a cash payment where it saved a bank one before.
+- Same switch, no migration. Tests: `RaPhoneAccountPagesMatchTest` (6). Every phone test together: 206 passed. Full suite: run together with the next entry.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone.
+
+## 31 Dec 2026: old POS match, "Should Visit Again" as the old list (branch `claude/dreamy-thompson-xxlnp2`, after d1377de, NOT approved to go live)
+
+- Owner, 31 Dec 23:21 UTC: "Yeah, the way you suggested it." On a matched shop the box on an account is a list: "1 Week" (chosen on a new account), "2 Weeks", "3 Weeks", "4 Weeks", "1 Month", saved as 7, 14, 21, 28 and 30 days. The old page's own value for "1 Month" was 56, taken to be its mistake.
+- **A new account made on a matched shop now saves 7 days when nobody touches the list.** Before, an untouched form saved none.
+- No saved account changes by itself, and there is no migration. An account whose number is not on the list, or that has none, shows it as the chosen line ("45 days", "Not set") and keeps it when the page is saved for another reason.
+- Every other shop keeps the number box. What the server accepts is unchanged (1 to 365 days, or empty).
+- **Not part of what was approved at d1377de.** Release d1377de without this and without the Make a Payment commit before it.
+- Tests: `RaPhoneAccountPagesMatchTest` (7). Every phone test together: 207 passed. Full suite: being run on this code; the result is added here when it ends.
+- Rollback: `RA_PHONE_MATCH_SHOPS=0`, or revert this commit alone. Numbers already saved stay.

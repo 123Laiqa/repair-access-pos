@@ -900,6 +900,11 @@ evaminutes)
   "$PHP" "$ROOT/deploy/cpanel/eva-minutes-check.php" "$L" 44 2>&1 | tail -40
   ;;
 
+firewalllook)
+  # Read-only: which protection tools our hosting login may use.
+  "$PHP" "$ROOT/deploy/cpanel/firewall-look.php" "$L" 2>&1 | tail -8 | cut -c1-1500
+  ;;
+
 connectortry|connectorcheck)
   # The assistant connector: public addresses, who is offered it, and one whole connection on shop 24 that is rolled back. try: as if the switch were on.
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/connector-check.php" "$L" 24 3,19,44,46 $([ "$ACTION" = connectortry ] && echo forced) 2>&1 | tail -40
@@ -1332,6 +1337,16 @@ crmoneemailadd)
   "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
   ;;
 
+twostepwhen)
+  # Read-only: whether two-step sign-in is asked for, and when it was last used; counts and times only.
+  "$PHP" "$ROOT/deploy/cpanel/two-step-when.php" "$L" 2>&1 | tail -40
+  ;;
+
+ownerlogintry)
+  # Signs in as the new owner login inside one database step and takes it back; sends nothing.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-try.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -12
+  ;;
+
 ownerloginadd)
   # Adds a second owner login to one shop from the private control file; sends nothing.
   "$PHP" "$ROOT/deploy/cpanel/owner-login-add.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -20
@@ -1340,6 +1355,16 @@ ownerloginadd)
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
+  ;;
+
+storepaylook|storepayset|storepayundo)
+  # Owner, 1 Jan 2027: Pay at Store for repairs at shop 39 only; online payments stay off.
+  "$PHP" "$ROOT/deploy/cpanel/store-pay-on.php" "$L" 39 "$H/backups/store-pay-39.json" "${ACTION#storepay}" 2>&1 | tail -12
+  ;;
+
+sitepagevisits)
+  # Read-only: counts and dates of visits to named pages of one website, from a private list. Never an address.
+  timeout 280 "$PHP" "$ROOT/deploy/cpanel/site-page-visits.php" "$L" "$CTL/site-page-visits.json" 2>&1 | tail -400
   ;;
 
 siteweblog)
