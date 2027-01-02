@@ -67,7 +67,7 @@ final class RaAgentTyped
             if ($contents && end($contents)['role'] === $role) $contents[count($contents) - 1]['parts'][0]['text'] .= "\n".$text;
             else $contents[] = ['role' => $role, 'parts' => [['text' => $text]]];
         }
-        return self::run($u, $t, ['id' => (string) Str::uuid(), 'user' => (int) $u->id, 'shop' => (int) $u->ra_shop_id, 'thread' => (int) $t->id, 'said' => $body, 'asked' => $asked || !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null,
+        return self::run($u, $t, ['id' => (string) Str::uuid(), 'user' => (int) $u->id, 'shop' => (int) $u->ra_shop_id, 'thread' => (int) $t->id, 'said' => $body, 'asked' => $asked || !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null || (RaAgentTables::on($u) && RaAgentTables::waiting($u) !== null),
             'contents' => $contents, 'map' => $mask->map, 'steps' => 0, 'again' => 0, 'first' => $body, 'wait' => $wait = !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null, 'card' => null, 'extra' => null, 'taps' => $wait ? 1 : 0, 'pending' => null]);
     }
 
@@ -79,6 +79,7 @@ final class RaAgentTyped
         $say = array_filter([$name ? "Open beside the chat: $name. Use look before you work on it." : null, !empty($screen['waiting']) ? 'A card with Yes and No from the open page is waiting on the screen: if they agree, call go_ahead. If they tell you something new instead, such as the cash they were given, call fill with just that box: the card comes back with it. Do not start the job again, and ask them to tap Yes.' : null,
             $path === route('ra.fast_repair', [], false) && preg_grep('/^book_repair /', self::did(['thread' => (int) $t->id])) ? 'The booking is filled in there already, so do not call book_repair again for it. When they say yes to booking it, press Next until "Confirm booking" shows, then press that with agreed.' : null,
             ($did = self::did(['thread' => (int) $t->id])) ? 'What you did in this chat so far, oldest first: '.implode('; ', $did).'. Carry on from there and never do a saved step again.' : null,
+            RaAgentTables::on($u) && ($w = RaAgentTables::waiting($u)) ? 'The price card for '.$w['name'].' waits on the screen: if they agree, call change_price with only agreed.' : null,
             RaAgentJobs::waiting($u, (int) $t->id) ? 'The card from price_job is waiting on the screen: if they agree, call price_job with agreed and no items.' : null, RaAgentFiles::note($u, (int) $t->id)]);
         return $say ? "\n(From the POS, not from the person: ".implode(' ', $say).')' : '';
     }
@@ -157,10 +158,10 @@ final class RaAgentTyped
             $r = $p['done']; $what = array_intersect_key($p['asked'] ?? [], array_flip(['page', 'search', 'button', 'model', 'repair', 'walk_in']));
             if (!empty($p['asked']['fields'])) $what['fields'] = array_column(array_filter((array) $p['asked']['fields'], 'is_array'), 'field'); // which boxes, never what went in them
             $what = preg_replace('/\[\w+ \d+\]/', 'the customer', json_encode($what, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); // the numbers in brackets start again with each message
-            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card', 'read_file', 'convert_file', 'file_answer', 'upload_template'], true) || (isset($r['error']) && !in_array($p['name'], ['press', 'go_ahead', 'price_job', 'stock_job'], true))) continue;
+            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card', 'read_file', 'convert_file', 'file_answer', 'upload_template', 'show_table', 'page_button'], true) || (isset($r['error']) && !in_array($p['name'], ['press', 'go_ahead', 'price_job', 'stock_job', 'change_price'], true))) continue;
             // Did this step save, or start something that is not saved yet? Looking and opening a page change nothing.
             if (isset($r['saved'])) { self::noted($s['thread'], true); $s['ran'] = $s['proof'] = true; $s['wait'] = isset($r['stock']); }
-            elseif (isset($r['waiting']) || in_array($p['name'], ['press', 'go_ahead', 'fill', 'price_job', 'stock_job', 'book_repair', 'booking_customer'], true)) { self::noted($s['thread'], false); $s['ran'] = true; $s['wait'] = isset($r['waiting']) || (in_array($p['name'], ['price_job', 'stock_job'], true) ? $s['card'] !== null : $s['wait'] && $p['name'] !== 'go_ahead'); }
+            elseif (isset($r['waiting']) || in_array($p['name'], ['press', 'go_ahead', 'fill', 'price_job', 'stock_job', 'change_price', 'book_repair', 'booking_customer'], true)) { self::noted($s['thread'], false); $s['ran'] = true; $s['wait'] = isset($r['waiting']) || (in_array($p['name'], ['price_job', 'stock_job'], true) ? $s['card'] !== null : $s['wait'] && $p['name'] !== 'go_ahead'); }
             if ($p['name'] === 'booking_customer') { if (isset($r['customer'])) $did[] = 'the customer is on the booking'; continue; }
             if (isset($r['error'])) continue;
             $did[] = in_array($p['name'], ['price_job', 'stock_job'], true) ? (isset($r['saved']) ? 'price_job SAVED: '.implode(', ', $r['saved']) : $p['name'].' read back, waits for their yes') : $p['name'].' '.mb_substr($what, 0, 300).(isset($r['waiting']) ? ' waits for their yes' : (isset($r['saved']) ? ' SAVED' : ''));
@@ -359,6 +360,15 @@ final class RaAgentTyped
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             return $p + ['done' => ['error' => $e->getMessage() ?: 'That is not allowed for this person.']];
         }
+        if (in_array($n, RaAgentTables::TOOLS, true) && RaAgentTables::on($u)) {
+            $r = RaAgentTables::tool($u, $n, $a, $yes);
+            if (isset($r['say']['saved'])) $s['said'] = ''; // one yes is for one thing
+            if ($r['card']) {
+                if ($s['extra']) RaAgentChat::answer($t, 'Here is the first one.', $s['extra']); // two tables in one answer: both are shown
+                $s['extra'] = $r['card'];
+            }
+            return $p + ['done' => $r['say']];
+        }
         if (!in_array($n, self::hands($u), true)) return $p + ['done' => ['error' => 'There is no such tool.']];
         if ($n === 'press' && isset($a['agreed']) && !$yes($a['agreed'])) unset($a['agreed']); // then the card waits for a tap
         // "Confirm booking" asks once more when there is no IMEI. Their yes was to the booking, so it covers that question too.
@@ -413,6 +423,7 @@ final class RaAgentTyped
         $o = fn (array $p, array $need = []) => ['type' => 'OBJECT', 'properties' => $p] + ($need ? ['required' => $need] : []);
         $model = ['model' => $s('The model\'s full proper name with spelling put right, such as iPhone 15 Pro or Galaxy S23 Ultra.'), 'brand' => $s('The maker, such as Apple, Samsung or Tecno.'), 'kind' => $s('phone, tablet, laptop, watch or console.')];
         $look = \App\Services\RaAppWeb::looking($u);
+        $tables = RaAgentTables::on($u); // no pages and no jobs on them there: her tables instead
         $may = in_array($u->ra_role, ['owner', 'manager'], true) ? '' : "\n\n# This person\nThey are a {$u->ra_role}. They can't change prices or stock: say at once that the owner or a manager does that, and don't ask for prices or numbers first.".($u->ra_role === 'cashier' ? ' For a booking they can add a price that is missing, with price_job.' : '');
         $mine = $look ? [] : [
             ['name' => 'check_models', 'description' => 'Tells you which models are in this shop and the shop\'s own repair prices for them.', 'parameters' => $o(['models' => ['type' => 'ARRAY', 'items' => $o($model, ['model'])], 'repair' => $s('Only when they asked about one repair, such as screen or battery.')], ['models'])],
@@ -426,6 +437,7 @@ final class RaAgentTyped
             ['name' => 'book_repair', 'description' => 'Opens Book Repair with this model and repair filled in and tells you its fields. It does not book anything.', 'parameters' => $o(['model' => $s('The model\'s full proper name.'), 'repair' => $s('The repair, such as screen, or screen and battery for two.'), 'walk_in' => ['type' => 'BOOLEAN', 'description' => 'True for a walk-in customer who gives no details.']], ['model'])],
             ['name' => 'booking_customer', 'description' => 'Puts the customer on the open Book Repair page: picks them from the shop\'s list, or types them in if they are new. A name without a number is enough.', 'parameters' => $o(['name' => $s('Their name, as typed.'), 'phone' => $s('Their phone number, as typed.')], [])],
             ['name' => 'chat_card', 'description' => 'Shows a card in this chat.', 'parameters' => $o(['card' => $s('usage, pages, banner, video, facebook or stock_file.'), 'words' => $s('For banner: the words to put on it.')], ['card'])]];
+        if ($tables) $mine = array_values(array_filter($mine, fn ($f) => $f['name'] === 'chat_card'));
         if ($has = self::files($u)) {
             array_push($mine, ...array_values(array_filter([
                 ['name' => 'read_file', 'description' => 'Reads the Excel or CSV file the person added to this chat, finds rows in it, and counts and adds up a column for you. It changes nothing.', 'parameters' => $o(['sheet' => $s('The sheet, only if there are several.'), 'find' => $s('Words a row must have, such as iPhone 13 screen. Leave out for the first rows.'), 'column' => $s('A column heading: for the numbers in it, and for least, most and sort.'),
@@ -437,7 +449,7 @@ final class RaAgentTyped
                 ['name' => 'upload_template', 'description' => 'Shows a card to download our one template for products and stock, repair prices, trade-in prices and the rest.']], fn ($f) => in_array($f['name'], $has, true))));
             $may = "\n\n".trim((string) file_get_contents(resource_path('eva/files.md'))).$may;
         }
-        return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path('eva/typed.md'))).$may]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],
+        return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path($tables ? 'eva/tables-typed.md' : 'eva/typed.md'))).$may]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],
             'generationConfig' => ['maxOutputTokens' => 2048, 'thinkingConfig' => ['thinkingLevel' => (string) config('ra_agent_typed.thinking')]]];
     }
 
@@ -489,6 +501,11 @@ final class RaAgentTyped
     {
         if ($started) { RaAgentChat::answer($t, "$why, so I had to stop part way. Anything already saved stays saved. You can finish it yourself on the page, or ask me again in a few minutes."); return null; }
         $trial = str_contains($why, 'upgrade'); $so = $trial ? '. For now' : ', so'; // the trial's own words end a sentence
+        if (RaAgentTables::on($u)) { // no pages there: the table they most likely mean
+            $x = RaAgentTables::guess($body);
+            RaAgentChat::answer($t, "$why$so ".($x ? "I can only show you tables. This is {$x['section']}." : 'I can only show you tables: say the one you want, such as prices, orders or customers waiting for approval.'), $x);
+            return null;
+        }
         [$text, $data, $go] = RaAgentChat::reply($u, $body) + [2 => null];
         // The person can add a missing model on that same page.
         if ($text !== null) $text = str_replace("I can't find that model in your price list, so check the name there.", 'That model is not in your price list under that name. You can add it on that page.', $text);

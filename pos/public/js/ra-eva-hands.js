@@ -344,6 +344,14 @@ window.RaEvaHands = o => {
       const was = moved; said = ''; await Promise.all([h.yes(true), nap(50)]); const r = await done(was, {pressed: true}); if (!r.problem) { o.on.did(); r.saved = r.saved || 'The POS has carried it out. Check messages and result, then say in one short sentence what happened.'; } return r;
     },
   };
+  // Where the shop's sections are shown as tables in the chat, she has those and opens no pages (RA_EVA_TABLES_SHOPS).
+  if (o.tables) {
+    Object.keys(tools).forEach(k => /^(reminders|shop_notes)$/.test(k) || delete tools[k]);
+    ['show_table', 'change_price', 'change_row', 'page_button'].forEach(k => tools[k] = async a => {
+      let j; try { const r = await fetch(o.tables, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({tool: k, args: a})}); j = await r.json(); if (!r.ok) return {error: 'That did not work just now. Nothing was saved. Ask them to try again in a minute.'}; } catch (e) { return {error: 'That did not work just now. Nothing was saved. Ask them to try again in a minute.'}; }
+      if (j.card || k === 'change_price') o.on.table(j.card); if (j.say.saved) o.on.did(); return j.say;
+    });
+  }
   let line = Promise.resolve(); // one thing at a time, in the order she asked
   return {
     start(tell) { alive = true; o.on.tell = tell; said = ''; try { if (doc() && doc().readyState === 'complete' && win().location.href !== 'about:blank') wire(); } catch (e) {} }, page: () => { const d = doc(); return d && moved && win().raEvaWired ? name : ''; },

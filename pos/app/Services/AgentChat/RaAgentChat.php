@@ -125,6 +125,8 @@ final class RaAgentChat
             'facebook' => self::facebook($u),
             'job' => RaAgentJobs::card($u, (int) $d['id']),
             'upload' => RaAgentFiles::card($u, $m, $d),
+            'table', 'table_form' => RaAgentTables::on($u) ? $d : null, // the rows are read when the card is on the screen
+            'price_ask' => RaAgentTables::on($u) ? RaAgentTables::card($u, (string) $d['id']) : null,
             'plans' => RaAgentTrial::shown($u)['offer'] ?? null, // today's plans and prices; gone once the shop has a plan
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,

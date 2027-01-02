@@ -10,6 +10,10 @@ Route::middleware('auth')->prefix('pos/agent')->controller(C::class)->name('ra.a
     Route::get('/pages', 'pages')->middleware('throttle:60,1,ra-agent-pages')->name('.pages');
     Route::post('/messages', 'send')->middleware('throttle:30,1,ra-agent-send')->name('.send');
     Route::post('/messages/step', 'step')->middleware('throttle:120,1,ra-agent-step')->name('.step');
+    // Eva's own tables (RA_EVA_TABLES_SHOPS). Open on a look-only phone too: the owner allowed changes made from her tables there (2 Jan 2027).
+    Route::post('/table', 'table')->middleware('throttle:90,1,ra-agent-table')->name('.table');
+    Route::post('/table/ask', 'tableAsk')->middleware('throttle:60,1,ra-agent-table-ask')->name('.table.ask');
+    Route::post('/table/save', 'tableSave')->middleware('throttle:30,1,ra-agent-table-save')->name('.table.save');
     Route::post('/jobs/{id}', 'job')->whereNumber('id')->middleware('throttle:30,1,ra-agent-jobs')->name('.job');
     Route::post('/file', 'file')->middleware('throttle:15,1,ra-agent-file')->name('.file');
     Route::post('/payment', 'payment')->middleware('throttle:10,1,ra-agent-payment')->name('.payment');

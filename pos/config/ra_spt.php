@@ -16,6 +16,8 @@ return [
     'sample_shop_ids' => $csv('RA_SPT_SAMPLE_SHOP_IDS'),
     'base_url' => env('RA_SPT_API_BASE_URL'),
     'writes_enabled' => (bool) env('RA_SPT_WRITES_ENABLED', false),
+    // SPT's service can also turn down, correct and delete a shop waiting for approval. Only once those addresses are on SPT's server.
+    'verify_steps' => (bool) env('RA_SPT_VERIFY_STEPS', false),
     // Spreadsheet-style price grid for every shop (SPT's allowlisted shops have it whenever the dashboard is on).
     'price_grid_all_shops' => (bool) env('RA_PRICE_GRID_ENABLED', false),
     // Two-way sync of linked products (stock, name, SKU, shown, prices) between the POS and SPT. Needs writes_enabled too.

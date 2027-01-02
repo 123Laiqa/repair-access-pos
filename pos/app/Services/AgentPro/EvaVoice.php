@@ -3,7 +3,7 @@
 namespace App\Services\AgentPro;
 
 use App\Services\RaBankTransfer;
-use App\Services\AgentChat\{RaAgentChat, RaAgentShares, RaAgentTrial};
+use App\Services\AgentChat\{RaAgentChat, RaAgentShares, RaAgentTables, RaAgentTrial};
 use App\Services\RaPlatformAccounts;
 use App\Services\RaSearchIndex;
 use App\Services\RaSupportAnswers;
@@ -277,8 +277,15 @@ final class EvaVoice
         }
         $out = array_merge($out, EvaPhones::pages($u));
         $out = EvaPhones::named($u, $out);
+        // Where she shows its sections as tables in the chat, she has no old dashboard page to open.
+        if (self::tables($u)) $out = array_filter($out, fn ($p) => !str_starts_with($p['url'], '/pos/app-management/spt'));
         ksort($out);
         return $out;
+    }
+
+    private static function tables(object $u): bool
+    {
+        return $u instanceof \App\Models\User && RaAgentTables::on($u);
     }
 
     private static function oldDashboard(object $u): bool
@@ -308,6 +315,15 @@ final class EvaVoice
         $look = \App\Services\RaAppWeb::looking($u); // the phone app of a shop that is look only there
         $training = trim((string) file_get_contents(resource_path('eva/training.md')));
         if ($app = \App\Services\RaAppWeb::inside()) $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !str_contains($l, 'it is £20 a month')));
+        if (self::tables($u) && EvaHands::on($u)) {
+            // The guide for a voice that can't see the shop gives way to her tables; "the button on your screen" is what she has here too.
+            $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !preg_match('/^- (You can\'t see the shop\'s sales|Asked what a repair costs|Asked what to pay for|"Which of my repairs costs|"What\'s my iPhone 14 screen price|If someone wants to go to a page)/', $l)));
+            $own = $look ? '' : (EvaReminders::on($u) ? EvaReminders::note($u) : '').(EvaShopNotes::on($u) ? EvaShopNotes::guide($u) : '');
+            $keep = $look ? [] : array_values(array_filter(EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u)), fn ($f) => in_array($f['name'], ['reminders', 'shop_notes'], true)));
+            return self::voice($model, $mode, "You show the shop's app and website records as tables in this chat, read prices out and change them with your tools. Never invent figures, prices or names.\nThe person you are talking to is the shop's {$u->ra_role}.\n\n"
+                .RaAgentTables::guide()."\n\n".strtr($training, ['show_page' => 'page_button']).\App\Services\RaPosGuide::spoken($u).$own.EvaLessons::guide()
+                .($app ? "\n\n# In the phone app\nPlans, bills, subscriptions, paid services and website themes are not in the phone app. If asked about one, say only: That isn't in the app. Never give our prices and never say where to buy or pay." : '')."\n\n# Page list: only for page_button\n$pages.", [...RaAgentTables::tools(), ...$keep]);
+        }
         if ($hands = EvaHands::on($u)) {
             // The guide was written for a voice that can only talk. Where she can work the POS, those lines give way to hands.md.
             $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !preg_match('/^- (If someone wants to go to a page|You can\'t see the shop\'s sales|Asked to switch something on|Asked what a repair costs|Asked what to pay for|"Which of my repairs costs|"What\'s my iPhone 14 screen price)/', $l)));
