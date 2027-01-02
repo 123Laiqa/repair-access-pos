@@ -3177,3 +3177,9 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Owner asked for it. `storepayset` changed shop 39 only, with a private copy first; online payments stay off and every other shop's rows are unchanged.
 - The test website's repair booking now reaches step 7 of 7 with Pay at Store at 390 and 1280. Nothing was submitted.
 - Rollback: `storepayundo`.
+
+## 2 Jan 2027: Eva's minutes at shop 23
+
+- Owner: "Yes, 30 a day for SPT". `RA_AGENT_PRO_VOICE_LONG_SHOPS` went from 0 to 23, as before the trial: 30 minutes a day of calls and 30 of push to talk. Read back on the live POS; every other shop's minutes are unchanged.
+- Its typed messages are unchanged: 10 a day for the shop, trial to 15 January. No Ollama code answers the typed chat, so nothing was switched off.
+- Rollback: `RA_AGENT_PRO_VOICE_LONG_SHOPS=0`.
