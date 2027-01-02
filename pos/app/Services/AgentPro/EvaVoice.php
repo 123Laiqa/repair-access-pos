@@ -45,6 +45,7 @@ final class EvaVoice
     /** Minutes a day, for each way of talking: every shop while we test, and later a shop whose plan does not say. */
     public static function dayMinutes(int $shop, string $mode): int
     {
+        if (($own = RaAgentTrial::ownDay($shop)) !== null) return $own;
         if (preg_match('/(?:^|,)\s*'.$shop.'\s*:\s*(\d{1,4})\s*(?:,|$)/', (string) config('ra_agent_pro.voice_shop_minutes'), $own)) return (int) $own[1];
         if (!self::named((string) config('ra_agent_pro.voice_long_shops'), $shop)) return (int) config('ra_agent_pro.voice_test_minutes');
         return (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes');
@@ -103,7 +104,7 @@ final class EvaVoice
             $most = $own ? (int) floor($plan * (int) AgentProSettings::all()['voice_day_percent'] / 100) : self::dayMinutes($shop, $mode);
             $month = $own ? ['used' => $a[$mode === 'live' ? 'voice_used' : 'ptt_used'], 'limit' => $plan] : null;
             $out[$mode] = ['used' => (int) ceil((int) ($day->$col ?? 0) / 60), 'limit' => $most, 'month' => $month, 'off' => self::secondsLeft($shop, $mode) + EvaTopups::left($shop) < 20,
-                'back' => $month && $month['used'] >= $plan ? 'next month' : 'tomorrow'];
+                'back' => $month && $month['used'] >= $plan ? 'next month' : (RaAgentTrial::ownOver($shop) ? 'you upgrade' : 'tomorrow')];
         }
         return $out;
     }
@@ -122,7 +123,7 @@ final class EvaVoice
             $row->first();
             $n = min($most, self::personLeft($u, $mode));
             $extra = min($most - $n, EvaTopups::forPerson($u)); // topped-up time comes after the usual minutes
-            abort_if($n + $extra < 20 && RaAgentTrial::seconds($shop) !== null, 429, 'Your trial minutes with Eva are used up. You can upgrade at any time.');
+            abort_if($n + $extra < 20 && (RaAgentTrial::seconds($shop) !== null || RaAgentTrial::ownOver($shop)), 429, 'Your trial minutes with Eva are used up. You can upgrade at any time.');
             abort_if($n + $extra < 20, 429, $mode === 'live' ? 'Your live call minutes are used up for now.' : 'Your push to talk minutes are used up for now.');
             $row->increment(self::MODES[$mode], $n, ['updated_at' => now()]);
             if (RaAgentChat::on($shop)) RaAgentShares::count($shop, (int) $u->id, self::MODES[$mode], $n);

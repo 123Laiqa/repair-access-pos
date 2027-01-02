@@ -10,6 +10,10 @@ return [
     'trial_days' => (int) env('RA_AGENT_TYPED_TRIAL_DAYS', 14),         // from the shop's first typed message or call
     // Eva calls and push to talk together, over the whole trial. It replaces the daily test minutes in trial shops, except those with their own or longer minutes.
     'trial_eva_minutes' => (int) env('RA_AGENT_TYPED_TRIAL_EVA_MINUTES', 10),
+    // One shop's own two weeks instead: "shop:login:20:30:10:10" is 20 messages and 30 minutes a day in week 1, then 10 and 10 in week 2. More with commas.
+    // The minutes are for live calls and for push to talk each. Both weeks start the first time that login signs in, in the browser or the app. Blank means nobody.
+    'trial_own' => (string) env('RA_EVA_SHOP_TRIAL', ''),
+    'trial_own_before' => 10,   // messages a day until then; the minutes are week 1's
     'model' => (string) env('RA_AGENT_TYPED_MODEL', 'gemini-3.5-flash-lite'),
     'thinking' => 'low',
     // Pence for a million words-pieces (tokens), so the shop's monthly cap counts typing too. Google's prices on 30 Dec 2026: $0.30 in, $0.03 repeated, $2.50 out.

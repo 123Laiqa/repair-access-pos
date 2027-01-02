@@ -77,14 +77,14 @@ final class RaAgentShares
     /** For the message box: which buttons to show, and what to say when one is used up. */
     public static function buttons(User $u): array
     {
-        $out = ['messages' => self::left($u, 'messages')]; $extra = EvaTopups::forPerson($u);
+        $out = ['messages' => self::left($u, 'messages')]; $extra = EvaTopups::forPerson($u); $ended = RaAgentTrial::ownOver((int) $u->ra_shop_id);
         foreach (['ptt', 'live'] as $k) {
             $limit = self::limit($u, $k);
             $left = ($limit ? self::left($u, $k) : 0) + $extra;
             // A new month only helps when the month itself is used up; until then more comes back tomorrow.
             $per = self::plan((int) $u->ra_shop_id)[$k][1];
             $month = $per === 'month' && $limit && self::monthGone($u, $k, $limit);
-            $out[$k] = ['on' => $limit > 0 || $extra > 0, 'seconds' => $left, 'back' => $per === 'trial' ? 'when you upgrade' : ($month ? 'next month' : 'tomorrow')];
+            $out[$k] = ['on' => $limit > 0 || $extra > 0 || $ended, 'seconds' => $left, 'back' => $per === 'trial' || $ended ? 'when you upgrade' : ($month ? 'next month' : 'tomorrow')];
         }
         return $out;
     }
