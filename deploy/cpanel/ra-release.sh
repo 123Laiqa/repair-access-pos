@@ -1337,6 +1337,11 @@ crmoneemailadd)
   "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
   ;;
 
+logintwosteplook)
+  # Read-only: authenticator yes or no for shop 23's logins; never a key, code or address.
+  "$PHP" "$ROOT/deploy/cpanel/login-two-step-look.php" "$L" 23 2>&1 | tail -40
+  ;;
+
 twostepwhen)
   # Read-only: whether two-step sign-in is asked for, and when it was last used; counts and times only.
   "$PHP" "$ROOT/deploy/cpanel/two-step-when.php" "$L" 2>&1 | tail -40
