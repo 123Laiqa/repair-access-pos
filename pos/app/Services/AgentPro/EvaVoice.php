@@ -321,7 +321,7 @@ final class EvaVoice
             $own = $look ? '' : (EvaReminders::on($u) ? EvaReminders::note($u) : '').(EvaShopNotes::on($u) ? EvaShopNotes::guide($u) : '');
             $keep = $look ? [] : array_values(array_filter(EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u)), fn ($f) => in_array($f['name'], ['reminders', 'shop_notes'], true)));
             return self::voice($model, $mode, "You show the shop's app and website records as tables in this chat, read prices out and change them with your tools. Never invent figures, prices or names.\nThe person you are talking to is the shop's {$u->ra_role}.\n\n"
-                .RaAgentTables::guide()."\n\n".strtr($training, ['show_page' => 'page_button']).\App\Services\RaPosGuide::spoken($u).$own.EvaLessons::guide()
+                .RaAgentTables::guide()."\n\n".strtr(preg_replace('/ ?\(call show_page [^)]*\)| ?I\'ve put a button on your screen for [^."]*\./', '', $training) ?? '', ['show_page' => 'page_button']).\App\Services\RaPosGuide::spoken($u).$own.EvaLessons::guide()
                 .($app ? "\n\n# In the phone app\nPlans, bills, subscriptions, paid services and website themes are not in the phone app. If asked about one, say only: That isn't in the app. Never give our prices and never say where to buy or pay." : '')."\n\n# Page list: only for page_button\n$pages.", [...RaAgentTables::tools(), ...$keep]);
         }
         if ($hands = EvaHands::on($u)) {

@@ -75,7 +75,7 @@ class RaAgentTablesTest extends TestCase
         $this->assertSame([], array_intersect(['open_page', 'look', 'fill', 'press', 'show_page', 'go_ahead'], $tools));
         $text = json_encode($setup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         foreach (['You open no pages', 'Waiting for approval', 'Shall I save it?'] as $t) $this->assertStringContainsString($t, $text);
-        foreach (['show_page', 'open_page', "You can't see the shop's sales", 'Old dashboard: '] as $t) $this->assertStringNotContainsString($t, $text);
+        foreach (['show_page', 'open_page', "You can't see the shop's sales", "I've put a button on your screen for", 'Old dashboard: '] as $t) $this->assertStringNotContainsString($t, $text);
         $this->say('hello', null, 'Hello.')->assertOk();
         $names = array_column($this->sent[0]['tools'][0]['functionDeclarations'], 'name');
         $this->assertSame([], array_intersect(['open_page', 'price_job', 'check_models', 'book_repair', 'stock_job'], $names));
@@ -166,7 +166,7 @@ class RaAgentTablesTest extends TestCase
         $t = $this->show($card); $this->assertSame(3, $t->json('total')); $this->assertSame(['approve', 'reject', 'edit', 'delete'], $t->json('rows.0.steps'));
         $ids = array_column($t->json('rows'), 'id');
         // By its number on the screen, with what was said filled in. Nothing is saved by that.
-        $r = $this->ask('change_row', ['section' => 'Waiting for approval', 'number' => 2, 'step' => 'approve', 'values' => [['field' => 'Price list', 'value' => 'sample trade']]]);
+        $r = $this->ask('change_row', ['section' => 'Waiting for approval', 'number' => 2, 'step' => 'approve', 'values' => [['field' => 'Price list', 'value' => 'the trade list']]]);
         $this->assertSame([$ids[1], 'approve'], [$r->json('card.id'), $r->json('card.step')]); $this->assertStringNotContainsString('Corner', json_encode($r->json('say')));
         $f = $this->show(['section' => 'Waiting for approval', 'id' => $ids[1], 'step' => 'approve', 'fill' => $r->json('card.fill')]);
         $list = $f->json('fields.0.value'); $this->assertSame('Sample trade', $f->json('fields.0.options')[$list]); $this->assertSame(3, $this->show($card)->json('total'));

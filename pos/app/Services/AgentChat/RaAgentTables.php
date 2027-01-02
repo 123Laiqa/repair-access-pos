@@ -73,7 +73,7 @@ final class RaAgentTables
             $f('change_price', 'Changes prices of one part. The first call saves nothing: it shows a card and gives you the lines to read back. After their yes, call it again with agreed and nothing else.', ['part' => $s('The part, exactly as show_table named it.'), 'prices' => ['type' => 'ARRAY', 'description' => 'Every new price for this part.', 'items' => ['type' => 'OBJECT', 'properties' => ['list' => $s('The price list, such as Wholesale, or all.'), 'kind' => $s('app, web or both.'), 'price' => $s('The new price in pounds, such as 45 or 89.99. Only a number the person said.')], 'required' => ['list', 'kind', 'price']]],
                 'agreed' => $s('Only after you read the lines back and they then said yes: the words they said.')], []),
             $f('change_row', 'Opens the form on one row of a table, with what they told you filled in. It saves nothing: they tap the button on the form.', ['section' => $section, 'find' => $s('Words the person said that are on that row.'), 'number' => ['type' => 'INTEGER', 'description' => 'The row number, when they said a number from the table on the screen.'], 'step' => $s('edit, approve, reject, delete, suspend, reactivate or reply, if the section has it.'),
-                'values' => ['type' => 'ARRAY', 'description' => 'What to fill in, only if they said it.', 'items' => ['type' => 'OBJECT', 'properties' => ['field' => $s('The name of the box, such as Stock, Price list, Status or Reply.'), 'value' => $s('What to put in.')], 'required' => ['field', 'value']]]], ['section', 'step']),
+                'values' => ['type' => 'ARRAY', 'description' => 'What to fill in, if they said it. To approve a customer "on the trade list", send the field Price list with the value trade.', 'items' => ['type' => 'OBJECT', 'properties' => ['field' => $s('The name of the box, such as Stock, Price list, Status or Reply.'), 'value' => $s('What to put in.')], 'required' => ['field', 'value']]]], ['section', 'step']),
             $f('page_button', 'Puts a button in the chat that opens a POS page. Only for a page that is not one of your sections. You never open it yourself.', ['page' => $s('The page name, exactly as in the page list.')], ['page']),
         ];
     }
@@ -273,7 +273,11 @@ final class RaAgentTables
         unset($b);
         // What was said goes into the box it names. A choice only takes one of its own answers.
         foreach ($fill as $k => $v) foreach ($fields as &$b) if ($b['type'] !== 'hidden' && (self::key($b['label']) === $k || ($k !== '' && count($fields) === 1))) {
-            if ($b['type'] === 'select') { foreach ($b['options'] as $o => $l) if ($o !== '' && (self::key((string) $o) === self::key($v) || self::key($l) === self::key($v))) $b['value'] = (string) $o; }
+            if ($b['type'] === 'select') {
+                $w = trim(preg_replace('/\b(the|price|list)\b/', '', self::key($v)) ?? ''); $real = array_filter($b['options'], fn ($o) => $o !== '', ARRAY_FILTER_USE_KEY);
+                $hit = array_filter($real, fn ($l, $o) => in_array(self::key($v), [self::key((string) $o), self::key($l)], true), ARRAY_FILTER_USE_BOTH) ?: ($w === '' ? [] : array_filter($real, fn ($l) => str_contains(' '.self::key($l).' ', " $w ")));
+                if (count($hit) === 1) $b['value'] = (string) array_key_first($hit); // two that fit: they choose
+            }
             else $b['value'] = in_array($b['type'], ['money', 'number'], true) ? preg_replace('/[£,\s%]/u', '', $v) : $v;
         }
         unset($b);
