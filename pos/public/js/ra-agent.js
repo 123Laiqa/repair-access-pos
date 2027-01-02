@@ -184,7 +184,7 @@ const CARDS = {
       const wait = d.status === 'waiting', act = (text, cls, yes) => { const b = el('button.' + cls, text, {onclick: e => e.isTrusted && tap(b, async () => { const j = await api('/table/save', {card: d.id, yes, chat}); Object.assign(d, j.card || {}); draw(); if (!j.ok) throw {say: j.say}; telling_(yes ? 'The person tapped Yes on the price card. It is saved. Say so in a few words.' : 'The person tapped No on the price card. Nothing was saved.'); })}); return b; };
       box.replaceChildren(slip(wait ? 'yes' : d.status === 'done' ? 'done' : d.status === 'failed' ? 'no' : 'plain', [d.name ? el('b', d.name) : null, ...d.lines.map(x => el('div.rc-job', [el('b', x.list), el('b.rc-jp', [x.price, el('small', x.was ? 'was ' + x.was : 'no price before')])]))],
         wait ? 'Needs your yes' : {done: 'Saved', declined: 'Nothing was saved', failed: 'It was not saved'}[d.status] || 'This card has expired',
-        wait ? (d.app ? 'App customers get a message that prices changed.' : 'Tap Yes, or say yes.') : d.status === 'done' ? null : d.status === 'failed' ? d.say : d.status === 'declined' ? null : 'Ask me again.', wait ? [act('Yes, save it', 'rc-main', true), act('No', 'rc-soft', false)] : null));
+        wait ? (d.app ? 'App customers get a message about it.' : 'Tap Yes, or say yes.') : d.status === 'done' ? null : d.status === 'failed' ? d.say : d.status === 'declined' ? null : 'Ask me again.', wait ? [act('Yes, save it', 'rc-main', true), act('No', 'rc-soft', false)] : null));
     };
     const load = async () => { try { Object.assign(d, await api('/table', {card: d.id})); draw(); } catch (e) {} };
     if (d.lines) draw(); else load(); if (m.live) priced.add(load); return box;

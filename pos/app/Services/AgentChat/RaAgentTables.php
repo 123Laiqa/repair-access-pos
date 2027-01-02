@@ -365,7 +365,7 @@ final class RaAgentTables
         $ask = ['id' => (string) Str::uuid(), 'shop' => (int) $u->ra_shop_id, 'status' => 'waiting', 'at' => now()->getTimestamp(), 'till' => now()->addMinutes(15)->getTimestamp(), 'item' => $row['id'], 'name' => $row['cells']['Item'], 'set' => $set, 'was' => $was, 'lines' => $lines, 'app' => $app, 'say' => null];
         self::keep($u, $ask);
         return ['card' => ['type' => 'price_ask', 'id' => $ask['id']], 'say' => ['waiting' => 'Nothing is saved yet. The card is on their screen. Read these back and ask once: "Shall I save it?" When they say yes, call change_price with only agreed.', 'part' => $ask['name'], 'read_back' => array_map(fn ($l) => $l['list'].': '.$l['price'].($l['was'] ? ', was '.$l['was'] : ', no price before'), $lines)]
-            + ($app ? ['also_say' => 'App customers get a message that prices changed.'] : []) + ($odd ? ['odd' => 'That is a big change. Ask if the number is right.'] : [])];
+            + ($app ? ['also_say' => 'App customers get a message about it.'] : []) + ($odd ? ['odd' => 'That is a big change. Ask if the number is right.'] : [])];
     }
 
     private static function keep(User $u, array $ask): void

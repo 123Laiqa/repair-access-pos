@@ -138,7 +138,7 @@ class RaAgentTablesTest extends TestCase
     public function test_a_spoken_price_and_the_taps_on_its_card(): void
     {
         $new = fn (string $p) => $this->ask('change_price', ['part' => 'iphone 15 battery', 'prices' => [['list' => 'all', 'kind' => 'both', 'price' => $p]]])->assertOk();
-        $r = $new('30'); $this->assertCount(4, $r->json('say.read_back')); $this->assertSame('App customers get a message that prices changed.', $r->json('say.also_say'));
+        $r = $new('30'); $this->assertCount(4, $r->json('say.read_back')); $this->assertSame('App customers get a message about it.', $r->json('say.also_say'));
         $this->assertArrayHasKey('error', $this->ask('change_price', ['agreed' => 'how much was it before'])->json('say'));
         $this->assertSame('£25.00', $this->price('iPhone 15 Battery'));
         $this->assertCount(4, $this->ask('change_price', ['agreed' => 'yes'])->json('say.saved'));
