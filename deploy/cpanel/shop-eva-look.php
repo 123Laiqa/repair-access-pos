@@ -10,6 +10,17 @@ foreach (App\Models\User::where('ra_shop_id', $shop)->orderBy('id')->get() as $u
     echo 'own actions '.json_encode(DB::table('ra_audit_logs')->where('actor_id', $u->id)->groupBy('action')->selectRaw('action, count(*) n, max(created_at) t')->orderByDesc('t')->limit(8)->get()->map(fn ($r) => "$r->action x$r->n $r->t")).'; browser sessions '.(Schema::hasTable('sessions') ? DB::table('sessions')->where('user_id', $u->id)->count() : '?').'; phones '.DB::table('ra_mobile_sessions')->where('user_id', $u->id)->count().' ('.DB::table('ra_mobile_sessions')->where('user_id', $u->id)->whereNull('revoked_at')->count().' signed in, last used '.(DB::table('ra_mobile_sessions')->where('user_id', $u->id)->max('last_used_at') ?: '-').'); password changed '.(DB::table('ra_audit_logs')->where('actor_id', $u->id)->where('action', 'like', '%password%')->max('created_at') ?: 'not seen')."\n"; }
 echo 'own two weeks: setting '.(config('ra_agent_typed.trial_own') ?: 'none').', minutes today '.json_encode(method_exists(\App\Services\AgentChat\RaAgentTrial::class, 'ownDay') ? \App\Services\AgentChat\RaAgentTrial::ownDay($shop) : null)."\n";
 foreach (DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->get() as $r) echo 'trial row '.json_encode($r)."\n";
+$T = \App\Services\AgentChat\RaAgentTrial::class;
+if (method_exists($T, 'signedIn') && preg_match('/^'.$shop.':(\d+):/', (string) config('ra_agent_typed.trial_own'), $m) && DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->whereNull('own_from')->exists()) {
+    // What the limits become once that login signs in: worked out inside a transaction that is always rolled back.
+    DB::beginTransaction();
+    try {
+        $T::signedIn(App\Models\User::find((int) $m[1]));
+        foreach ([1, 7, 8, 14, 15] as $d) { \Illuminate\Support\Carbon::setTestNow(now()->startOfDay()->addDays($d - 1)->addHours(12)); $t = $T::of($shop);
+            echo "  if it signed in today, day $d: messages {$t['of']}, left {$t['left']}, ends {$t['ends']}, over ".json_encode($t['over']).', minutes a day '.\App\Services\AgentPro\EvaVoice::dayMinutes($shop, 'live').' calls, '.\App\Services\AgentPro\EvaVoice::dayMinutes($shop, 'ptt')." push to talk\n"; \Illuminate\Support\Carbon::setTestNow(); }
+    } finally { \Illuminate\Support\Carbon::setTestNow(); DB::rollBack(); }
+    echo '  after the rehearsal own_from is '.json_encode(DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->value('own_from'))."\n";
+}
 echo 'who typed since 30 Dec: '.json_encode(DB::table('ra_support_chat_messages as m')->join('ra_support_chat_threads as t', 't.id', '=', 'm.thread_id')->where('t.ra_shop_id', $shop)->where('m.sender', 'shop')->where('m.created_at', '>', '2026-12-30')->groupBy('m.user_id')->selectRaw('m.user_id, count(*) n, min(m.created_at) a, max(m.created_at) z')->get())."\n";
 echo 'website chat AI worker available '.(config('ra_live_chat.ai_available') ? 'yes' : 'no').'; support chat instant answers use no AI model'."\n";
 if (Schema::hasTable('ra_live_chat_settings')) echo 'website chat row: '.json_encode(DB::table('ra_live_chat_settings')->where('ra_shop_id', $shop)->get()->map(fn ($r) => array_intersect_key((array) $r, array_flip(['enabled', 'ai_mode', 'ai_enabled', 'eva_mode'])))->all())."\n";

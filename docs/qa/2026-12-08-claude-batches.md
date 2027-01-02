@@ -3183,3 +3183,10 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Owner: "Yes, 30 a day for SPT". `RA_AGENT_PRO_VOICE_LONG_SHOPS` went from 0 to 23, as before the trial: 30 minutes a day of calls and 30 of push to talk. Read back on the live POS; every other shop's minutes are unchanged.
 - Its typed messages are unchanged: 10 a day for the shop, trial to 15 January. No Ollama code answers the typed chat, so nothing was switched off.
 - Rollback: `RA_AGENT_PRO_VOICE_LONG_SHOPS=0`.
+
+### 2 Jan 2027 — One shop's own two-week trial of Eva (PR 542)
+
+- `RA_EVA_SHOP_TRIAL=shop:login:20:30:10:10`: week 1 is 20 typed messages and 30 minutes a day, week 2 is 10 and 10, then the plans are offered. Starts, with a fresh message count, when the named login first signs in (browser or staff app). Before that: 10 messages and 30 minutes a day.
+- Live 0977f936, switched on for shop 23 only. Before the first sign-in, read from live: 10 messages, 30 minutes, no end date. Every other shop's minutes unchanged.
+- Tests: full suite, no failures, 2 skipped; two new tests in `RaAgentTypedTest`.
+- Undo: `RA_EVA_SHOP_TRIAL=none`, or revert PR 542. Migration adds one nullable date (`ra_agent_shops.own_from`).
