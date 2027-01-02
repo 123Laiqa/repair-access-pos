@@ -450,6 +450,53 @@ class RaAgentTypedTest extends TestCase
         $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);
     }
 
+    public function test_a_shop_can_have_its_own_two_weeks_that_start_when_one_login_signs_in(): void
+    {
+        $this->travelTo(now()->setTime(10, 0)); $id = $this->shop->id; Http::fake(['*auth_tokens*' => Http::response(['name' => 'auth_tokens/sample'])]);
+        $new = User::create(['name' => 'Second', 'email' => 'typed-second@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $id, 'ra_role' => 'owner', 'ra_status' => 'active']);
+        config(['ra_agent_typed.shops' => '', 'ra_agent_typed.trial_shops' => 'all', 'ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => "$id", 'ra_agent_pro.voice_shop_minutes' => '']);
+        $row = fn () => DB::table('ra_agent_shops')->where('ra_shop_id', $id)->first(); $voice = fn (string $m = 'live') => \App\Services\AgentPro\EvaVoice::personLeft($this->owner, $m) / 60; $trial = fn () => \App\Services\AgentChat\RaAgentTrial::of($id);
+        $in = function (User $u) { event(new \Illuminate\Auth\Events\Login('web', $u, false)); };
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 9); // the usual trial is running
+        $in($new); $this->assertNull($row()->own_from); // nobody is named
+        config(['ra_agent_typed.trial_own' => "$id:{$new->id}:20:30:10:10"]);
+        // Before that login: ten messages, 30 minutes, and no days counted. Others signing in change nothing.
+        $in($this->owner); $in($this->till); $in($this->other); $this->travel(20)->days();
+        $this->assertSame(['of' => 10, 'left' => 10, 'ends' => null, 'over' => false, 'eva' => null], $trial()); $this->assertSame([30, 30], [$voice(), $voice('ptt')]); $this->assertNull($row()->own_from);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 9);
+        // It signs in: a fresh count of 20, and the fourteen days start. A second sign-in starts nothing again.
+        \Illuminate\Support\Facades\Auth::logout();
+        $this->post('/login', ['email' => 'typed-second@example.test', 'password' => 'test-password-123456']); $this->assertAuthenticatedAs($new);
+        $first = now()->toDateString(); $this->assertSame($first, substr((string) $row()->own_from, 0, 10)); $this->assertSame([20, 20, now()->addDays(13)->format('j F')], [$trial()['of'], $trial()['left'], $trial()['ends']]);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 19); $in($new); $this->assertSame(19, $trial()['left']);
+        $this->travel(6)->days(); $in($new); $this->assertSame([20, 30, 30], [$trial()['left'], $voice(), $voice('ptt')]); // day 7
+        $this->assertSame($first, substr((string) $row()->own_from, 0, 10));
+        $this->travel(1)->days(); $this->assertSame([10, 10, 10], [$trial()['left'], $voice(), $voice('ptt')]); // day 8
+        DB::table('ra_agent_pro_use')->insert(['ra_shop_id' => $id, 'day' => now()->toDateString(), 'voice_seconds' => 600, 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(0, (int) $voice()); $this->assertSame('tomorrow', \App\Services\AgentChat\RaAgentShares::buttons($this->owner)['live']['back']);
+        $this->travel(1)->days(); $this->assertSame(10, $voice()); // ten every day, not ten in all
+        $this->travel(5)->days(); $this->assertSame([10, 10, false], [$trial()['left'], $voice(), $trial()['over']]); // day 14
+        $this->travel(1)->days(); $this->assertSame([0, 0, true], [$trial()['left'], (int) $voice(), $trial()['over']]);
+        $b = \App\Services\AgentChat\RaAgentShares::buttons($this->owner)['live']; $this->assertSame([true, 0, 'when you upgrade'], [$b['on'], $b['seconds'], $b['back']]);
+        $this->actingAs($this->owner)->postJson('/pos/eva/start')->assertStatus(429)->assertJsonPath('message', 'Your trial minutes with Eva are used up. You can upgrade at any time.');
+        $this->sent = []; $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.over', true); $this->assertSame([], $this->sent);
+        $this->actingAs($this->owner)->get('/pos/agent/usage')->assertOk();
+        // The neighbour keeps the usual trial. A plan ends the two weeks.
+        $this->assertSame([10, 600], [\App\Services\AgentChat\RaAgentTrial::of((int) $this->other->ra_shop_id)['of'], \App\Services\AgentPro\EvaVoice::secondsLeft((int) $this->other->ra_shop_id)]);
+        DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $id, 'tier' => 'standard', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertNull($trial()); $this->assertNull(\App\Services\AgentChat\RaAgentTrial::ownDay($id));
+    }
+
+    public function test_the_app_starts_a_shops_own_two_weeks_too(): void
+    {
+        $id = $this->shop->id; config(['ra_agent_typed.shops' => '', 'ra_agent_typed.trial_shops' => 'all', 'ra_agent_typed.trial_own' => "$id:{$this->owner->id}:20:30:10:10", 'ra_mobile_staff.enabled' => true, 'ra_identity.mfa_skips_enabled' => true]);
+        $from = fn () => DB::table('ra_agent_shops')->where('ra_shop_id', $id)->value('own_from');
+        $go = ['email' => $this->owner->email, 'password' => 'test-password-123456', 'device_name' => 'Phone', 'platform' => 'android'];
+        $this->postJson('/api/v1/staff/auth/login', ['password' => 'wrong-password-1'] + $go)->assertStatus(401); $this->assertNull($from());
+        $token = $this->postJson('/api/v1/staff/auth/login', $go)->assertStatus(403)->json('skip_token'); $this->assertNull($from()); // not in yet
+        $this->postJson('/api/v1/staff/auth/skip', ['challenge_token' => $token])->assertOk(); $this->assertSame(now()->toDateString(), substr((string) $from(), 0, 10));
+    }
+
     public function test_the_trial_has_ten_minutes_of_eva_in_total_for_the_whole_shop(): void
     {
         $this->travelTo(now()->setTime(10, 0)); /* the calls below take ten minutes and must stay in one day */ $id = $this->shop->id; Http::fake(['*auth_tokens*' => Http::response(['name' => 'auth_tokens/sample'])]);

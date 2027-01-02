@@ -42,7 +42,9 @@ class AppServiceProvider extends ServiceProvider
             if ($e->remember && (($u->ra_status ?? 'active') !== 'active' || !empty($u->ra_support_grant_id))
                 && \Illuminate\Support\Facades\Auth::guard($e->guard)->viaRemember()) {
                 \Illuminate\Support\Facades\Auth::guard($e->guard)->logout();
+                return;
             }
+            if ($u instanceof \App\Models\User) \App\Services\AgentChat\RaAgentTrial::signedIn($u);
         });
         // Q-SUP-2: signing out ends any live help session the user is sharing.
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Logout::class, function ($e) {

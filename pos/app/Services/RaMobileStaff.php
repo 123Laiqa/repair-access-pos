@@ -166,6 +166,7 @@ class RaMobileStaff
             'credential_stamp' => self::stamp($u), 'last_used_at' => now(),
             'expires_at' => now()->addDays((int) config('ra_mobile_staff.absolute_days', 60)), 'created_at' => now(), 'updated_at' => now()]);
         $this->audit($u, 'mobile.signed_in', ['session_id' => $id, 'device' => $c->device_name, 'platform' => $c->platform] + $how);
+        AgentChat\RaAgentTrial::signedIn($u);
         return [$id, $token];
     }
 

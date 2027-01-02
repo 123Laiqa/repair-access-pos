@@ -27,10 +27,54 @@ final class RaAgentTrial
     {
         if (!self::named($shop) || (AgentProSettings::ready() && AgentProSettings::tier($shop))) return null;
         $row = DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->first();
+        if ($own = self::own($shop, $row)) return ['of' => $own['messages'], 'left' => $own['over'] ? 0 : max(0, $own['messages'] - ($row && substr((string) $row->typed_day, 0, 10) === self::today() ? (int) $row->typed_used : 0)),
+            'ends' => $own['ends'], 'over' => $own['over'], 'eva' => null];
         $of = max(0, (int) config('ra_agent_typed.trial_messages')); $last = $row?->typed_from ? self::last((string) $row->typed_from) : null;
         $over = $last !== null && self::today() > $last;
         return ['of' => $of, 'left' => $over ? 0 : max(0, $of - ($row && substr((string) $row->typed_day, 0, 10) === self::today() ? (int) $row->typed_used : 0)),
             'ends' => $last ? \Illuminate\Support\Carbon::parse($last)->format('j F') : null, 'over' => $over, 'eva' => self::talks($shop) ? self::pot($shop, $row?->typed_from, $over) : null];
+    }
+
+    /** This shop's own two weeks, as they stand today. Null when it has none, or a plan. @return array{messages: int, minutes: int, over: bool, ends: ?string}|null */
+    private static function own(int $shop, ?object $row = null): ?array
+    {
+        if (!$o = self::ownPlan($shop)) return null;
+        $row ??= DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->first(); $from = $row?->own_from;
+        $day = $from ? (int) \Illuminate\Support\Carbon::parse(substr((string) $from, 0, 10))->diffInDays(\Illuminate\Support\Carbon::parse(self::today())) : 0;
+        $over = $from && $day >= 14; $second = $from && $day >= 7;
+        return ['messages' => !$from ? (int) config('ra_agent_typed.trial_own_before') : $o[$second ? 4 : 2], 'minutes' => $over ? 0 : $o[$second ? 5 : 3], 'over' => $over,
+            'ends' => $from ? \Illuminate\Support\Carbon::parse(substr((string) $from, 0, 10))->addDays(13)->format('j F') : null];
+    }
+
+    /** @return list<int>|null shop, login, messages and minutes of week 1, then of week 2 */
+    private static function ownPlan(int $shop): ?array
+    {
+        foreach (explode(',', (string) config('ra_agent_typed.trial_own')) as $x)
+            if (preg_match('/^\s*'.$shop.':\d+(:\d{1,4}){4}\s*$/', $x)) return self::named($shop) && Schema::hasColumn('ra_agent_shops', 'own_from') && !(AgentProSettings::ready() && AgentProSettings::tier($shop)) ? array_map('intval', explode(':', trim($x))) : null;
+        return null;
+    }
+
+    /** Minutes a day of this shop's own two weeks: 0 when they are over, null when it has none. */
+    public static function ownDay(int $shop): ?int
+    {
+        return self::own($shop)['minutes'] ?? null;
+    }
+
+    public static function ownOver(int $shop): bool
+    {
+        return self::own($shop)['over'] ?? false;
+    }
+
+    /** Someone signed in, in the browser or the app. The first time it is the login named for a shop's own two weeks, they start, with a fresh count. */
+    public static function signedIn(?User $u): void
+    {
+        if (!$u || trim((string) config('ra_agent_typed.trial_own')) === '') return;
+        try {
+            if ((self::ownPlan((int) $u->ra_shop_id)[1] ?? 0) !== (int) $u->id || $u->ra_status !== 'active') return;
+            DB::table('ra_agent_shops')->insertOrIgnore(['ra_shop_id' => $u->ra_shop_id, 'share' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $new = DB::table('ra_agent_shops')->where('ra_shop_id', $u->ra_shop_id)->whereNull('own_from')->update(['own_from' => self::today(), 'typed_from' => self::today(), 'typed_day' => null, 'typed_used' => 0, 'updated_at' => now()]);
+            if ($new) DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id, 'action' => 'agent.own_trial_started', 'details' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        } catch (\Throwable $e) { report($e); } // never in the way of a sign-in
     }
 
     /** For the person's screen: the trial, and for the owner the plans that can be paid for. */
