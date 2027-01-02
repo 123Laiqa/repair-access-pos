@@ -121,7 +121,7 @@ class RaAppWebTest extends TestCase
         $this->get('/pos/agent')->assertOk();
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         // The last one is for the parts website's visitors: it has no session, so nobody is signed in there.
-        $may = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.words', 'ra.eva.end', 'ra.agent.send', 'ra.agent.task', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout', 'ra.spt.part-view'];
+        $may = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.words', 'ra.eva.end', 'ra.agent.send', 'ra.agent.step', 'ra.agent.task', 'ra.agent.table', 'ra.agent.table.ask', 'ra.agent.table.save', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout', 'ra.spt.part-view'];
         $before = DB::table('ra_audit_logs')->count(); $tried = 0;
         foreach (app('router')->getRoutes() as $route) {
             if (in_array('GET', $route->methods(), true) || !preg_match('#^(pos|account)(/|$)#', $route->uri()) || in_array($route->getName(), $may, true)) continue;
@@ -144,6 +144,21 @@ class RaAppWebTest extends TestCase
         $this->actingAs($this->a)->withSession(['ra_mfa_passed' => $this->a->id]);
         $this->assertNotSame(403, $this->post('/pos/customers', ['name' => 'Sample'])->status());
         $this->assertStringNotContainsString('This phone is look only', json_encode(EvaVoice::setup($this->a, 'm', 'live')));
+    }
+
+    /** The owner allowed changes made from Eva's own tables on a look-only phone (2 Jan 2027). The pages themselves stay look only. */
+    public function test_evas_tables_save_on_a_look_only_phone_and_its_pages_still_do_not(): void
+    {
+        $shop = (string) $this->a->ra_shop_id;
+        config(['ra_mobile_staff.read_only_shops' => $shop, 'ra_spt.enabled' => true, 'ra_spt.writes_enabled' => true, 'ra_spt.sample_shop_ids' => [$shop], 'ra_eva_hands.shops' => 'all', 'ra_agent_typed.tables_shops' => $shop]);
+        $this->enter($this->a, '/pos/agent')->assertRedirect('/pos/agent'); $this->flushHeaders();
+        $id = $this->postJson('/pos/agent/table', ['section' => 'Prices', 'q' => 'iphone 14 battery'])->assertOk()->json('rows.0.id');
+        $f = array_column($this->postJson('/pos/agent/table', ['section' => 'Prices', 'id' => $id, 'step' => 'edit'])->assertOk()->json('fields'), 'was', 'name'); $new = $f; $new[array_key_first($new)] = '44';
+        $this->postJson("/pos/app-management/spt/do/price-set/$id", ['price' => '44'])->assertForbidden();
+        $this->postJson('/pos/agent/table/save', ['section' => 'Prices', 'id' => $id, 'step' => 'edit', 'values' => $new, 'was' => $f])->assertOk()->assertJson(['ok' => true]);
+        $said = json_encode(EvaVoice::setup($this->a, 'm', 'live')); $this->assertStringContainsString('change_price', $said); $this->assertStringNotContainsString('This phone is look only', $said);
+        config(['ra_agent_typed.tables_shops' => '0']);
+        $this->postJson('/pos/agent/table/save', ['section' => 'Prices', 'id' => $id, 'step' => 'edit', 'values' => $f])->assertNotFound();
     }
 
     public function test_an_ordinary_shop_can_save_and_gets_its_own_list_of_pages(): void

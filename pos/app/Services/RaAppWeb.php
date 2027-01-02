@@ -23,7 +23,7 @@ final class RaAppWeb
     private const SECONDS = 60;
 
     /** All a look-only phone may send: talking to Eva and the assistant, the view switch, its own code, the lock and signing out. */
-    private const LOOK_ONLY_MAY = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.words', 'ra.eva.end', 'ra.agent.send', 'ra.agent.task', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout'];
+    private const LOOK_ONLY_MAY = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.words', 'ra.eva.end', 'ra.agent.send', 'ra.agent.step', 'ra.agent.task', 'ra.agent.table', 'ra.agent.table.ask', 'ra.agent.table.save', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout'];
     /** Opened with a plain link, but they start something: joining another company's account, or a fresh copy from one. */
     private const LOOK_ONLY_NOT = ['*.callback', '*.connect', '*.authorize', '*.start', '*.sync', 'ra.google-connect.return', 'ra.wallet.connected', 'ra.notifications.open'];
 

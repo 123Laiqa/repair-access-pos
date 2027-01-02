@@ -137,6 +137,21 @@ class RaSptDashboard
         return self::$sample = self::practice($shop);
     }
 
+    /** Has SPT's service the addresses to turn a waiting shop down, correct its details and delete its request? */
+    public static function verifySteps(): bool
+    {
+        return self::$sample || (bool) config('ra_spt.verify_steps');
+    }
+
+    private const DETAILS = ['businessName' => 200, 'ownerName' => 200, 'email' => 200, 'contact' => 40, 'businessType' => 100];
+
+    private static function details(array $in): ?array
+    {
+        $out = [];
+        foreach (self::DETAILS as $k => $max) if (isset($in[$k])) { if (($v = mb_substr(trim((string) $in[$k]), 0, $max)) === '' || ($k === 'email' && !filter_var($v, FILTER_VALIDATE_EMAIL))) return null; $out[$k] = $v; }
+        return $out ?: null;
+    }
+
     public static function enabled(): bool
     {
         return (bool) config('ra_spt.enabled');
@@ -295,7 +310,8 @@ class RaSptDashboard
         if (empty($def['server_pages'])) {
             if ($search !== '') {
                 $needle = mb_strtolower($search);
-                $list = array_values(array_filter($list, function ($r) use ($def, $needle) {
+                if (!empty($in['by_words'])) [$list, $out['loose']] = self::byWords($list, array_merge($def['search'] ?? ['name'], ['name', 'brand.name', 'device.name', 'model.name', 'category']), $search);
+                else $list = array_values(array_filter($list, function ($r) use ($def, $needle) {
                     foreach ($def['search'] ?? ['name'] as $p) { $v = Arr::get($r, $p); if (is_scalar($v) && str_contains(mb_strtolower((string) $v), $needle)) return true; }
                     return false;
                 }));
@@ -367,6 +383,47 @@ class RaSptDashboard
         $out['to'] = min($total, ($pageNo - 1) * $perPage + count($slice));
         $out['ok'] = true;
         return $out;
+    }
+
+    /** One part has several names in the trade. */
+    private const SAME = ['screen' => ['screen', 'lcd', 'oled', 'display', 'incell', 'amoled', 'tft', 'assembly'], 'battery' => ['battery', 'batt'], 'port' => ['port', 'flex', 'charging', 'dock'], 'back' => ['back', 'rear', 'housing'], 'camera' => ['camera', 'lens']];
+    private const SAME_AS = ['lcd' => 'screen', 'lcds' => 'screen', 'display' => 'screen', 'batteries' => 'battery', 'batt' => 'battery', 'charging' => 'port', 'rear' => 'back'];
+    private const MAKERS = ['samsung', 'apple', 'galaxy', 'google', 'huawei', 'xiaomi', 'iphone', 'oneplus', 'motorola'];
+    private const KINDS = ['pro', 'max', 'plus', 'ultra', 'mini', 'fe', 'lite', 'fold', 'flip', 'note', 'edge', 'se', 'air', 'neo'];
+
+    /** Lower case words, with "S21Ultra" and "S21+" taken apart. @return list<string> */
+    public static function words(string $t): array
+    {
+        $t = preg_replace(['/\+/', '/(\d)(ultra|plus|pro|max|mini|fe|lite)\b/i', '/\b(pro)(max)\b/i'], [' plus ', '$1 $2', '$1 $2'], mb_strtolower($t)) ?? '';
+        return array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $t) ?: [], fn ($w) => $w !== ''));
+    }
+
+    /**
+     * Finds records the way people say them: "s21 ultra screen" finds "Samsung Galaxy S21 Ultra OLED", and "iPhone 14" leaves the
+     * 14 Pro out when there is a plain 14. @return array{0: list<array>, 1: bool} the matches, and whether words had to be left out
+     */
+    public static function byWords(array $list, array $paths, string $q): array
+    {
+        $ask = array_values(array_unique(array_diff(self::words($q), ['the', 'a', 'an', 'for', 'of', 'on', 'my', 'our', 'in', 'app', 'price', 'prices', 'part', 'parts', 'please', 'and', 'website', 'web', 'customer', 'shop'])));
+        if (!$ask) return [$list, false];
+        $of = array_map(fn ($r) => array_flip(self::words(implode(' ', array_map(fn ($p) => is_scalar($v = Arr::get($r, $p)) ? (string) $v : '', array_unique($paths))))), $list);
+        $has = function (array $words, string $w): bool {
+            $k = self::SAME_AS[$w] ?? $w;
+            foreach (self::SAME[$k] ?? [$k] as $x) if (isset($words[$x])) return true;
+            if (isset($words[$w]) || isset($words[rtrim($w, 's')]) || isset($words[$w.'s'])) return true;
+            if (mb_strlen($w) > 3 && !is_numeric($w)) foreach ($words as $x => $_) if (str_starts_with((string) $x, $w)) return true;
+            return false;
+        };
+        $fit = function (array $need) use ($list, $of, $has): array {
+            $hit = [];
+            foreach ($list as $k => $r) { foreach ($need as $w) if (!$has($of[$k], $w)) continue 2; $hit[$k] = $r; }
+            // Another model of the same family only when nothing fits exactly.
+            $plain = array_filter($hit, fn ($k) => !array_filter(self::KINDS, fn ($x) => isset($of[$k][$x]) && !in_array($x, $need, true)), ARRAY_FILTER_USE_KEY);
+            return array_values($plain ?: $hit);
+        };
+        $model = array_values(array_filter($ask, fn ($w) => preg_match('/\d/', $w) || in_array($w, self::KINDS, true)));
+        foreach ([[$ask, false], [array_values(array_diff($ask, self::MAKERS)), false], [array_map(fn ($w) => in_array($w, ['oled', 'incell', 'amoled'], true) ? 'screen' : $w, array_values(array_diff($ask, self::MAKERS))), true], [$model, true]] as [$need, $loose]) if ($need && $hit = $fit($need)) return [$hit, $loose];
+        return [[], false];
     }
 
     /**
@@ -659,6 +716,10 @@ class RaSptDashboard
                 ? ['PUT', "/orders/$id/status", ['status' => $in['status'], 'userId' => $in['user_id']]] : null,
             'device-approve' => ['PUT', "/device-login-requests/$id/approve", []],
             'device-reject' => ['PUT', "/device-login-requests/$id/reject", ['reason' => mb_substr(trim((string) ($in['reason'] ?? '')), 0, 300)]],
+            // Turning a shop down, correcting its details and taking its request away need addresses SPT's service did not have at first.
+            'verify-reject' => self::verifySteps() ? ['PUT', "/verification/$id/reject", []] : null,
+            'verify-delete' => self::verifySteps() ? ['DELETE', "/verification/$id", []] : null,
+            'verify-edit' => self::verifySteps() && ($d = self::details($in)) ? ['PUT', "/verification/$id/details", $d] : null,
             'verify-approve' => preg_match(self::ID, (string) ($in['price_list_id'] ?? ''))
                 ? ['POST', '/verification/approve', ['requestId' => $id, 'priceListId' => $in['price_list_id'], 'appPricingMode' => in_array($in['pricing_mode'] ?? '', ['default', 'business'], true) ? $in['pricing_mode'] : 'business']] : null,
             'customer-status' => in_array($in['active'] ?? '', ['0', '1'], true)
@@ -858,7 +919,7 @@ class RaSptDashboard
     }
 
     /** Fields the action forms need (ids, statuses), never contact details. */
-    private static function safeRaw(array $item): array
+    public static function safeRaw(array $item): array
     {
         return ['user_id' => is_string(Arr::get($item, 'user._id') ?? Arr::get($item, 'user')) ? (string) (Arr::get($item, 'user._id') ?? Arr::get($item, 'user')) : null,
             'orderStatus' => $item['orderStatus'] ?? null, 'status' => $item['status'] ?? null, 'isActive' => $item['isActive'] ?? null,

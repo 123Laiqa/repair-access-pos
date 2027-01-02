@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentFiles, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTrial, RaAgentTyped};
+use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentFiles, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTables, RaAgentTrial, RaAgentTyped};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
 use App\Services\{RaBankTransfer, RaSupportChat};
 use Illuminate\Http\{JsonResponse, Request};
@@ -62,6 +62,42 @@ class RaAgentChatController extends Controller
         $d = $r->validate(['turn' => 'required|uuid', 'after' => 'nullable|integer|min:0', 'results' => 'nullable|array|max:8', 'told' => 'nullable|string|max:60000', 'stop' => 'nullable|boolean']);
         [$t, $go, $do] = RaAgentTyped::step($u, $d['turn'], $d['results'] ?? null, $d['told'] ?? null, (bool) ($d['stop'] ?? false));
         return $this->now($u, $t, (int) ($d['after'] ?? 0), $go, $do);
+    }
+
+    private function tables(Request $r): User
+    {
+        $u = $this->person($r);
+        abort_unless(RaAgentTables::on($u), 404);
+        return $u;
+    }
+
+    /** What one of Eva's tables shows: its rows, a row's form, or how a price card stands. */
+    public function table(Request $r): JsonResponse
+    {
+        $u = $this->tables($r);
+        $d = $r->validate(['section' => 'required_without:card|string|max:60', 'q' => 'nullable|string|max:100', 'only' => 'nullable|string|max:40', 'n' => 'nullable|integer|min:1|max:1000', 'id' => 'nullable|string|max:24', 'step' => 'nullable|required_with:id|string|max:20', 'fill' => 'nullable|array|max:12', 'fill.*' => 'nullable|string|max:1000', 'card' => 'nullable|uuid']);
+        if (isset($d['card'])) return $this->json(RaAgentTables::card($u, $d['card']) ?? ['type' => 'price_ask', 'id' => $d['card'], 'status' => 'expired', 'name' => '', 'lines' => [], 'app' => false, 'say' => null]);
+        return $this->json(isset($d['id']) ? RaAgentTables::form($u, $d['section'], $d['id'], $d['step'], array_map('strval', array_filter($d['fill'] ?? [], 'is_scalar'))) : RaAgentTables::view($u, $d));
+    }
+
+    /** One of Eva's own steps in a call. Typed chat does the same on the server. */
+    public function tableAsk(Request $r): JsonResponse
+    {
+        $u = $this->tables($r);
+        $d = $r->validate(['tool' => 'required|in:'.implode(',', RaAgentTables::TOOLS), 'args' => 'nullable|array|max:10']);
+        // In a call her own ears are the only record of their yes, so the words she passes on must at least be one.
+        return $this->json(RaAgentTables::tool($u, $d['tool'], $d['args'] ?? [], fn (string $w) => RaAgentTyped::agreed($w, ['said' => $w, 'asked' => true])));
+    }
+
+    /** The person's own tap: Save on a row's form, or Yes and No on a price card. */
+    public function tableSave(Request $r): JsonResponse
+    {
+        $u = $this->tables($r);
+        $d = $r->validate(['card' => 'nullable|uuid', 'yes' => 'required_with:card|boolean', 'section' => 'required_without:card|string|max:60', 'id' => 'required_without:card|string|max:24', 'step' => 'required_without:card|string|max:20', 'values' => 'nullable|array|max:60', 'values.*' => 'nullable|string|max:4000', 'was' => 'nullable|array|max:60', 'was.*' => 'nullable|string|max:4000', 'chat' => 'nullable|integer']);
+        [$ok, $say] = isset($d['card']) ? RaAgentTables::answer($u, $d['card'], (bool) $d['yes']) : RaAgentTables::save($u, $d['section'], $d['id'], $d['step'], $d['values'] ?? [], $d['was'] ?? []);
+        // The chat keeps that it happened, so the next typed message knows. Nothing about a customer is in it.
+        if ($ok && !empty($d['chat']) && !(isset($d['card']) && !$d['yes'])) RaAgentTyped::noted((int) Chat::chat($u, (int) $d['chat'])->id, true);
+        return $this->json(['ok' => $ok, 'say' => $say] + (isset($d['card']) ? ['card' => RaAgentTables::card($u, $d['card'])] : []));
     }
 
     /** The tap on a card with prices, models and stock. */

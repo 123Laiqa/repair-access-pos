@@ -14,6 +14,9 @@ return [
     // The minutes are for live calls and for push to talk each. Both weeks start the first time that login signs in, in the browser or the app. Blank means nobody.
     'trial_own' => (string) env('RA_EVA_SHOP_TRIAL', ''),
     'trial_own_before' => 10,   // messages a day until then; the minutes are week 1's
+    // Eva shows the old dashboard's sections as tables in her own chat instead of opening pages, reads prices out and changes them (RaAgentTables).
+    // Typed and spoken, on phone and computer, for shops that have an old dashboard. Blank or 0 means nobody.
+    'tables_shops' => (string) env('RA_EVA_TABLES_SHOPS', ''),
     'model' => (string) env('RA_AGENT_TYPED_MODEL', 'gemini-3.5-flash-lite'),
     'thinking' => 'low',
     // Pence for a million words-pieces (tokens), so the shop's monthly cap counts typing too. Google's prices on 30 Dec 2026: $0.30 in, $0.03 repeated, $2.50 out.

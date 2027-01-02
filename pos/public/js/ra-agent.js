@@ -133,6 +133,62 @@ const CARDS = {
     return slip(wait ? 'yes' : done ? 'done' : 'plain', rows, wait ? (half && d.rows.some(r => r.price) ? 'Prices saved' : 'Needs your yes') : done ? 'Saved' : d.saved ? 'Prices saved' : {declined: 'Nothing was saved', expired: 'This card has expired'}[d.status] || 'Closed',
       wait ? (half ? 'Tap Yes to put the stock in as well.' : stock ? (d.rows.some(r => r.price) ? 'Tap Yes to save the prices and the stock.' : 'Tap Yes to save the stock.') : 'Tap Yes, or type yes.') : d.status === 'expired' ? 'Ask me again.' : d.saved && !done ? 'The stock was left as it was.' : null, wait ? [act(half ? 'Yes, add stock' : 'Yes, save it', 'rc-main', 'yes'), act('No', 'rc-soft', 'no')] : null);
   },
+  // One section of the old dashboard as Eva's own table. The chat keeps only which section it is: the rows are read from the POS when it is shown.
+  table(d, m) {
+    const box = el('div.rc-tab'), q = {section: d.section, q: d.q || '', only: d.only || '', n: d.n || 1}; let t = null, shut = null;
+    const load = async say => { try { t = await api('/table', q); draw(say); } catch (e) { box.replaceChildren(el('div.rc-card', [el('b.rc-h', d.section), el('p', e.say), again()])); } };
+    const again = () => { const b = el('button.rc-soft', 'Show this table', {onclick: () => tap(b, () => load())}); return b; };
+    const go = x => { Object.assign(q, x); box.classList.add('rc-wait'); load().then(() => box.classList.remove('rc-wait')); };
+    const draw = say => {
+      shut = null; const head = [el('div.rc-thead', [el('b.rc-h', d.section), el('span', t.ok ? many(t.total, 'result') : '')])];
+      const find = el('input', null, {type: 'search', value: q.q, placeholder: 'Search', maxLength: 100}); find.setAttribute('aria-label', 'Search ' + d.section);
+      const pick = el('select', [el('option', 'All', {value: 'all'}), ...Object.entries(t.choices).map(([v, l]) => el('option', l, {value: v}))], {onchange() { go({only: pick.value === 'all' ? '' : pick.value, n: 1}); }}); pick.value = q.only || 'all'; pick.setAttribute('aria-label', 'Which ones');
+      if (t.search || Object.keys(t.choices).length) head.push(el('form.rc-tfind', [t.search ? find : null, Object.keys(t.choices).length ? pick : null, t.search ? el('button.rc-soft', 'Search', {type: 'submit'}) : null], {onsubmit(e) { e.preventDefault(); go({q: find.value, n: 1}); }}));
+      if (say) { const p = el('p.rc-tsay', say); p.setAttribute('role', 'status'); head.push(p); }
+      if (!t.ok) return box.replaceChildren(el('div.rc-card', [...head, el('p', t.error), again()]));
+      if (t.loose) head.push(el('p.rc-tiny', 'Nothing has all of those words. These are the closest.'));
+      if (t.missing) head.push(el('p.rc-tiny', 'The prices did not come through just now. Try again in a minute.'));
+      const acts = t.rows.some(r => r.steps.length), body = el('tbody');
+      t.rows.forEach((r, i) => {
+        const tr = el('tr', [el('th', String(i + 1)), ...t.columns.map(c => { const v = r.cells[c], x = el('td', v === '' || v == null ? '–' : String(v), {dir: 'auto'}); x.dataset.l = c; return x; })]); tr.firstChild.scope = 'row';
+        if (acts) tr.append(el('td.rc-tdo', r.steps.map(s => { const b = el('button.rc-soft' + (/^(delete|reject|suspend)$/.test(s) ? '.rc-bad' : ''), STEPS[s] || s, {onclick: () => tap(b, async () => {
+          const f = await api('/table', {section: d.section, id: r.id, step: s}); b.disabled = false; if (f.error) throw {say: f.error}; shut && shut();
+          const under = el('tr.rc-tform', el('td', null, {colSpan: t.columns.length + 2})); shut = () => { under.remove(); tr.classList.remove('on'); shut = null; };
+          under.firstChild.append(rowForm(d.section, r.id, s, f, () => { shut && shut(); b.focus(); }, say => load(say))); tr.classList.add('on'); tr.after(under); under.scrollIntoView({block: 'nearest'});
+        })}); return b; })));
+        body.append(tr);
+      });
+      const pages = t.pages > 1 ? el('div.rc-tnext', [el('button.rc-soft', 'Back', {disabled: q.n < 2, onclick: () => go({n: q.n - 1})}), el('span', `Page ${q.n} of ${t.pages}`), el('button.rc-soft', 'Next', {disabled: q.n >= t.pages, onclick: () => go({n: q.n + 1})})]) : null;
+      const table = el('table', [el('thead', el('tr', ['', ...t.columns, ...(acts ? [''] : [])].map(c => el('th', c, {scope: 'col'})))), body]);
+      box.replaceChildren(el('div.rc-card', [...head, t.rows.length ? el('div.rc-tscroll', table) : el('p', q.q ? 'Nothing found for “' + q.q + '”.' : 'There are none.'), pages, t.note ? el('p.rc-tiny', t.note) : null])); bottom_(box);
+    };
+    if (window.ResizeObserver) new ResizeObserver(e => box.classList.toggle('thin', e[0].contentRect.width < 720)).observe(box);
+    // An older one is not read again by itself when the chat is opened.
+    if (busy || m.live) { box.append(el('div.rc-card', [el('b.rc-h', d.section), el('p', 'Opening…')])); load(); } else box.append(el('div.rc-card', [el('b.rc-h', d.section), again()]));
+    return box;
+  },
+  // One row's form, opened by Eva with what was said in it
+  table_form(d, m) {
+    const box = el('div.rc-tab'), load = async () => {
+      try {
+        const f = await api('/table', {section: d.section, id: d.id, step: d.step, fill: d.fill}); if (f.error) throw {say: f.error};
+        box.replaceChildren(rowForm(d.section, d.id, d.step, f, () => { box.replaceChildren(slip('plain', el('b', f.title), 'Nothing was changed')); telling_('The person tapped Cancel on the form. Nothing was saved.'); }, say => box.replaceChildren(slip('done', el('b', f.title), say)))); bottom_(box);
+      } catch (e) { box.replaceChildren(el('div.rc-card', e.say || 'That did not open. Try again.')); }
+    };
+    if (busy || m.live) load(); else { const b = el('button.rc-soft', 'Show this form', {onclick: load}); box.append(el('div.rc-card', [el('b.rc-h', d.section), b])); }
+    return box;
+  },
+  // A price that waits for one yes, spoken, typed or tapped
+  price_ask(d, m) {
+    const box = el('div.rc-pask'), draw = () => {
+      const wait = d.status === 'waiting', act = (text, cls, yes) => { const b = el('button.' + cls, text, {onclick: e => e.isTrusted && tap(b, async () => { const j = await api('/table/save', {card: d.id, yes, chat}); Object.assign(d, j.card || {}); draw(); if (!j.ok) throw {say: j.say}; telling_(yes ? 'The person tapped Yes on the price card. It is saved. Say so in a few words.' : 'The person tapped No on the price card. Nothing was saved.'); })}); return b; };
+      box.replaceChildren(slip(wait ? 'yes' : d.status === 'done' ? 'done' : d.status === 'failed' ? 'no' : 'plain', [d.name ? el('b', d.name) : null, ...d.lines.map(x => el('div.rc-job', [el('b', x.list), el('b.rc-jp', [x.price, el('small', x.was ? 'was ' + x.was : 'no price before')])]))],
+        wait ? 'Needs your yes' : {done: 'Saved', declined: 'Nothing was saved', failed: 'It was not saved'}[d.status] || 'This card has expired',
+        wait ? (d.app ? 'App customers get a message about it.' : 'Tap Yes, or say yes.') : d.status === 'done' ? null : d.status === 'failed' ? d.say : d.status === 'declined' ? null : 'Ask me again.', wait ? [act('Yes, save it', 'rc-main', true), act('No', 'rc-soft', false)] : null));
+    };
+    const load = async () => { try { Object.assign(d, await api('/table', {card: d.id})); draw(); } catch (e) {} };
+    if (d.lines) draw(); else load(); if (m.live) priced.add(load); return box;
+  },
   usage() {
     const out = el('div.rc-use'), pick = ['today', 'month'].map(k => el('button', k === 'today' ? 'Today' : 'This month', {onclick: () => draw(k)}));
     const draw = k => {
@@ -142,6 +198,20 @@ const CARDS = {
     }, cards = el('div.rc-ucards'); out.append(el('div.rc-pick', pick), cards); draw('today'); return out;
   },
 };
+/* ---- Eva's own tables ---- */
+const STEPS = {edit: 'Edit', delete: 'Delete', approve: 'Approve', reject: 'Reject', suspend: 'Suspend', reactivate: 'Reactivate', reply: 'Reply'}, priced = new Set(); // price cards shown in a call: drawn again when she saves one
+let telling = null; const telling_ = t => { telling && eva && eva.busy() && telling(t); };
+const bottom_ = e => { if (log.lastChild && log.lastChild.contains(e)) bottom(); };
+// The form of one row: the boxes on the left, Save and Cancel on the yellow side. Only a real tap saves.
+function rowForm(section, id, step, f, cancel, saved) {
+  const was = {}, box = f.fields.map(x => { was[x.name] = x.was === undefined ? x.value : x.was; const i = x.type === 'select' ? el('select', Object.entries(x.options).map(([v, l]) => el('option', l, {value: v}))) : x.type === 'area' ? el('textarea', null, {rows: 4, maxLength: 2000}) : el('input', null, {type: x.type === 'hidden' ? 'hidden' : 'text', inputMode: x.type === 'money' ? 'decimal' : x.type === 'number' ? 'decimal' : 'text', autocomplete: 'off'}); i.name = x.name; i.value = x.value; return [x, i]; });
+  const yes = el('button.rc-main', f.yes, {onclick: e => e.isTrusted && tap(yes, async () => {
+    const j = await api('/table/save', {section, id, step, values: Object.fromEntries(box.map(([x, i]) => [x.name, i.value])), was, chat}); if (!j.ok) throw {say: j.say};
+    telling_('The person tapped "' + f.yes + '". The POS says: ' + j.say); saved(j.say);
+  })});
+  const s = slip(f.danger ? 'no' : 'yes', [el('b.rc-h', f.title), ...(f.said || []).map(([w, t]) => el('p.rc-tsaid', [el('small', w), t], {dir: 'auto'})), el('div.rc-edit.rc-tedit', box.map(([x, i]) => x.type === 'hidden' ? i : el('label', [x.label, i])))], STEPS[step] + (step === 'edit' ? '' : '?'), f.note, [yes, el('button.rc-soft', 'Cancel', {onclick: cancel})]);
+  s.classList.add('rc-rowform'); return s;
+}
 const cells = (x, n) => { const on = Math.min(n, x.used ? Math.max(1, Math.round(x.used / x.limit * n)) : 0), c = el('span.rc-cells', Array.from({length: n}, (_, i) => el(i < on ? 'i.on' : 'i'))); c.setAttribute('aria-hidden', 'true'); return c; };
 const kind = n => /\.csv$/i.test(n) ? 'CSV file' : /\.xlsx?$/i.test(n) ? 'Excel file' : 'File';
 
@@ -174,9 +244,10 @@ const NAMES = {me: 'You', agent: 'Repair Agent', eva: 'Eva', team: 'Support team
 // One line of the log: the time, who, and what
 function line(who, inside, at) { const t = el('time', at === '' ? '' : clocked(at || Date.now())); if (at) t.dateTime = at; return el('li.rc-' + who, [el('div.rc-name', [el('b', NAMES[who]), t]), el('div.rc-body', inside)]); }
 function put(m) {
-  const card = m.data && CARDS[m.data.type] ? CARDS[m.data.type](m.data, m) : null, mine = m.from === 'me';
+  const card = m.data && CARDS[m.data.type] && !(/^table/.test(m.data.type) && seen.has(m.id)) ? CARDS[m.data.type](m.data, m) : null, mine = m.from === 'me';
   const li = line(NAMES[m.from] ? m.from : 'agent', mine ? [m.data && m.text === 'Check this file' ? null : el('p.rc-bub', m.text), m.data ? card : null] : [...words(m.text), card], m.at);
-  const old = seen.get(m.id); old ? old.replaceWith(li) : log.append(li); seen.set(m.id, li); last = Math.max(last, m.id); return !old;
+  const old = seen.get(m.id); if (old && m.data && /^table/.test(m.data.type)) return false; // it stays as the person has it
+  old ? old.replaceWith(li) : log.append(li); seen.set(m.id, li); last = Math.max(last, m.id); return !old;
 }
 /* Shown here only: not a message, nothing is kept. The page beside it folds away so there is room to read. */
 function here(card) { log.append(line('agent', card)); state(); if (work) work.fold(true); document.body.classList.remove('ap-open'); log.lastChild.scrollIntoView({block: 'start'}); }
@@ -226,7 +297,7 @@ async function send(text, file, branch) {
     }
     mine.sent = true; mine.remove(); wait.remove(); box.value = ''; attach(null); took(j); photo = null; await carry(j); if (j.go) B.typed && full && isPage(j.go) && !/(classic|normal|old) view/i.test(text) ? beside(j.go) : setTimeout(() => leave(j.go), 700);
   } catch (e) { mine.remove(); wait.remove(); state(); fail(e.say || 'Something went wrong. Try again.'); if (!box.value && !file && !mine.sent) box.value = text; }
-  busy = false; size(); if ($('.rc-job')) refresh(); // an older card shows what became of it
+  busy = false; size(); if ($('.rc-job,.rc-pask')) refresh(); // an older card shows what became of it
 }
 if (B.typed) document.body.classList.add('rc-typed');
 /* A typed job: the page beside the chat does each step, and the POS is told what it showed. */
@@ -345,7 +416,7 @@ function panel(first) {
     d.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if (l && /^https?:/.test(l.href) && new URL(l.href).origin !== location.origin && !l.target) { l.target = '_blank'; l.rel = 'noopener'; } }, true);
   });
   const go_ = u => { frame.contentWindow.location.href = u; };
-  const attach = (set, pages) => RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, step, did() { api('/task', {}).then(j => { use = j.use; used_(); }).catch(() => {}); }, link(l, u) { log.append(line('eva', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))); state(); bottom(); },
+  const attach = (set, pages) => RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, step, table(c) { spoken = null; if (c) { log.append(line('eva', CARDS[c.type] ? CARDS[c.type](c, {live: 1}) : el('div.rc-chips', c.links.map(([t, u]) => link('rc-chip', t, u))))); state(); bottom(); } priced.forEach(f => f()); }, did() { api('/task', {}).then(j => { use = j.use; used_(); }).catch(() => {}); }, link(l, u) { log.append(line('eva', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))); state(); bottom(); },
     print(run) { ask.hidden = false; ask.classList.remove('gone'); ask.replaceChildren(el('div.rc-slip.yes', [el('div.rc-card', el('b.rc-h', title.textContent)), el('div.rc-tear', [el('b.rc-h', 'Print this?'), el('div.rc-acts', [real(el('button.rc-main', 'Print'), () => { card(null); run(); }), real(el('button.rc-soft', 'No'), () => card(null))])])])); }}});
   return {hands: null, attach, show, fold, address, go: go_, name: () => title.textContent};
 }
@@ -390,7 +461,7 @@ const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   // Google asks that its links and search buttons are shown with the answer, as they are. Shown after the answer, never kept.
   web(g) { found = found || {links: new Map(), search: ''}; (g.groundingChunks || []).forEach(c => c.web && /^https:\/\//.test(c.web.uri || '') && found.links.set(c.web.uri, c.web.title || 'Website')); found.search = (g.searchEntryPoint || {}).renderedContent || found.search; if (!found.links.size && !found.search) found = null; },
   page(label, url) { spoken = null; log.append(line('eva', link('rc-main', label, url, full ? {} : {target: '_blank', rel: 'noopener'}))); state(); bottom(); },
-  hands(set, pages, tell) { work = work || panel(); work.hands = work.hands || work.attach(set, pages); work.hands.start(tell); return work.hands; },
+  hands(set, pages, tell) { work = work || panel(); work.hands = work.hands || work.attach(set, pages); work.hands.start(tell); telling = tell; return work.hands; },
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null; rest();

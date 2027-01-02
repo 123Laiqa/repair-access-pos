@@ -76,6 +76,7 @@ final class RaSptSample
         }
         if ($path === '/verification/approve') [$id, $data, $method] = [$data['requestId'] ?? '', ['status' => 'accepted', 'priceListId' => collect($all['price-lists'])->firstWhere('_id', $data['priceListId'] ?? '')], 'PUT'];
         if ($kind === 'device-login-requests' && in_array($then, ['approve', 'reject'], true)) $data = ['status' => $then === 'approve' ? 'approved' : 'rejected'];
+        if ($kind === 'verification' && in_array($then, ['reject', 'details'], true)) $data = $then === 'reject' ? ['status' => 'rejected'] : $data;
         $list = $all[$kind] ?? null;
         // Messages, approvals, tickets and the like: nothing to show, and nothing is sent.
         if ($list === null) return self::reply(200, $method === 'GET' ? ['data' => [], 'pagination' => ['total' => 0]] : ['ok' => true]);
