@@ -182,10 +182,18 @@ final class RaAgentTables
         if (!$r['ok']) return ['error' => $r['error'] ?? 'That section is not connected.'] + $none;
         $rows = [];
         foreach ($r['rows'] as $x) {
+            foreach (['Item', 'Product'] as $c) if (isset($x['cells'][$c])) $x['cells'][$c] = self::part((string) ($x['cells']['Model'] ?? ''), (string) $x['cells'][$c]);
             $cells = isset($x['card']) ? ['Name' => $x['card']['title'], 'About' => trim(implode(' · ', array_filter([$x['card']['text'], $x['card']['meta'], implode(', ', $x['card']['badges'])])))] : array_diff_key($x['cells'], array_flip($def['hide'] ?? []));
             $rows[] = ['id' => $x['id'], 'cells' => $cells, 'steps' => $x['id'] && Spt::writesEnabled() ? self::steps($page, $def['steps'], $x['raw']) : []];
         }
         return ['ok' => true, 'total' => (int) $r['total'], 'rows' => $rows, 'pages' => (int) $r['pages'], 'columns' => $rows ? array_keys($rows[0]['cells']) : [], 'missing' => !empty($r['pricesMissing']), 'loose' => !empty($r['loose'])] + $none;
+    }
+
+    /** A part with the phone it is for: many are saved as only "OLED With Frame" under their model. */
+    public static function part(string $model, string $name): string
+    {
+        $model = trim($model, " –-"); // a dash stands for none
+        return $model === '' || !array_diff(Spt::words($model), Spt::words($name)) ? $name : "$model $name";
     }
 
     /** The steps that make sense for this row as it is now. */
@@ -236,14 +244,14 @@ final class RaAgentTables
         if (!Spt::writesEnabled()) return ['error' => 'Changes are switched off.'];
         if (!in_array($step, self::steps($page, $def['steps'], Spt::safeRaw($x)), true)) return ['error' => $page === 'business-verification' && !Spt::verifySteps() ? 'The app\'s own server can\'t do that yet. Only Approve works for a shop that is waiting.' : 'That can\'t be done with this row as it is now.'];
         $f = fn (string $n, string $l, string $type, mixed $v = '', array $o = []) => ['name' => $n, 'label' => $l, 'type' => $type, 'value' => (string) $v, 'options' => $o];
-        $yn = ['1' => 'Yes', '0' => 'No']; $shown = ($x['isActive'] ?? true) !== false ? '1' : '0'; $fields = []; $note = null; $yes = 'Save'; $danger = false; $title = (string) ($x['name'] ?? '');
+        $yn = ['1' => 'Yes', '0' => 'No']; $shown = ($x['isActive'] ?? true) !== false ? '1' : '0'; $fields = []; $note = null; $yes = 'Save'; $danger = false; $title = in_array($page, ['product-pricing', 'products'], true) ? self::part((string) (is_array($x['model'] ?? null) ? $x['model']['name'] ?? '' : ''), (string) ($x['name'] ?? '')) : (string) ($x['name'] ?? '');
         switch ("$page $step") {
             case 'product-pricing edit':
                 $spt = self::spt($u); $lists = $spt->priceLists();
                 try { $now = $spt->allPrices()[$id] ?? []; } catch (\Throwable) { return ['error' => 'The prices did not come through just now. Try again in a minute.']; }
                 foreach ($lists as $lid => $ln) foreach (['web' => 'Web', 'app' => 'App'] as $ch => $cl) $fields[] = $f("$lid|$ch", "$ln $cl", 'money', isset($now[$lid][$ch]) ? number_format($now[$lid][$ch], 2, '.', '') : '');
                 $note = 'App customers get a message when an App price changes.'; break;
-            case 'products edit': $fields = [$f('name', 'Name', 'text', $title), $f('sku', 'SKU', 'text', $x['sku'] ?? ''), $f('stock', 'Stock', 'number', (int) ($x['stock'] ?? 0)), $f('active', 'Shown', 'select', $shown, $yn), $f('version', '', 'hidden', $x['updatedAt'] ?? '')]; break;
+            case 'products edit': $fields = [$f('name', 'Name', 'text', $x['name'] ?? ''), $f('sku', 'SKU', 'text', $x['sku'] ?? ''), $f('stock', 'Stock', 'number', (int) ($x['stock'] ?? 0)), $f('active', 'Shown', 'select', $shown, $yn), $f('version', '', 'hidden', $x['updatedAt'] ?? '')]; break;
             case 'brands edit': case 'devices edit': case 'models edit': case 'accessory-categories edit':
                 $fields = [$f('name', 'Name', 'text', $title), ...(in_array($page, ['brands', 'accessory-categories'], true) ? [$f('description', 'Description', 'text', $x['description'] ?? '')] : []), $f('active', 'Shown', 'select', $shown, $yn)]; break;
             case 'products delete': case 'brands delete': case 'devices delete': case 'models delete': case 'accessory-categories delete':
@@ -346,6 +354,7 @@ final class RaAgentTables
         $t = self::rows($u, $spec = ['type' => 'table', 'section' => 'Prices', 'q' => $part, 'only' => '', 'n' => 1]);
         if (!$t['ok'] || $t['missing']) return $no($t['error'] ?? 'The prices did not come through just now. Ask them to try again in a minute.');
         $exact = array_values(array_filter($t['rows'], fn ($r) => self::key($r['cells']['Item']) === self::key($part)));
+        if (count($exact) > 1) return ['card' => $spec, 'say' => ['error' => 'Nothing was saved: two parts have that same name. They are on the screen. Ask them to tap Edit on the right one and type the price there.']];
         $rows = count($exact) === 1 ? $exact : $t['rows'];
         if (!$rows) return $no('Nothing was saved: that part is not in the app\'s product list, so there is nothing to put a price on. A new part is added first, on the Products page of the old dashboard, and every app user gets a message about it. Tell them that.');
         if (count($rows) > 1 || ($t['loose'] && !$exact)) return ['card' => $spec, 'say' => ['choose' => 'Nothing was saved. Ask which of these they mean, then call change_price again with its exact name.', 'parts' => array_column(array_column($rows, 'cells'), 'Item')]];
