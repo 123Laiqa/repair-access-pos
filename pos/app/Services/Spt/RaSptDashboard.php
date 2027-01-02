@@ -391,10 +391,10 @@ class RaSptDashboard
     private const MAKERS = ['samsung', 'apple', 'galaxy', 'google', 'huawei', 'xiaomi', 'iphone', 'oneplus', 'motorola'];
     private const KINDS = ['pro', 'max', 'plus', 'ultra', 'mini', 'fe', 'lite', 'fold', 'flip', 'note', 'edge', 'se', 'air', 'neo'];
 
-    /** Lower case words, with "S21Ultra" and "S21+" taken apart. @return list<string> */
+    /** Lower case words, with "S21Ultra" and "S21+" taken apart, and without "14 days", which is a return time and not a model. @return list<string> */
     public static function words(string $t): array
     {
-        $t = preg_replace(['/\+/', '/(\d)(ultra|plus|pro|max|mini|fe|lite)\b/i', '/\b(pro)(max)\b/i'], [' plus ', '$1 $2', '$1 $2'], mb_strtolower($t)) ?? '';
+        $t = preg_replace(['/\b\d+\s*days?\b/i', '/\+/', '/(\d)(ultra|plus|pro|max|mini|fe|lite)\b/i', '/\b(pro)(max)\b/i'], [' ', ' plus ', '$1 $2', '$1 $2'], mb_strtolower($t)) ?? '';
         return array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $t) ?: [], fn ($w) => $w !== ''));
     }
 
@@ -422,7 +422,7 @@ class RaSptDashboard
             return array_values($plain ?: $hit);
         };
         $model = array_values(array_filter($ask, fn ($w) => preg_match('/\d/', $w) || in_array($w, self::KINDS, true)));
-        foreach ([[$ask, false], [array_values(array_diff($ask, self::MAKERS)), false], [array_map(fn ($w) => in_array($w, ['oled', 'incell', 'amoled'], true) ? 'screen' : $w, array_values(array_diff($ask, self::MAKERS))), true], [$model, true]] as [$need, $loose]) if ($need && $hit = $fit($need)) return [$hit, $loose];
+        foreach ([[$ask, false], [array_values(array_diff($ask, self::MAKERS)), false], [array_map(fn ($w) => in_array($w, ['oled', 'incell', 'amoled'], true) ? 'screen' : $w, array_values(array_diff($ask, self::MAKERS))), true], [$model ? [...array_values(array_intersect($ask, self::MAKERS)), ...$model] : [], true], [$model, true]] as [$need, $loose]) if ($need && $hit = $fit($need)) return [$hit, $loose];
         return [[], false];
     }
 

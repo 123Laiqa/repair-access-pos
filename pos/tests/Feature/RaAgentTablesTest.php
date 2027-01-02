@@ -116,6 +116,17 @@ class RaAgentTablesTest extends TestCase
         $this->assertSame([], $f($s, 'iPhone 15 screen'));
     }
 
+    public function test_a_part_saved_without_its_phone_is_still_found_and_said_with_it(): void
+    {
+        $p = fn (string $m, string $n, string $b = 'Apple') => ['name' => $n, 'model' => ['name' => $m], 'brand' => ['name' => $b], 'category' => 'Display'];
+        $l = [$p('S21 Ultra', 'Incell', 'Samsung'), $p('S21 Ultra', 'Original Pulled Out 14 Days', 'Samsung'), $p('S21', 'OLED With Frame', 'Samsung'), $p('iPhone 14', 'FHD'), $p('iPhone 14 Pro', 'Soft OLED'), $p('iPhone 12', 'Pulled 14days')];
+        $f = fn (string $q) => array_map(fn ($x) => RaAgentTables::part($x['model']['name'], $x['name']), RaSptDashboard::byWords($l, ['name', 'brand.name', 'model.name', 'category'], $q)[0]);
+        $this->assertSame(['S21 Ultra Incell', 'S21 Ultra Original Pulled Out 14 Days'], $f('prices for Samsung S21 Ultra screen'));
+        $this->assertSame(['S21 OLED With Frame'], $f('s21 screen')); $this->assertSame(['iPhone 14 FHD'], $f('iphone 14 screen'));
+        $this->assertSame(['iPhone 14 FHD'], $f('iphone 14 battery')); $this->assertSame(['iPhone 12 Pulled 14days'], $f('iphone 12 lcd'));
+        $this->assertSame('Galaxy S23 Battery', RaAgentTables::part('Galaxy S23', 'Galaxy S23 Battery')); $this->assertSame('Cable', RaAgentTables::part('–', 'Cable'));
+    }
+
     public function test_a_typed_price_is_read_back_then_saved_after_one_yes(): void
     {
         $one = [['change_price', ['part' => 'iPhone 14 OLED screen', 'prices' => [['list' => 'Trade', 'kind' => 'app', 'price' => '45']]]]];
