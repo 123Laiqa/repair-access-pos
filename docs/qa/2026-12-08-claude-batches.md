@@ -3190,3 +3190,14 @@ Part 1 is in `main` (PR 517). This is the rest, from the owner's complete list (
 - Live 0977f936, switched on for shop 23 only. Before the first sign-in, read from live: 10 messages, 30 minutes, no end date. Every other shop's minutes unchanged.
 - Tests: full suite, no failures, 2 skipped; two new tests in `RaAgentTypedTest`.
 - Undo: `RA_EVA_SHOP_TRIAL=none`, or revert PR 542. Migration adds one nullable date (`ra_agent_shops.own_from`).
+
+### 2 Jan 2027: Eva's own tables (PR 543 f828a2cb, PR 544 792ce53e), live at shop 23 only
+
+- Owner asked for sections as tables in Eva's chat instead of pages, prices read out, and price changes after one yes, on phone and computer. `RA_EVA_TABLES_SHOPS=23`; every other shop is unchanged.
+- Twenty sections. Edit, Save and Cancel: prices, products, brands, devices, models, accessory categories, orders, customers, tickets. Delete: products, brands, devices, models, accessory categories. Approve: waiting customers and new phone sign-ins. Look only: accessories, referrals, notifications, price lists, delivery types, banners, app pages, team, roles.
+- A price is read back, then saved after one typed, spoken or tapped yes. Everything else saves only on a tap. Customer names and contact details never go to Google or into the stored chat.
+- The look-only phone may save from these tables only.
+- Tests: full suite twice, no failures, 2 skipped; `RaAgentTablesTest` (12) and a look-only phone test. Browser runs at 390 and 1366 on made-up records, with real typed answers from Google; the call side with a stand-in voice. Not yet tried: a real spoken call, and a saved price on the real records.
+- Live, read only (`evatablescheck`): every section reads, forms open, searches find the right parts. Nothing was saved.
+- Blocked: Reject, Edit and Delete of a waiting customer need addresses on the other service (`RA_SPT_VERIFY_STEPS`, off). Needs the owner's yes.
+- Undo: `RA_EVA_TABLES_SHOPS=0`, or revert both. No migration.
